@@ -194,33 +194,46 @@ class MediaPipeHandMouthTracker(
         }.getOrDefault(false)
     }
 
+    // 픽셀을 한 줄씩 그대로 복사해서 Bitmap을 만듦
+    // 누워있는 원본 이미지를 회전시키지 X, MediaPipe에 그대로 밀어 넣고 있음
     private fun imageProxyToBitmap(imageProxy: ImageProxy): Bitmap? {
-        val width = imageProxy.width
-        val height = imageProxy.height
-        if (imageProxy.planes.isEmpty() || width <= 0 || height <= 0) return null
-        val plane = imageProxy.planes[0]
-        val buffer = plane.buffer
-        val rowStride = plane.rowStride
-        val pixelStride = plane.pixelStride
-        if (pixelStride <= 0 || rowStride <= 0) return null
+//        val width = imageProxy.width
+//        val height = imageProxy.height
+//        if (imageProxy.planes.isEmpty() || width <= 0 || height <= 0) return null
 
-        val pixels = IntArray(width * height)
-        buffer.rewind()
-
-        for (y in 0 until height) {
-            val rowStart = y * rowStride
-            for (x in 0 until width) {
-                val i = rowStart + x * pixelStride
-                if (i + 3 >= buffer.limit()) continue
-                val r = buffer.get(i).toInt() and 0xFF
-                val g = buffer.get(i + 1).toInt() and 0xFF
-                val b = buffer.get(i + 2).toInt() and 0xFF
-                val a = buffer.get(i + 3).toInt() and 0xFF
-                pixels[y * width + x] = (a shl 24) or (r shl 16) or (g shl 8) or b
-            }
+        // [수정] 1. YUV -> RGBA 변환: CameraX 내장 API를 사용해 픽셀 깨짐 없이 변환
+        val originalBitmap = try{
+            imageProxy.toBitmap()
+        } catch(e: Exception) {
+            e.printStackTrace()
+            return null
         }
 
-        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        // [수정] 2. 센서 회전 각도 파악: 누워있는 원본 데이터의 회전값(90,270) 추출
+        val rotationDegrees = imageProxy.imageInfo.rotationDegrees.toFloat()
+
+        // [수정] Matrix 회전: 추출한 각도만큼 이미지를 정방향으로 세워줄 도화지 준비
+        val matrix = android.graphics.Matrix().apply{
+            postRotate(rotationDegrees)
+        }
+
+//        val buffer = plane.buffer
+//        val rowStride = plane.rowStride
+//        val pixelStride = plane.pixelStride
+//        if (pixelStride <= 0 || rowStride <= 0) return null
+//
+//        val pixels = IntArray(width * height)
+//        buffer.rewind()
+
+        return android.graphics.Bitmap.createBitmap(
+            originalBitmap,
+            0,
+            0,
+            originalBitmap.width,
+            originalBitmap.height,
+            matrix,
+            true
+        )
     }
 
     private fun isFist(hand: List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>): Boolean {
