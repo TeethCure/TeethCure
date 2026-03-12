@@ -166,7 +166,9 @@ class MediaPipeHandMouthTracker(
                 .build()
             val handOptions = HandLandmarker.HandLandmarkerOptions.builder()
                 .setBaseOptions(baseHand)
-                .setRunningMode(RunningMode.VIDEO)
+                .setRunningMode(RunningMode.LIVE_STREAM)
+                .setResultListener { result, image -> /* 여기서 결과 처리 */ }
+                .setErrorListener { /* 에러 처리 */ }
                 .setNumHands(1)
                 .build()
             handLandmarker = HandLandmarker.createFromOptions(context, handOptions)
@@ -176,7 +178,9 @@ class MediaPipeHandMouthTracker(
                 .build()
             val faceOptions = FaceLandmarker.FaceLandmarkerOptions.builder()
                 .setBaseOptions(baseFace)
-                .setRunningMode(RunningMode.VIDEO)
+                .setRunningMode(RunningMode.LIVE_STREAM) // 실시간 스트림
+                .setResultListener { result, image -> /* 여기서 결과 처리 */ }
+                .setErrorListener { /* 에러 처리 */ }
                 .setNumFaces(1)
                 .build()
             faceLandmarker = FaceLandmarker.createFromOptions(context, faceOptions)
