@@ -1,3 +1,4 @@
+-- SQL Script
 -- 1. accounts 테이블 생성
 CREATE TABLE `accounts`
 (
