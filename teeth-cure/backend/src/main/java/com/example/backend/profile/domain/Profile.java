@@ -64,4 +64,13 @@ public class Profile extends SoftDeletedDomain {
         profileCharacters.add(profileCharacter);
         profileCharacter.addProfileCharacters(this);
     }
+
+    public void updateProfile(String profileName, LocalDate birthDate) {
+        this.profileName = profileName;
+        this.birthDate = birthDate;
+    }
+
+    public void updateTutorial() {
+        this.isTutorialDone = true;
+    }
 }
