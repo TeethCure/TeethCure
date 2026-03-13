@@ -68,7 +68,7 @@ public class CharacterController {
     }
 
 
-    //캐릭터 추가(테스트용)
+    //캐릭터 해금
     @PostMapping("/{profileId}/{characterId}/unlock")
     public ResponseEntity<profileCharacterResponse> unlockCharacter(
             @PathVariable("profileId") Long profileId,

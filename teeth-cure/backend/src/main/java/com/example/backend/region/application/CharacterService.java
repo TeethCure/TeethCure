@@ -42,10 +42,11 @@ public class CharacterService {
         profileRepository.getByProfileId(profileId);
 
         //해당 캐릭터 획득 여부 확인
-        boolean unlocked = profileCharacterRepository.existsByProfile_profileIdAndCharacter_characterId(
-                profileId, characterId);
+        ProfileCharacter pc =
+                profileCharacterRepository.findByProfile_profileIdAndCharacter_characterId(
+                        profileId, characterId);
 
-        if (!unlocked) {
+        if (pc == null) {
             throw new GlobalException(ProfileExceptionCode.PROFILE_CHARACTER_NOT_FOUND);
         }
 
@@ -57,21 +58,18 @@ public class CharacterService {
     public void changeMainCharacter(Long profileId, int characterId) {
         profileRepository.getByProfileId(profileId);
 
-        boolean ownsCharacter = profileCharacterRepository.existsByProfile_profileIdAndCharacter_characterId(
-                profileId, characterId);
-        if (!ownsCharacter) {
+        ProfileCharacter pc =
+                profileCharacterRepository.findByProfile_profileIdAndCharacter_characterId(
+                        profileId, characterId);
+        if (pc == null) {
             throw new GlobalException(ProfileExceptionCode.PROFILE_CHARACTER_NOT_FOUND);
         }
 
         //기존 메인 캐릭터 설정 해제
-        profileCharacterRepository.clearSelectedByProfileId(profileId);
-
-        //새로운 메인 캐릭터 설정
-        int updated = profileCharacterRepository.selectMainCharacter(
-                profileId, characterId);
-        if (updated == 0) {
-            throw new GlobalException(ProfileExceptionCode.PROFILE_CHARACTER_NOT_FOUND);
-        }
+        ProfileCharacter mainPc =
+                profileCharacterRepository.findByProfile_profileIdAndIsSelectedTrue(profileId);
+        mainPc.setSelected(false);
+        pc.setSelected(true);
     }
 
     //해금 대상 캐릭터 ID 목록 조회
@@ -94,15 +92,26 @@ public class CharacterService {
                 .toList();
     }
 
+    //기본 캐릭터 해금(프로필 생성 시 호출)
+    @Transactional
+    public ProfileCharacter unlockNewCharacter(Long profileId) {
+        Profile profile = profileRepository.getByProfileId(profileId);
+        Character character = characterRepository.getByIsDefaultTrue();
+
+        ProfileCharacter newCharacter = new ProfileCharacter(profile, character);
+        return profileCharacterRepository.save(newCharacter);
+    }
+
     //새 캐릭터 해금
     @Transactional
     public ProfileCharacter unlockNewCharacter(Long profileId, int characterId) {
         Profile profile = profileRepository.getByProfileId(profileId);
 
-        boolean ownsCharacter = profileCharacterRepository.existsByProfile_profileIdAndCharacter_characterId(
-                profileId, characterId);
-        if (ownsCharacter) {
-            throw new GlobalException(ProfileExceptionCode.PROFILE_CHARACTER_NOT_FOUND);
+        ProfileCharacter pc =
+                profileCharacterRepository.findByProfile_profileIdAndCharacter_characterId(
+                        profileId, characterId);
+        if (pc != null) {
+            throw new GlobalException(ProfileExceptionCode.PROFILE_CHARACTER_ALREADY);
         }
 
         Character character = characterRepository.getByCharacterId(characterId);
