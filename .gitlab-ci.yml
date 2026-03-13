@@ -8,10 +8,9 @@ stages:
   - deploy
 
 # [핵심] 공통 트리거 규칙: master 브랜치 & teeth-cure/backend 폴더 변경 시에만 작동
-# [핵심] 임시 테스트 규칙: 현재 작업 중인 브랜치 & teeth-cure/backend 폴더 변경 시 작동
 .backend_trigger_rules: &backend_trigger_rules
   rules:
-    - if: '$CI_COMMIT_BRANCH == "Chore/S14P21B208-56_InfraSetup"'
+    - if: '$CI_COMMIT_BRANCH == "release"'
       changes:
         - "teeth-cure/backend/**/*"
 
