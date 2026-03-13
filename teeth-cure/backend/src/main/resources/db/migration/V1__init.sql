@@ -1,4 +1,4 @@
--- SQL Script Ver 1
+-- SQL Script Ver.1 입니다.
 -- 1. accounts 테이블 생성
 CREATE TABLE `accounts`
 (

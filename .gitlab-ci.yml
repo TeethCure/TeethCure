@@ -56,5 +56,5 @@ deploy_to_ec2:
     - ssh $EC2_USER@$EC2_HOST "
         sudo docker pull $DOCKER_USERNAME/teeth-cure-server:latest &&
         cd ~/teeth-cure &&
-        sudo docker compose --env-file .env -f docker-compose-prod.yaml up -d --no-deps --build backend
+        sudo docker-compose --env-file .env -f docker-compose-prod.yaml up -d --no-deps --build backend
       "
