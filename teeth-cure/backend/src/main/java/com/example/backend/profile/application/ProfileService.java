@@ -51,7 +51,7 @@ public class ProfileService {
     @Transactional
     public void completeTutorial(Long profileId) {
         Profile profile = profileRepository.getByProfileId(profileId);
-        profile.completeTutorial();
+        profile.updateTutorial();
         profileRepository.save(profile);
     }
 }

@@ -70,7 +70,7 @@ public class Profile extends SoftDeletedDomain {
         this.birthDate = birthDate;
     }
 
-    public void completeTutorial() {
+    public void updateTutorial() {
         this.isTutorialDone = true;
     }
 }
