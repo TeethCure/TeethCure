@@ -91,14 +91,14 @@ public class ProfileController {
                 profile.isTutorialDone()
         );
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        return ResponseEntity.ok(response);
     }
 
-    @PutMapping("/{profilesId}/tutorial")
-    public ResponseEntity<Void> tutorialClear(
-            @PathVariable Long profilesId
+    @PutMapping("/{profileId}/tutorial")
+    public ResponseEntity<Void> completeTutorial(
+            @PathVariable Long profileId
     ) {
-        profileService.tutorialClear(profilesId);
+        profileService.completeTutorial(profileId);
         return ResponseEntity.noContent().build();
     }
 }

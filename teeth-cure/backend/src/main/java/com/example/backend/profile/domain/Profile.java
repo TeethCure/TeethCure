@@ -20,12 +20,10 @@ import java.util.List;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 @Entity
 @Table(name = "profiles")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Profile extends SoftDeletedDomain {
 
@@ -65,5 +63,14 @@ public class Profile extends SoftDeletedDomain {
     public void addProfileCharacters(ProfileCharacter profileCharacter) {
         profileCharacters.add(profileCharacter);
         profileCharacter.addProfileCharacters(this);
+    }
+
+    public void updateProfile(String profileName, LocalDate birthDate) {
+        this.profileName = profileName;
+        this.birthDate = birthDate;
+    }
+
+    public void completeTutorial() {
+        this.isTutorialDone = true;
     }
 }

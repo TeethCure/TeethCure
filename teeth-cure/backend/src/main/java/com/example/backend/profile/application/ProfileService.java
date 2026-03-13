@@ -43,24 +43,15 @@ public class ProfileService {
 
     @Transactional
     public Profile updateProfile(Long profileId, String profileName, LocalDate birthDate) {
-        if (!profileRepository.existsById(profileId)) {
-            throw new GlobalException(ProfileExceptionCode.PROFILE_NOT_FOUND);
-        }
-
         Profile profile = profileRepository.getByProfileId(profileId);
-        profile.setProfileName(profileName);
-        profile.setBirthDate(birthDate);
+        profile.updateProfile(profileName, birthDate);
         return profileRepository.save(profile);
     }
 
     @Transactional
-    public void tutorialClear(Long profileId) {
-        if (!profileRepository.existsById(profileId)) {
-            throw new GlobalException(ProfileExceptionCode.PROFILE_NOT_FOUND);
-        }
-
+    public void completeTutorial(Long profileId) {
         Profile profile = profileRepository.getByProfileId(profileId);
-        profile.setTutorialDone(true);
+        profile.completeTutorial();
         profileRepository.save(profile);
     }
 }
