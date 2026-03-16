@@ -49,5 +49,4 @@ trigger_jenkins_deploy:
     - apk add --no-cache curl
   script:
     # 젠킨스의 파이프라인을 외부에서 원격으로 실행시키는 명령어입니다.
-    # 주의: 아래 URL과 Token 값은 아키텍처에 맞게 수정이 필요할 수 있습니다.
-    - curl -X POST "http://j14b208.p.ssafy.io:9090/project/teeth-cure-single-deploy" -H "X-Gitlab-Token: $JENKINS_SECRET_TOKEN"      
+    - 'curl -X POST "http://j14b208.p.ssafy.io:9090/project/teeth-cure-single-deploy" -H "X-Gitlab-Token: $JENKINS_SECRET_TOKEN"'
