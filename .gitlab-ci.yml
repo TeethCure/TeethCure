@@ -7,7 +7,7 @@ stages:
   - dockerize
   - deploy
 
-# [핵심] 공통 트리거 규칙: master 브랜치 & teeth-cure/backend 폴더 변경 시에만 작동
+# [핵심] 공통 트리거 규칙: release 브랜치 & teeth-cure/backend 폴더 변경 시에만 작동
 .backend_trigger_rules: &backend_trigger_rules
   rules:
     - if: '$CI_COMMIT_BRANCH == "release"'
