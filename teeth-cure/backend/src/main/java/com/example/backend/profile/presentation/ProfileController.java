@@ -8,7 +8,6 @@ import static com.example.backend.profile.presentation.dto.ProfileDtos.ProfileUp
 import com.example.backend.auth.Auth;
 import com.example.backend.profile.application.ProfileService;
 import com.example.backend.profile.domain.Profile;
-import com.example.backend.region.application.CharacterService;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -29,7 +28,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class ProfileController {
 
     private final ProfileService profileService;
-    private final CharacterService characterService;
 
     //전체 프로필 조회
     @GetMapping
@@ -69,7 +67,6 @@ public class ProfileController {
                 profile.getLastBrushingAt(),
                 profile.isTutorialDone()
         );
-        characterService.unlockNewCharacter(profile.getProfileId());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
