@@ -1,5 +1,7 @@
 package com.example.backend.profile.application;
 
+import com.example.backend.global.exception.GlobalException;
+import com.example.backend.global.exception.errorcode.ProfileExceptionCode;
 import com.example.backend.profile.domain.BrushingLog;
 import com.example.backend.profile.domain.BrushingLogRepository;
 import com.example.backend.profile.domain.Profile;
@@ -82,10 +84,9 @@ public class BrushingService {
                 ProfileCharacter pc = profileCharacterRepository.findByProfile_profileIdAndCharacter_characterId(
                         profile.getProfileId(), character.getCharacterId());
                 if (pc != null) {
-                    profileCharacterRepository.save(pc);
+                    throw new GlobalException(ProfileExceptionCode.PROFILE_CHARACTER_ALREADY);
                 }
                 rewardGranted = true;
-                assert lastBrushingAt != null;
                 characterService.unlockNewCharacter(request.profileId(),
                         request.characterId());
                 message = "양치가 성공적으로 완료되었고, 보상이 지급되었습니다.";
@@ -93,6 +94,8 @@ public class BrushingService {
                 // 실패지만 보상 쿨타임은 초기화됨
                 message = "양치가 완료되었지만 정화 퍼센트가 부족하여 보상이 지급되지 않았습니다.";
             }
+            lastBrushingAt = profileRepository.getByProfileId(request.profileId())
+                    .getLastBrushingAt();
         } else {
             // 3시간 쿨타임 미충족 → 보상 처리만 스킵
             message = "양치는 완료되었지만 마지막 양치 이후 3시간이 지나지 않아 보상을 획득할 수 없습니다.";
