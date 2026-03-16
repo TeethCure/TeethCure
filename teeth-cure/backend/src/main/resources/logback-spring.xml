@@ -1,13 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
 
-  <springProfile name="local">
-    <property name="LOG_PATH" value="./logs"/>
-  </springProfile>
-
-  <springProfile name="prod">
-    <property name="LOG_PATH" value="/logs"/>
-  </springProfile>
+  <property name="LOG_PATH" value="/logs"/>
 
   <property name="FILE_LOG_PATTERN"
     value="[%d{yyyy-MM-dd HH:mm:ss.SSS}] [%-5level] [%X{traceId:-System}] [%thread] %logger{36} - %msg%n"/>
@@ -36,7 +30,6 @@
   <springProfile name="local">
     <root level="INFO">
       <appender-ref ref="CONSOLE"/>
-      <appender-ref ref="FILE"/>
     </root>
   </springProfile>
 
