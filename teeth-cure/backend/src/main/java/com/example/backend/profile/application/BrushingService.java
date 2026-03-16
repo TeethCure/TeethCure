@@ -56,7 +56,7 @@ public class BrushingService {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime lastBrushingAt = profile.getLastBrushingAt();
 
-        boolean rewardEligible = lastBrushingAt == null
+        boolean RewardAvailable = lastBrushingAt == null
                 || lastBrushingAt.isBefore(now.minusHours(REWARD_COOLTIME_HOURS));
 
         boolean succeed = request.purificationPercent() == 100;
@@ -71,11 +71,10 @@ public class BrushingService {
         );
         brushingLogRepository.save(log);
 
-        boolean rewardGranted = false;
         String message;
         LocalDateTime nextRewardAvailableAt = null;
 
-        if (rewardEligible) {
+        if (RewardAvailable) {
             // 보상이 가능한 양치라면, 성공/실패와 관계 없이 마지막 양치 시간 갱신
             profileRepository.updateLastBrushingAt(profile.getProfileId(), now);
 
@@ -86,7 +85,6 @@ public class BrushingService {
                 if (pc != null) {
                     throw new GlobalException(ProfileExceptionCode.PROFILE_CHARACTER_ALREADY);
                 }
-                rewardGranted = true;
                 characterService.unlockNewCharacter(request.profileId(),
                         request.characterId());
                 message = "양치가 성공적으로 완료되었고, 보상이 지급되었습니다.";
@@ -109,8 +107,7 @@ public class BrushingService {
 
         return new BrushingLogCreateResponse(
                 succeed,
-                rewardGranted,
-                rewardEligible,
+                RewardAvailable,
                 message,
                 nextRewardAvailableAt
         );
