@@ -46,4 +46,8 @@ public class ProfileCharacter extends SoftDeletedDomain {
     public void addProfileCharacters(Profile profile) {
         this.profile = profile;
     }
+
+    public void setSelected(boolean select) {
+        this.isSelected = select;
+    }
 }
