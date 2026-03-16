@@ -1,5 +1,6 @@
 package com.teethcure.demo
 
+import androidx.compose.ui.graphics.graphicsLayer
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -244,6 +245,8 @@ private fun BrushingScreen(
     val context = LocalContext.current
 
     val tracker = remember(context) { MediaPipeHandMouthTracker(context) }
+    var faceOverlay by remember { mutableStateOf(FaceOverlayState()) }
+    val faceTracker = remember(context) { MediaPipeFaceTracker(context) }
 
     DisposableEffect(brushing.active, tracker) {
         if (brushing.active) {
@@ -252,13 +255,22 @@ private fun BrushingScreen(
                 onSkeletonDetected = { frame -> debugSkeleton = frame },
                 onStatusChanged = { status -> trackerStatus = status },
             )
+            // MediaPipe FaceLandmarker를 초기화하고, 얼굴 좌표를 받을 콜백 등록
+            faceTracker.start(
+                onFaceDetected = { state -> faceOverlay = state },
+                onStatusChanged = { status -> trackerStatus = status },
+            )
         } else {
             tracker.stop()
             debugSkeleton = SkeletonFrame.Empty
+            faceTracker.stop()
+            faceOverlay = FaceOverlayState()
         }
         onDispose {
             tracker.stop()
             debugSkeleton = SkeletonFrame.Empty
+            faceTracker.stop()
+            faceOverlay = FaceOverlayState()
         }
     }
 
@@ -350,13 +362,54 @@ private fun BrushingScreen(
                 CameraPreview(
                     modifier = Modifier.fillMaxSize(),
                     onFrame = { imageProxy ->
-                        tracker.processFrame(imageProxy, isFrontCamera = true)
-                    },
+                        try {
+                            tracker.processFrame(imageProxy, isFrontCamera = true)
+                            faceTracker.processFrame(imageProxy, isFrontCamera = true)
+                        } finally {
+                            imageProxy.close()
+                        }
+                    }
                 )
                 SkeletonOverlay(
                     frame = debugSkeleton,
                     modifier = Modifier.fillMaxSize(),
                 )
+
+                // 디버그 코드
+                Text(
+                    text = "face: ${faceOverlay.isDetected} x=${faceOverlay.centerX} y=${faceOverlay.centerY} w=${faceOverlay.faceWidth} r=${faceOverlay.rotation}",
+                    color = Color.White
+                )
+
+                val filterBitmap = rememberAssetBitmap("characters_filter/AquaFilter.png")
+                if (filterBitmap != null && faceOverlay.isDetected) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val aspect = filterBitmap.width.toFloat() / filterBitmap.height.toFloat()
+
+                        // 얼굴 크기 대비 필터 배율
+                        val scale = 1.8f
+                        val filterWidth = maxWidth * (faceOverlay.faceWidth * scale)
+                        val filterHeight = filterWidth / aspect
+
+                        Image(
+                            bitmap = filterBitmap,
+                            contentDescription = "Face filter",
+                            modifier = Modifier
+                                .size(width = filterWidth, height = filterHeight)
+                                .graphicsLayer {
+                                    // 트래커에서 보정된 centerX, centerY 사용
+                                    translationX = (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
+                                    translationY = (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
+
+                                    // 트래커에서 이미 90도 보정을 마쳤으므로 그대로 대입
+                                    rotationZ = faceOverlay.rotation
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                                },
+                            contentScale = ContentScale.FillBounds
+                        )
+                    }
+                }
+
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Camera permission required.", color = Color.White)
@@ -514,6 +567,7 @@ private fun CameraPreview(
 
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .setTargetResolution(android.util.Size(480, 640)) // 해상도를 낮춤으로써 속도 개선
                         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                         .build()
                     analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
