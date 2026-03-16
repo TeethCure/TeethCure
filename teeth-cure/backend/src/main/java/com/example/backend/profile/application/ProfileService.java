@@ -40,8 +40,9 @@ public class ProfileService {
         }
 
         Profile profile = new Profile(account, profileName, birthDate);
+        profileRepository.save(profile);
         characterService.unlockNewCharacter(profile.getProfileId());
-        return profileRepository.save(profile);
+        return profile;
     }
 
     @Transactional
