@@ -58,7 +58,7 @@ public class CharacterController {
         return ResponseEntity.noContent().build();
     }
 
-    //해금되지 않은 캐릭터 목록 조회
+    //구출하지 않은 캐릭터 목록 조회
     @GetMapping("/{profileId}/unlockable")
     public ResponseEntity<CharacterListResponse> getUnlockableCharacters(
             @PathVariable Long profileId
@@ -68,7 +68,7 @@ public class CharacterController {
     }
 
 
-    //캐릭터 해금
+    //캐릭터 추가(테스트용. 서비스 단계에서는 brushing 도메인에서 캐릭터 추가)
     @PostMapping("/{profileId}/{characterId}/unlock")
     public ResponseEntity<profileCharacterResponse> unlockCharacter(
             @PathVariable("profileId") Long profileId,

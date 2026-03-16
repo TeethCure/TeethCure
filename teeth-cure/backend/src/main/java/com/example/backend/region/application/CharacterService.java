@@ -72,7 +72,7 @@ public class CharacterService {
         pc.setSelected(true);
     }
 
-    //해금 대상 캐릭터 ID 목록 조회
+    //구출하지 않은 캐릭터 ID 목록 조회
     @Transactional(readOnly = true)
     public List<Integer> getUnlockableCharacters(Long profileId) {
         profileRepository.getByProfileId(profileId);
@@ -92,17 +92,17 @@ public class CharacterService {
                 .toList();
     }
 
-    //기본 캐릭터 해금(프로필 생성 시 호출)
+    //기본 캐릭터 추가(프로필 생성 시 호출)
     @Transactional
-    public ProfileCharacter unlockNewCharacter(Long profileId) {
+    public void unlockNewCharacter(Long profileId) {
         Profile profile = profileRepository.getByProfileId(profileId);
         Character character = characterRepository.getByIsDefaultTrue();
 
         ProfileCharacter newCharacter = new ProfileCharacter(profile, character);
-        return profileCharacterRepository.save(newCharacter);
+        newCharacter.setSelected(true);
     }
 
-    //새 캐릭터 해금
+    //새 캐릭터 추가
     @Transactional
     public ProfileCharacter unlockNewCharacter(Long profileId, int characterId) {
         Profile profile = profileRepository.getByProfileId(profileId);
