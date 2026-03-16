@@ -1,6 +1,5 @@
 package com.teethcure.demo
 
-import android.graphics.Bitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import android.Manifest
 import android.content.pm.PackageManager
@@ -39,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -75,35 +75,6 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 
-private fun imageProxyToBitmap(imageProxy: ImageProxy): Bitmap? {
-    val width = imageProxy.width
-    val height = imageProxy.height
-    if (imageProxy.planes.isEmpty() || width <= 0 || height <= 0) return null
-    val plane = imageProxy.planes[0]
-    val buffer = plane.buffer
-    val rowStride = plane.rowStride
-    val pixelStride = plane.pixelStride
-    if (pixelStride <= 0 || rowStride <= 0) return null
-
-    val pixels = IntArray(width * height)
-    buffer.rewind()
-
-    for (y in 0 until height) {
-        val rowStart = y * rowStride
-        for (x in 0 until width) {
-            val i = rowStart + x * pixelStride
-            if (i + 3 >= buffer.limit()) continue
-            val r = buffer.get(i).toInt() and 0xFF
-            val g = buffer.get(i + 1).toInt() and 0xFF
-            val b = buffer.get(i + 2).toInt() and 0xFF
-            val a = buffer.get(i + 3).toInt() and 0xFF
-            pixels[y * width + x] = (a shl 24) or (r shl 16) or (g shl 8) or b
-        }
-    }
-
-    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
-}
-
 @Composable
 fun TeethCureApp(viewModel: TeethCureViewModel) {
     val uiState by viewModel.uiState.collectAsState()
@@ -119,7 +90,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (uiState.selectedTab != AppTab.Brushing) {
+            if (!uiState.needsProfileSelection && uiState.selectedTab != AppTab.Brushing) {
                 NavigationBar {
                     AppTab.entries
                         .filter { it != AppTab.Brushing }
@@ -141,14 +112,148 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                 .padding(innerPadding)
                 .background(Color(0xFFEAF4FF)),
         ) {
-            when (uiState.selectedTab) {
-                AppTab.WorldMap -> WorldMapScreen(
+            if (uiState.needsProfileSelection) {
+                ProfileSelectionScreen(
                     uiState = uiState,
-                    onStartBrushing = viewModel::startSession,
+                    onRetry = viewModel::loadProfiles,
+                    onSelectProfile = viewModel::selectProfile,
                 )
+            } else {
+                when (uiState.selectedTab) {
+                    AppTab.WorldMap -> WorldMapScreen(
+                        uiState = uiState,
+                        onStartBrushing = viewModel::startSession,
+                        onChangeProfile = viewModel::resetSelectedProfile,
+                    )
 
-                AppTab.Brushing -> BrushingScreen(viewModel = viewModel, uiState = uiState)
-                AppTab.Collection -> CollectionScreen(uiState = uiState)
+                    AppTab.Brushing -> BrushingScreen(viewModel = viewModel, uiState = uiState)
+                    AppTab.Collection -> CollectionScreen(uiState = uiState)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileSelectionScreen(
+    uiState: AppUiState,
+    onRetry: () -> Unit,
+    onSelectProfile: (ProfileSummary) -> Unit,
+) {
+    val profileState = uiState.profileSelection
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            text = "프로필 선택",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = "계정당 최대 3개의 프로필을 가질 수 있어요. 사용할 프로필을 선택해 주세요.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = Color(0xFF486277),
+        )
+
+        when {
+            profileState.isLoading -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+
+            profileState.errorMessage != null -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = profileState.errorMessage,
+                            textAlign = TextAlign.Center,
+                            color = Color(0xFF8B1E3F),
+                        )
+                        Button(onClick = onRetry) {
+                            Text("다시 불러오기")
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    profileState.profiles.forEach { profile ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectProfile(profile) },
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = profile.name,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = profile.birthDate?.let { "생년월일 $it" } ?: "생년월일 정보 없음",
+                                    color = Color(0xFF5C7286),
+                                )
+                                Text(
+                                    text = "탭해서 이 프로필로 시작",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF3E5E7A),
+                                )
+                            }
+                        }
+                    }
+
+                    repeat(ProfileSelectionState.MAX_PROFILE_COUNT - profileState.profiles.size) { index ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, Color(0xFFC9DCEC), RoundedCornerShape(12.dp)),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = "빈 프로필 슬롯 ${profileState.profiles.size + index + 1}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "프로필 생성 기능이 연결되면 이 자리에서 바로 추가할 수 있어요.",
+                                    color = Color(0xFF5C7286),
+                                )
+                            }
+                        }
+                    }
+
+                    if (!profileState.canCreateMore) {
+                        Text(
+                            text = "프로필은 최대 3개까지 생성할 수 있습니다.",
+                            color = Color(0xFF3E5E7A),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
             }
         }
     }
@@ -158,6 +263,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
 private fun WorldMapScreen(
     uiState: AppUiState,
     onStartBrushing: () -> Unit,
+    onChangeProfile: () -> Unit,
 ) {
     val backgroundBitmap = rememberAssetBitmap("world_map/WorldBackground.png")
     val toothBitmap = rememberAssetBitmap("world_map/tooth.png")
@@ -177,6 +283,28 @@ private fun WorldMapScreen(
             .fillMaxSize()
             .padding(12.dp),
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text(
+                    text = uiState.selectedProfile?.name ?: "",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "현재 선택된 프로필",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF486277),
+                )
+            }
+            Button(onClick = onChangeProfile) {
+                Text("프로필 변경")
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = "TeethKeeth Kingdom",
             style = MaterialTheme.typography.headlineSmall,
@@ -285,6 +413,7 @@ private fun BrushingScreen(
                 onSkeletonDetected = { frame -> debugSkeleton = frame },
                 onStatusChanged = { status -> trackerStatus = status },
             )
+            // MediaPipe FaceLandmarker를 초기화하고, 얼굴 좌표를 받을 콜백 등록
             faceTracker.start(
                 onFaceDetected = { state -> faceOverlay = state },
                 onStatusChanged = { status -> trackerStatus = status },
@@ -391,37 +520,54 @@ private fun BrushingScreen(
                 CameraPreview(
                     modifier = Modifier.fillMaxSize(),
                     onFrame = { imageProxy ->
-                        val bitmap = imageProxyToBitmap(imageProxy) ?: return@CameraPreview
-                        val timestampMs = imageProxy.imageInfo.timestamp / 1_000_000L
-                        faceTracker.processBitmap(bitmap, timestampMs, isFrontCamera = true)
-
-                        tracker.processFrame(imageProxy, isFrontCamera = true)
+                        try {
+                            tracker.processFrame(imageProxy, isFrontCamera = true)
+                            faceTracker.processFrame(imageProxy, isFrontCamera = true)
+                        } finally {
+                            imageProxy.close()
+                        }
                     }
                 )
                 SkeletonOverlay(
                     frame = debugSkeleton,
                     modifier = Modifier.fillMaxSize(),
                 )
+
+                // 디버그 코드
+                Text(
+                    text = "face: ${faceOverlay.isDetected} x=${faceOverlay.centerX} y=${faceOverlay.centerY} w=${faceOverlay.faceWidth} r=${faceOverlay.rotation}",
+                    color = Color.White
+                )
+
                 val filterBitmap = rememberAssetBitmap("characters_filter/AquaFilter.png")
                 if (filterBitmap != null && faceOverlay.isDetected) {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val aspect = filterBitmap.width.toFloat() / filterBitmap.height.toFloat()
+
+                        // 얼굴 크기 대비 필터 배율
                         val scale = 1.8f
                         val filterWidth = maxWidth * (faceOverlay.faceWidth * scale)
                         val filterHeight = filterWidth / aspect
-                        val offsetX = maxWidth * faceOverlay.centerX - filterWidth / 2f
-                        val offsetY = maxHeight * faceOverlay.centerY - filterHeight / 2f
 
                         Image(
                             bitmap = filterBitmap,
                             contentDescription = "Face filter",
                             modifier = Modifier
-                                .offset(x = offsetX, y = offsetY)
                                 .size(width = filterWidth, height = filterHeight)
-                                .graphicsLayer { rotationZ = faceOverlay.rotation },
+                                .graphicsLayer {
+                                    // 트래커에서 보정된 centerX, centerY 사용
+                                    translationX = (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
+                                    translationY = (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
+
+                                    // 트래커에서 이미 90도 보정을 마쳤으므로 그대로 대입
+                                    rotationZ = faceOverlay.rotation
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                                },
+                            contentScale = ContentScale.FillBounds
                         )
                     }
                 }
+
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Camera permission required.", color = Color.White)
@@ -579,6 +725,7 @@ private fun CameraPreview(
 
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .setTargetResolution(android.util.Size(480, 640)) // 해상도를 낮춤으로써 속도 개선
                         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                         .build()
                     analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
