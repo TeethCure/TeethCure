@@ -11,8 +11,10 @@ import com.example.backend.region.presentation.dto.RegionDtos.RegionMainStoryRes
 import com.example.backend.region.presentation.dto.RegionDtos.RegionProgressItemResponse;
 import com.example.backend.region.presentation.dto.RegionDtos.RegionProgressResponse;
 import com.example.backend.region.presentation.dto.RegionDtos.RegionUnlockableCharactersResponse;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -37,18 +39,22 @@ public class RegionService {
         List<ProfileCharacter> profileCharacters =
                 profileCharacterRepository.findByProfile_profileId(profileId);
 
+        // profileCharacters를 regionId별로 한 번만 집계
+        Map<Long, Integer> ownedCountByRegionId = new HashMap<>();
+        for (ProfileCharacter pc : profileCharacters) {
+            Long regionId = pc.getCharacter().getRegion().getRegionId();
+            ownedCountByRegionId.merge(regionId, 1, Integer::sum);
+        }
+
         List<RegionProgressItemResponse> items = regions.stream()
                 .map(region -> {
-                    long unlockedCount = profileCharacters.stream()
-                            .filter(pc -> pc.getCharacter().getRegion().getRegionId()
-                                    .equals(region.getRegionId()))
-                            .count();
+                    int unlockedCount = ownedCountByRegionId.getOrDefault(region.getRegionId(), 0);
                     int total = region.getTotalCharacterNumber();
                     boolean isCleared = unlockedCount >= total;
                     return new RegionProgressItemResponse(
                             region.getRegionId(),
                             region.getRegionName(),
-                            (int) unlockedCount,
+                            unlockedCount,
                             total,
                             isCleared
                     );
