@@ -8,3 +8,12 @@ spring:
 token:
   access-token-expiration-millis: ${EXPIRATION_MILLIS}
   secret-key: ${SECRET_KEY}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: prometheus
+  metrics:
+    tags:
+      application: teeth-cure-backend
