@@ -28,7 +28,7 @@ public class RegionController {
     }
 
     //해당 월드 메인 스토리 조회
-    @GetMapping("/{regionId}")
+    @GetMapping("/{regionId}/story")
     public ResponseEntity<RegionMainStoryResponse> getMainStory(
             @PathVariable Long regionId
     ) {
