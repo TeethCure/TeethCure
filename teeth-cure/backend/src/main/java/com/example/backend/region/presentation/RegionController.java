@@ -18,9 +18,7 @@ public class RegionController {
 
     private final RegionService regionService;
 
-    /**
-     * 각 월드별 진행도: unlockedCharacterCount, totalCharacterNumber, isCleared
-     */
+    //월드별 진행도 조회
     @GetMapping("/{profileId}")
     public ResponseEntity<RegionProgressResponse> getProgress(
             @PathVariable Long profileId
@@ -29,10 +27,8 @@ public class RegionController {
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * 해당 구역 메인 스토리 정보
-     */
-    @GetMapping("/{regionId}/main-story")
+    //해당 월드 메인 스토리 조회
+    @GetMapping("/{regionId}")
     public ResponseEntity<RegionMainStoryResponse> getMainStory(
             @PathVariable Long regionId
     ) {
@@ -40,10 +36,8 @@ public class RegionController {
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * 해당 월드에서 미해금 캐릭터 ID 목록
-     */
-    @GetMapping("/{profileId}/{regionId}/unlockable-characters")
+    //해당 월드 미소지 캐릭터 조회
+    @GetMapping("/{profileId}/{regionId}")
     public ResponseEntity<RegionUnlockableCharactersResponse> getUnlockableCharacters(
             @PathVariable Long regionId,
             @PathVariable Long profileId
