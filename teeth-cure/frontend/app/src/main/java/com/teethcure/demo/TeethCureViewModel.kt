@@ -18,7 +18,7 @@ enum class AppTab(val label: String) {
 }
 
 data class BrushingState(
-    val targetCharacterId: String,
+    val targetCharacterId: Long,
     val leftStrokes: Int = 0,
     val centerStrokes: Int = 0,
     val rightStrokes: Int = 0,
@@ -47,13 +47,13 @@ data class ProfileSelectionState(
 
 data class AppUiState(
     val selectedTab: AppTab = AppTab.WorldMap,
-    val unlockedCharacterIds: Set<String> = emptySet(),
-    val brushing: BrushingState = BrushingState(targetCharacterId = GameCatalog.characters.first().id),
+    val unlockedCharacterIds: Set<Long> = emptySet(),
+    val brushing: BrushingState = BrushingState(targetCharacterId = GameCatalog.characters.first().characterId),
     val profileSelection: ProfileSelectionState = ProfileSelectionState(),
     val selectedProfile: ProfileSummary? = null,
 ) {
     val targetCharacter: CharacterInfo =
-        GameCatalog.characters.first { it.id == brushing.targetCharacterId }
+        GameCatalog.characters.first { it.characterId == brushing.targetCharacterId }
 
     val needsProfileSelection: Boolean
         get() = selectedProfile == null
@@ -193,8 +193,8 @@ class TeethCureViewModel(
         )
     }
 
-    private fun nextLockedCharacter(unlocked: Set<String>): String? {
-        return GameCatalog.characters.firstOrNull { it.id !in unlocked }?.id
+    private fun nextLockedCharacter(unlocked: Set<Long>): Long? {
+        return GameCatalog.characters.firstOrNull { it.characterId !in unlocked }?.characterId
     }
 
     private fun currentExpectedZone(brushing: BrushingState): MouthZone {

@@ -344,7 +344,7 @@ private fun WorldMapScreen(
                         val region = GameCatalog.regions[placement.regionIndex]
                         val bitmap = regionBitmaps[placement.regionIndex].second!!
                         val isRegionUnlocked = GameCatalog.charactersInRegion(region.id)
-                            .all { it.id in uiState.unlockedCharacterIds }
+                            .all { it.characterId in uiState.unlockedCharacterIds }
 
                         Image(
                             bitmap = bitmap,
@@ -773,9 +773,9 @@ private fun CollectionScreen(uiState: AppUiState) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            items(GameCatalog.characters, key = { it.id }) { character ->
+            items(GameCatalog.characters, key = { it.characterId }) { character ->
                 val bitmap = rememberAssetBitmap(character.assetPath)
-                val unlocked = character.id in uiState.unlockedCharacterIds
+                val unlocked = character.characterId in uiState.unlockedCharacterIds
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
