@@ -81,6 +81,9 @@ class MediaPipeHandMouthTracker(
 
     @OptIn(ExperimentalGetImage::class)
     override fun processFrame(imageProxy: ImageProxy, isFrontCamera: Boolean) {
+        // 측정 시작 시간 기록
+        val startTime = System.nanoTime()
+
         if (!started || handLandmarker == null || faceLandmarker == null) {
             return
         }
@@ -109,6 +112,11 @@ class MediaPipeHandMouthTracker(
 
             faceLandmarker?.detectAsync(mpImage, frameTimestampMs)
             handLandmarker?.detectAsync(mpImage, frameTimestampMs)
+
+            val endTime = System.nanoTime()
+            val durationMs = (endTime - startTime) / 1_000_000.0
+
+            // android.util.Log.d("Performance", "Frame Processing Time: ${"%.2f".format(durationMs)} ms")
 
         } catch (t: Throwable) {
             val reason = t.message?.take(100) ?: t::class.java.simpleName

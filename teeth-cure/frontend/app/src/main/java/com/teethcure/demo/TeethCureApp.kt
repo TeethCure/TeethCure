@@ -56,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,6 +79,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
+import androidx.compose.runtime.mutableIntStateOf
 
 @Composable
 fun TeethCureApp(viewModel: TeethCureViewModel) {
@@ -278,7 +280,6 @@ private fun ProfileSelectionScreen(
     }
 }
 
-@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 private fun WorldMapScreen(
     uiState: AppUiState,
@@ -356,6 +357,7 @@ private fun WorldMapScreen(
                     }
                 } else {
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val scope = this
                         val grayMatrix = ColorMatrix().apply { setToSaturation(0f) }
 
                         Image(
@@ -377,8 +379,8 @@ private fun WorldMapScreen(
                                 modifier = Modifier
                                     .fillMaxWidth(placement.widthFraction)
                                     .offset(
-                                        x = maxWidth * placement.xFraction,
-                                        y = maxHeight * placement.yFraction,
+                                        x = scope.maxWidth * placement.xFraction,
+                                        y = scope.maxHeight * placement.yFraction,
                                     ),
                                 colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
                             )
@@ -442,7 +444,6 @@ private data class WorldPlacement(
     val yFraction: Float,
 )
 
-@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 private fun BrushingScreen(
     viewModel: TeethCureViewModel,
@@ -459,6 +460,12 @@ private fun BrushingScreen(
     val tracker = remember(context) { MediaPipeHandMouthTracker(context) }
     var faceOverlay by remember { mutableStateOf(FaceOverlayState()) }
     val faceTracker = remember(context) { MediaPipeFaceTracker(context) }
+
+
+    var frameProcessingTime by remember {  mutableLongStateOf(0L) }
+    var fps by remember {mutableIntStateOf(0)}
+    var frameCount by remember {mutableIntStateOf(0)}
+    var lastFpsTime by remember {mutableLongStateOf(System.currentTimeMillis())}
 
     DisposableEffect(brushing.active, tracker) {
         if (brushing.active) {
@@ -574,12 +581,33 @@ private fun BrushingScreen(
                 CameraPreview(
                     modifier = Modifier.fillMaxSize(),
                     onFrame = { imageProxy ->
+                        // 프레임 처리 시작 시간 기록
+                        val startTime = System.nanoTime()
+
                         try {
                             tracker.processFrame(imageProxy, isFrontCamera = true)
                             faceTracker.processFrame(imageProxy, isFrontCamera = true)
                         } finally {
                             imageProxy.close()
                         }
+
+                        // 프레임 처리 완료 시간 계산
+                        val endTime = System.nanoTime()
+                        val durationMs = (endTime - startTime) / 1_000_000L
+
+                        // 1초마다 FPS 갱신
+                        frameCount++
+                        val now = System.currentTimeMillis()
+                        if (now - lastFpsTime >= 1000L){
+                            fps = frameCount
+                            frameCount = 0
+                            lastFpsTime = now
+                        }
+
+                        // 상태 업데이트
+                        frameProcessingTime = durationMs
+
+                        android.util.Log.e("Performance", "UI Frame Process: ${durationMs}ms | FPS: $fps")
                     }
                 )
                 SkeletonOverlay(
@@ -592,10 +620,22 @@ private fun BrushingScreen(
                     text = "face: ${faceOverlay.isDetected} x=${faceOverlay.centerX} y=${faceOverlay.centerY} w=${faceOverlay.faceWidth} r=${faceOverlay.rotation}",
                     color = Color.White
                 )
+                // 화면 좌측 상단에 실시간 성능 수치 띄우기
+                Text(
+                    text = "FPS: $fps \nFrame Time: ${frameProcessingTime}ms",
+                    color = Color(0xFFFF5252), // 눈에 띄는 빨간색
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(16.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        .padding(8.dp)
+                )
 
                 val filterBitmap = rememberAssetBitmap("characters_filter/AquaFilter.png")
                 if (filterBitmap != null && faceOverlay.isDetected) {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val scope = this
                         val aspect = filterBitmap.width.toFloat() / filterBitmap.height.toFloat()
 
                         val filterWidth = maxWidth * faceOverlay.filterWidthFraction
