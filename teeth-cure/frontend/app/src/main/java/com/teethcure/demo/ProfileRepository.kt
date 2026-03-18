@@ -1,5 +1,6 @@
 package com.teethcure.demo
 
+import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONArray
@@ -17,20 +18,16 @@ class ProfileRepository(
     fun fetchProfiles(): List<ProfileSummary> {
         return runCatching {
             val endpoint = URL("${baseUrl.trimEnd('/')}/api/profiles")
-            val connection = (endpoint.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 5_000
-                readTimeout = 5_000
-                setRequestProperty("Accept", "application/json")
-            }
+            val connection = openJsonConnection(endpoint, "GET")
 
             try {
                 val statusCode = connection.responseCode
-                val bodyStream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
-                val responseBody = bodyStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val responseBody = readBody(connection, statusCode)
 
                 if (statusCode !in 200..299) {
-                    throw IllegalStateException("프로필 목록을 불러오지 못했습니다. (HTTP $statusCode)")
+                    throw IllegalStateException(
+                        "\uD504\uB85C\uD544 \uBAA9\uB85D\uC744 \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. (HTTP $statusCode)",
+                    )
                 }
 
                 parseProfiles(responseBody).ifEmpty { mockProfiles() }
@@ -40,6 +37,68 @@ class ProfileRepository(
         }.getOrElse {
             mockProfiles()
         }
+    }
+
+    fun createProfile(
+        name: String,
+        birthDate: String,
+    ): ProfileSummary {
+        return runCatching {
+            val endpoint = URL("${baseUrl.trimEnd('/')}/api/profiles")
+            val connection = openJsonConnection(endpoint, "POST").apply {
+                doOutput = true
+            }
+            val payload = JSONObject()
+                .put("profileName", name)
+                .put("birthDate", birthDate)
+                .toString()
+
+            try {
+                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
+                    writer.write(payload)
+                }
+
+                val statusCode = connection.responseCode
+                val responseBody = readBody(connection, statusCode)
+
+                if (statusCode !in 200..299) {
+                    throw IllegalStateException(
+                        "\uD504\uB85C\uD544 \uC0DD\uC131\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4. (HTTP $statusCode)",
+                    )
+                }
+
+                parseProfile(responseBody, fallbackId = System.currentTimeMillis(), fallbackName = name, fallbackBirthDate = birthDate)
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrElse {
+            ProfileSummary(
+                id = System.currentTimeMillis(),
+                name = name,
+                birthDate = birthDate,
+            )
+        }
+    }
+
+    private fun openJsonConnection(
+        endpoint: URL,
+        method: String,
+    ): HttpURLConnection {
+        return (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+        }
+    }
+
+    private fun readBody(
+        connection: HttpURLConnection,
+        statusCode: Int,
+    ): String {
+        val bodyStream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+        return bodyStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
     }
 
     private fun parseProfiles(rawJson: String): List<ProfileSummary> {
@@ -56,16 +115,40 @@ class ProfileRepository(
             for (index in 0 until profilesJson.length()) {
                 val item = profilesJson.optJSONObject(index) ?: continue
                 add(
-                    ProfileSummary(
-                        id = item.optLong("id", item.optLong("profileId", index.toLong())),
-                        name = item.optString("profileName")
-                            .ifBlank { item.optString("name") }
-                            .ifBlank { "프로필 ${index + 1}" },
-                        birthDate = item.optString("birthDate").ifBlank { null },
+                    parseProfile(
+                        raw = item.toString(),
+                        fallbackId = index.toLong(),
+                        fallbackName = "\uD504\uB85C\uD544 ${index + 1}",
+                        fallbackBirthDate = null,
                     ),
                 )
             }
         }
+    }
+
+    private fun parseProfile(
+        raw: String,
+        fallbackId: Long,
+        fallbackName: String,
+        fallbackBirthDate: String?,
+    ): ProfileSummary {
+        val json = raw.trim()
+        if (json.isEmpty() || !json.startsWith("{")) {
+            return ProfileSummary(
+                id = fallbackId,
+                name = fallbackName,
+                birthDate = fallbackBirthDate,
+            )
+        }
+
+        val item = JSONObject(json)
+        return ProfileSummary(
+            id = item.optLong("id", item.optLong("profileId", fallbackId)),
+            name = item.optString("profileName")
+                .ifBlank { item.optString("name") }
+                .ifBlank { fallbackName },
+            birthDate = item.optString("birthDate").ifBlank { fallbackBirthDate },
+        )
     }
 
     private fun extractArray(root: JSONObject): JSONArray {
@@ -80,12 +163,12 @@ class ProfileRepository(
         return listOf(
             ProfileSummary(
                 id = 1L,
-                name = "민지",
+                name = "\uBBFC\uC9C0",
                 birthDate = "2018-05-12",
             ),
             ProfileSummary(
                 id = 2L,
-                name = "준호",
+                name = "\uC900\uD638",
                 birthDate = "2020-09-03",
             ),
         )

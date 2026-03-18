@@ -37,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,10 +47,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -124,6 +127,11 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                         uiState = uiState,
                         onRetry = viewModel::loadProfiles,
                         onSelectProfile = viewModel::selectProfile,
+                        onOpenCreateProfile = viewModel::openCreateProfileDialog,
+                        onDismissCreateProfile = viewModel::dismissCreateProfileDialog,
+                        onProfileNameChange = viewModel::updateNewProfileName,
+                        onProfileBirthDateChange = viewModel::updateNewProfileBirthDate,
+                        onCreateProfile = viewModel::createProfile,
                     )
                 }
 
@@ -157,6 +165,11 @@ private fun ProfileSelectionScreen(
     uiState: AppUiState,
     onRetry: () -> Unit,
     onSelectProfile: (ProfileSummary) -> Unit,
+    onOpenCreateProfile: () -> Unit,
+    onDismissCreateProfile: () -> Unit,
+    onProfileNameChange: (String) -> Unit,
+    onProfileBirthDateChange: (String) -> Unit,
+    onCreateProfile: () -> Unit,
 ) {
     val profileState = uiState.profileSelection
 
@@ -245,6 +258,7 @@ private fun ProfileSelectionScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable { onOpenCreateProfile() }
                                 .border(1.dp, Color(0xFFC9DCEC), RoundedCornerShape(12.dp)),
                         ) {
                             Column(
@@ -274,6 +288,62 @@ private fun ProfileSelectionScreen(
                 }
             }
         }
+    }
+
+    if (profileState.isCreateDialogVisible) {
+        AlertDialog(
+            onDismissRequest = onDismissCreateProfile,
+            title = {
+                Text("\uC0C8 \uD504\uB85C\uD544 \uB9CC\uB4E4\uAE30")
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedTextField(
+                        value = profileState.newProfileName,
+                        onValueChange = onProfileNameChange,
+                        label = { Text("\uC774\uB984") },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = profileState.newProfileBirthDate,
+                        onValueChange = onProfileBirthDateChange,
+                        label = { Text("\uC0DD\uB144\uC6D4\uC77C (YYYY-MM-DD)") },
+                        singleLine = true,
+                    )
+                    profileState.createErrorMessage?.let { message ->
+                        Text(
+                            text = message,
+                            color = Color(0xFF8B1E3F),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = onCreateProfile,
+                    enabled = !profileState.isCreating,
+                ) {
+                    Text(
+                        if (profileState.isCreating) {
+                            "\uC0DD\uC131 \uC911..."
+                        } else {
+                            "\uC0DD\uC131"
+                        },
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = onDismissCreateProfile,
+                    enabled = !profileState.isCreating,
+                ) {
+                    Text("\uCDE8\uC18C")
+                }
+            },
+        )
     }
 }
 
