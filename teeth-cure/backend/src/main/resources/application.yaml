@@ -1,9 +1,11 @@
 spring:
   application:
     name: backend
-
   profiles:
     active: local
+  datasource:
+    hikari:
+      pool-name: HikariPool-1
 
 token:
   access-token-expiration-millis: ${EXPIRATION_MILLIS}
