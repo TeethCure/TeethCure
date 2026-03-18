@@ -595,9 +595,7 @@ private fun BrushingScreen(
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val aspect = filterBitmap.width.toFloat() / filterBitmap.height.toFloat()
 
-                        // 얼굴 크기 대비 필터 배율
-                        val scale = 1.8f
-                        val filterWidth = maxWidth * (faceOverlay.faceWidth * scale)
+                        val filterWidth = maxWidth * faceOverlay.filterWidthFraction
                         val filterHeight = filterWidth / aspect
 
                         Image(
