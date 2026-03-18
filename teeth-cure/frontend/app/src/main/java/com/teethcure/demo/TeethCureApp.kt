@@ -266,12 +266,12 @@ private fun ProfileSelectionScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = "빈 프로필 슬롯 ${profileState.profiles.size + index + 1}",
+                                    text = "프로필 추가",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = "새 프로필은 아직 연결되지 않았습니다. 프로필 생성 기능이 준비되면 이 슬롯에서 바로 시작할 수 있습니다.",
+                                    text = "새 프로필을 추가하려면 여기를 클릭하세요.",
                                     color = Color(0xFF5C7286),
                                 )
                             }
