@@ -30,7 +30,7 @@ class ProfileRepository(
                 val responseBody = bodyStream?.bufferedReader()?.use { it.readText() }.orEmpty()
 
                 if (statusCode !in 200..299) {
-                    throw IllegalStateException("프로필 목록을 불러오지 못했습니다. (HTTP $statusCode)")
+                    throw IllegalStateException("Failed to load profiles. (HTTP $statusCode)")
                 }
 
                 parseProfiles(responseBody).ifEmpty { mockProfiles() }
@@ -60,7 +60,7 @@ class ProfileRepository(
                         id = item.optLong("id", item.optLong("profileId", index.toLong())),
                         name = item.optString("profileName")
                             .ifBlank { item.optString("name") }
-                            .ifBlank { "프로필 ${index + 1}" },
+                            .ifBlank { "Profile ${index + 1}" },
                         birthDate = item.optString("birthDate").ifBlank { null },
                     ),
                 )
@@ -80,12 +80,12 @@ class ProfileRepository(
         return listOf(
             ProfileSummary(
                 id = 1L,
-                name = "민지",
+                name = "Min",
                 birthDate = "2018-05-12",
             ),
             ProfileSummary(
                 id = 2L,
-                name = "준호",
+                name = "Jun",
                 birthDate = "2020-09-03",
             ),
         )

@@ -1,6 +1,5 @@
 package com.teethcure.demo
 
-import androidx.compose.ui.graphics.graphicsLayer
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -124,10 +124,13 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                         uiState = uiState,
                         onStartBrushing = viewModel::startSession,
                         onChangeProfile = viewModel::resetSelectedProfile,
+                        onRetryCharacters = viewModel::loadCharacters,
                     )
-
                     AppTab.Brushing -> BrushingScreen(viewModel = viewModel, uiState = uiState)
-                    AppTab.Collection -> CollectionScreen(uiState = uiState)
+                    AppTab.Collection -> CollectionScreen(
+                        uiState = uiState,
+                        onRetryCharacters = viewModel::loadCharacters,
+                    )
                 }
             }
         }
@@ -149,12 +152,12 @@ private fun ProfileSelectionScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
-            text = "프로필 선택",
+            text = "Choose Profile",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "계정당 최대 3개의 프로필을 가질 수 있어요. 사용할 프로필을 선택해 주세요.",
+            text = "Select one of up to three profiles linked to this account.",
             style = MaterialTheme.typography.bodyLarge,
             color = Color(0xFF486277),
         )
@@ -168,7 +171,6 @@ private fun ProfileSelectionScreen(
                     CircularProgressIndicator()
                 }
             }
-
             profileState.errorMessage != null -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -183,13 +185,10 @@ private fun ProfileSelectionScreen(
                             textAlign = TextAlign.Center,
                             color = Color(0xFF8B1E3F),
                         )
-                        Button(onClick = onRetry) {
-                            Text("다시 불러오기")
-                        }
+                        Button(onClick = onRetry) { Text("Retry") }
                     }
                 }
             }
-
             else -> {
                 Column(
                     modifier = Modifier.fillMaxSize(),
@@ -211,47 +210,16 @@ private fun ProfileSelectionScreen(
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
-                                    text = profile.birthDate?.let { "생년월일 $it" } ?: "생년월일 정보 없음",
+                                    text = profile.birthDate?.let { "Birth date $it" } ?: "Birth date unavailable",
                                     color = Color(0xFF5C7286),
                                 )
                                 Text(
-                                    text = "탭해서 이 프로필로 시작",
+                                    text = "Tap to continue with this profile",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFF3E5E7A),
                                 )
                             }
                         }
-                    }
-
-                    repeat(ProfileSelectionState.MAX_PROFILE_COUNT - profileState.profiles.size) { index ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, Color(0xFFC9DCEC), RoundedCornerShape(12.dp)),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = "빈 프로필 슬롯 ${profileState.profiles.size + index + 1}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = "프로필 생성 기능이 연결되면 이 자리에서 바로 추가할 수 있어요.",
-                                    color = Color(0xFF5C7286),
-                                )
-                            }
-                        }
-                    }
-
-                    if (!profileState.canCreateMore) {
-                        Text(
-                            text = "프로필은 최대 3개까지 생성할 수 있습니다.",
-                            color = Color(0xFF3E5E7A),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
                     }
                 }
             }
@@ -264,20 +232,22 @@ private fun WorldMapScreen(
     uiState: AppUiState,
     onStartBrushing: () -> Unit,
     onChangeProfile: () -> Unit,
+    onRetryCharacters: () -> Unit,
 ) {
-    val backgroundBitmap = rememberAssetBitmap("world_map/WorldBackground.png")
-    val toothBitmap = rememberAssetBitmap("world_map/tooth.png")
+    val characters = uiState.characterCatalog.characters
+    val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
+    val toothBitmap = rememberImageBitmap("world_map/tooth.png")
     val regionBitmaps = GameCatalog.regions.map { region ->
-        region to rememberAssetBitmap(region.assetPath)
+        region to rememberImageBitmap(region.assetPath)
     }
     val worldPlacements = listOf(
         WorldPlacement(regionIndex = 0, widthFraction = 0.36f, xFraction = 0.08f, yFraction = 0.64f),
-        // WorldPlacement(regionIndex = 1, widthFraction = 0.36f, xFraction = 0.02f, yFraction = 0.31f),
         WorldPlacement(regionIndex = 1, widthFraction = 0.39f, xFraction = 0.03f, yFraction = 0.30f),
         WorldPlacement(regionIndex = 2, widthFraction = 0.42f, xFraction = 0.28f, yFraction = 0.05f),
         WorldPlacement(regionIndex = 3, widthFraction = 0.39f, xFraction = 0.56f, yFraction = 0.30f),
         WorldPlacement(regionIndex = 4, widthFraction = 0.40f, xFraction = 0.56f, yFraction = 0.60f),
     )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -290,18 +260,18 @@ private fun WorldMapScreen(
         ) {
             Column {
                 Text(
-                    text = uiState.selectedProfile?.name ?: "",
+                    text = uiState.selectedProfile?.name.orEmpty(),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "현재 선택된 프로필",
+                    text = "Current profile",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF486277),
                 )
             }
             Button(onClick = onChangeProfile) {
-                Text("프로필 변경")
+                Text("Change Profile")
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
@@ -317,67 +287,90 @@ private fun WorldMapScreen(
         )
         Spacer(modifier = Modifier.height(12.dp))
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .clip(RoundedCornerShape(16.dp))
-                .border(2.dp, Color(0xFFB8D3EB), RoundedCornerShape(16.dp))
-                .background(Color.White),
-        ) {
-            if (backgroundBitmap == null || toothBitmap == null || regionBitmaps.any { (_, bitmap) -> bitmap == null }) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Loading map...")
+        when {
+            uiState.characterCatalog.isLoading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
                 }
-            } else {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val grayMatrix = ColorMatrix().apply { setToSaturation(0f) }
+            }
+            uiState.characterCatalog.errorMessage != null -> {
+                CatalogErrorState(
+                    message = uiState.characterCatalog.errorMessage,
+                    onRetry = onRetryCharacters,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            else -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(2.dp, Color(0xFFB8D3EB), RoundedCornerShape(16.dp))
+                        .background(Color.White),
+                ) {
+                    if (backgroundBitmap == null || toothBitmap == null || regionBitmaps.any { (_, bitmap) -> bitmap == null }) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("Loading map...")
+                        }
+                    } else {
+                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            val grayMatrix = ColorMatrix().apply { setToSaturation(0f) }
 
-                    Image(
-                        bitmap = backgroundBitmap,
-                        contentDescription = "World background",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
+                            Image(
+                                bitmap = backgroundBitmap,
+                                contentDescription = "World background",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                            )
 
-                    worldPlacements.forEach { placement ->
-                        val region = GameCatalog.regions[placement.regionIndex]
-                        val bitmap = regionBitmaps[placement.regionIndex].second!!
-                        val isRegionUnlocked = GameCatalog.charactersInRegion(region.id)
-                            .all { it.characterId in uiState.unlockedCharacterIds }
+                            worldPlacements.forEach { placement ->
+                                val region = GameCatalog.regions[placement.regionIndex]
+                                val bitmap = regionBitmaps[placement.regionIndex].second!!
+                                val regionCharacters = characters.filter { it.regionId == region.id }
+                                val isRegionUnlocked = regionCharacters.isNotEmpty() &&
+                                    regionCharacters.all { it.characterId in uiState.unlockedCharacterIds }
 
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = region.name,
-                            modifier = Modifier
-                                .fillMaxWidth(placement.widthFraction)
-                                .offset(
-                                    x = maxWidth * placement.xFraction,
-                                    y = maxHeight * placement.yFraction,
-                                ),
-                            colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
-                        )
+                                Image(
+                                    bitmap = bitmap,
+                                    contentDescription = region.name,
+                                    modifier = Modifier
+                                        .fillMaxWidth(placement.widthFraction)
+                                        .offset(
+                                            x = maxWidth * placement.xFraction,
+                                            y = maxHeight * placement.yFraction,
+                                        ),
+                                    colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
+                                )
+                            }
+
+                            Image(
+                                bitmap = toothBitmap,
+                                contentDescription = "Center tooth",
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .fillMaxWidth(0.11f),
+                            )
+                        }
                     }
-
-                    Image(
-                        bitmap = toothBitmap,
-                        contentDescription = "Center tooth",
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .fillMaxWidth(0.11f),
-                    )
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        Text("Progress: ${uiState.unlockedCharacterIds.size}/${GameCatalog.characters.size}")
+        Text("Progress: ${uiState.unlockedCharacterIds.size}/${characters.size}")
         Spacer(modifier = Modifier.height(8.dp))
         Button(
             onClick = onStartBrushing,
             modifier = Modifier.fillMaxWidth(),
+            enabled = characters.isNotEmpty() && !uiState.characterCatalog.isLoading,
         ) {
-            Text("양치 시작")
+            Text("Start Brushing")
         }
     }
 }
@@ -395,8 +388,16 @@ private fun BrushingScreen(
     uiState: AppUiState,
 ) {
     val brushing = uiState.brushing
-    val target = uiState.targetCharacter
-    val targetBitmap = rememberAssetBitmap(target.assetPath)
+    val target = uiState.targetCharacter ?: run {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Character data is still loading.")
+        }
+        return
+    }
+    val targetBitmap = rememberImageBitmap(target.imageUrl)
     var cameraGranted by rememberCameraPermissionState()
     var debugSkeleton by remember { mutableStateOf(SkeletonFrame.Empty) }
     var trackerStatus by remember { mutableStateOf("Initializing") }
@@ -413,7 +414,6 @@ private fun BrushingScreen(
                 onSkeletonDetected = { frame -> debugSkeleton = frame },
                 onStatusChanged = { status -> trackerStatus = status },
             )
-            // MediaPipe FaceLandmarker를 초기화하고, 얼굴 좌표를 받을 콜백 등록
             faceTracker.start(
                 onFaceDetected = { state -> faceOverlay = state },
                 onStatusChanged = { status -> trackerStatus = status },
@@ -500,7 +500,10 @@ private fun BrushingScreen(
                 color = Color(0xFF4C5F72),
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (!brushing.active) {
                     Button(onClick = { viewModel.startSession() }) {
                         Text("Restart")
@@ -526,20 +529,19 @@ private fun BrushingScreen(
                         } finally {
                             imageProxy.close()
                         }
-                    }
+                    },
                 )
                 SkeletonOverlay(
                     frame = debugSkeleton,
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                // 디버그 코드
                 Text(
                     text = "face: ${faceOverlay.isDetected} x=${faceOverlay.centerX} y=${faceOverlay.centerY} w=${faceOverlay.faceWidth} r=${faceOverlay.rotation}",
-                    color = Color.White
+                    color = Color.White,
                 )
 
-                val filterBitmap = rememberAssetBitmap("characters_filter/AquaFilter.png")
+                val filterBitmap = rememberImageBitmap("characters_filter/AquaFilter.png")
                 if (filterBitmap != null && faceOverlay.isDetected) {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val aspect = filterBitmap.width.toFloat() / filterBitmap.height.toFloat()
@@ -553,19 +555,15 @@ private fun BrushingScreen(
                             modifier = Modifier
                                 .size(width = filterWidth, height = filterHeight)
                                 .graphicsLayer {
-                                    // 트래커에서 보정된 centerX, centerY 사용
                                     translationX = (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
                                     translationY = (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
-
-                                    // 트래커에서 이미 90도 보정을 마쳤으므로 그대로 대입
                                     rotationZ = faceOverlay.rotation
                                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
                                 },
-                            contentScale = ContentScale.FillBounds
+                            contentScale = ContentScale.FillBounds,
                         )
                     }
                 }
-
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Camera permission required.", color = Color.White)
@@ -723,7 +721,7 @@ private fun CameraPreview(
 
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .setTargetResolution(android.util.Size(480, 640)) // 해상도를 낮춤으로써 속도 개선
+                        .setTargetResolution(android.util.Size(480, 640))
                         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                         .build()
                     analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
@@ -754,7 +752,12 @@ private fun CameraPreview(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CollectionScreen(uiState: AppUiState) {
+private fun CollectionScreen(
+    uiState: AppUiState,
+    onRetryCharacters: () -> Unit,
+) {
+    val characters = uiState.characterCatalog.characters
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -765,56 +768,99 @@ private fun CollectionScreen(uiState: AppUiState) {
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
         )
-        Text("Unlocked: ${uiState.unlockedCharacterIds.size}/${GameCatalog.characters.size}")
+        Text("Unlocked: ${uiState.unlockedCharacterIds.size}/${characters.size}")
         Spacer(modifier = Modifier.height(10.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(GameCatalog.characters, key = { it.characterId }) { character ->
-                val bitmap = rememberAssetBitmap(character.assetPath)
-                val unlocked = character.characterId in uiState.unlockedCharacterIds
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(0.8f)
-                        .clickable(enabled = unlocked) {},
+
+        when {
+            uiState.characterCatalog.isLoading -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            uiState.characterCatalog.errorMessage != null -> {
+                CatalogErrorState(
+                    message = uiState.characterCatalog.errorMessage,
+                    onRetry = onRetryCharacters,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            else -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Box(
+                    items(characters, key = { it.characterId }) { character ->
+                        val bitmap = rememberImageBitmap(character.imageUrl)
+                        val unlocked = character.characterId in uiState.unlockedCharacterIds
+                        Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f),
-                            contentAlignment = Alignment.Center,
+                                .aspectRatio(0.8f)
+                                .clickable(enabled = unlocked) {},
                         ) {
-                            if (bitmap != null) {
-                                Image(
-                                    bitmap = bitmap,
-                                    contentDescription = character.name,
-                                    colorFilter = if (unlocked) null else ColorFilter.colorMatrix(
-                                        ColorMatrix().apply { setToSaturation(0f) },
-                                    ),
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (bitmap != null) {
+                                        Image(
+                                            bitmap = bitmap,
+                                            contentDescription = character.name,
+                                            colorFilter = if (unlocked) null else ColorFilter.colorMatrix(
+                                                ColorMatrix().apply { setToSaturation(0f) },
+                                            ),
+                                        )
+                                    } else {
+                                        Text("...")
+                                    }
+                                }
+                                Text(
+                                    text = if (unlocked) character.name else "Locked",
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
                                 )
-                            } else {
-                                Text("...")
                             }
                         }
-                        Text(
-                            text = if (unlocked) character.name else "Locked",
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                        )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogErrorState(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = message,
+                textAlign = TextAlign.Center,
+                color = Color(0xFF8B1E3F),
+            )
+            Button(onClick = onRetry) {
+                Text("Retry")
             }
         }
     }
