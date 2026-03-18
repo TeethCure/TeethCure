@@ -1,4 +1,4 @@
-package com.teethcure.demo
+﻿package com.teethcure.demo
 
 import androidx.compose.ui.graphics.graphicsLayer
 import android.Manifest
@@ -34,11 +34,14 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -91,7 +94,10 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (!uiState.needsProfileSelection && uiState.selectedTab != AppTab.Brushing) {
+            if (!uiState.needsProfileSelection &&
+                !uiState.isShowingInstructions &&
+                uiState.selectedTab != AppTab.Brushing
+            ) {
                 NavigationBar {
                     AppTab.entries
                         .filter { it != AppTab.Brushing }
@@ -113,22 +119,34 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                 .padding(innerPadding)
                 .background(Color(0xFFEAF4FF)),
         ) {
-            if (uiState.needsProfileSelection) {
-                ProfileSelectionScreen(
-                    uiState = uiState,
-                    onRetry = viewModel::loadProfiles,
-                    onSelectProfile = viewModel::selectProfile,
-                )
-            } else {
-                when (uiState.selectedTab) {
-                    AppTab.WorldMap -> WorldMapScreen(
+            when {
+                uiState.needsProfileSelection -> {
+                    ProfileSelectionScreen(
                         uiState = uiState,
-                        onStartBrushing = viewModel::startSession,
-                        onChangeProfile = viewModel::resetSelectedProfile,
+                        onRetry = viewModel::loadProfiles,
+                        onSelectProfile = viewModel::selectProfile,
                     )
+                }
 
-                    AppTab.Brushing -> BrushingScreen(viewModel = viewModel, uiState = uiState)
-                    AppTab.Collection -> CollectionScreen(uiState = uiState)
+                uiState.isShowingInstructions -> {
+                    InstructionPagerScreen(
+                        pageIndex = uiState.instructionPage ?: 0,
+                        onNext = viewModel::advanceInstruction,
+                    )
+                }
+
+                else -> {
+                    when (uiState.selectedTab) {
+                        AppTab.WorldMap -> WorldMapScreen(
+                            uiState = uiState,
+                            onStartBrushing = viewModel::startSession,
+                            onChangeProfile = viewModel::resetSelectedProfile,
+                            onOpenInstructions = viewModel::openInstructions,
+                        )
+
+                        AppTab.Brushing -> BrushingScreen(viewModel = viewModel, uiState = uiState)
+                        AppTab.Collection -> CollectionScreen(uiState = uiState)
+                    }
                 }
             }
         }
@@ -155,7 +173,7 @@ private fun ProfileSelectionScreen(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "계정당 최대 3개의 프로필을 가질 수 있어요. 사용할 프로필을 선택해 주세요.",
+            text = "등록된 프로필을 선택해 주세요. 처음 접속하는 프로필은 사용 시 유의사항 안내가 먼저 표시됩니다.",
             style = MaterialTheme.typography.bodyLarge,
             color = Color(0xFF486277),
         )
@@ -185,7 +203,7 @@ private fun ProfileSelectionScreen(
                             color = Color(0xFF8B1E3F),
                         )
                         Button(onClick = onRetry) {
-                            Text("다시 불러오기")
+                            Text("다시 시도")
                         }
                     }
                 }
@@ -216,7 +234,7 @@ private fun ProfileSelectionScreen(
                                     color = Color(0xFF5C7286),
                                 )
                                 Text(
-                                    text = "탭해서 이 프로필로 시작",
+                                    text = "이 프로필로 시작하기",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFF3E5E7A),
                                 )
@@ -240,7 +258,7 @@ private fun ProfileSelectionScreen(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = "프로필 생성 기능이 연결되면 이 자리에서 바로 추가할 수 있어요.",
+                                    text = "새 프로필은 아직 연결되지 않았습니다. 프로필 생성 기능이 준비되면 이 슬롯에서 바로 시작할 수 있습니다.",
                                     color = Color(0xFF5C7286),
                                 )
                             }
@@ -249,7 +267,7 @@ private fun ProfileSelectionScreen(
 
                     if (!profileState.canCreateMore) {
                         Text(
-                            text = "프로필은 최대 3개까지 생성할 수 있습니다.",
+                            text = "프로필은 최대 3개까지 표시됩니다.",
                             color = Color(0xFF3E5E7A),
                             style = MaterialTheme.typography.bodyMedium,
                         )
@@ -266,6 +284,7 @@ private fun WorldMapScreen(
     uiState: AppUiState,
     onStartBrushing: () -> Unit,
     onChangeProfile: () -> Unit,
+    onOpenInstructions: () -> Unit,
 ) {
     val backgroundBitmap = rememberAssetBitmap("world_map/WorldBackground.png")
     val toothBitmap = rememberAssetBitmap("world_map/tooth.png")
@@ -274,112 +293,144 @@ private fun WorldMapScreen(
     }
     val worldPlacements = listOf(
         WorldPlacement(regionIndex = 0, widthFraction = 0.36f, xFraction = 0.08f, yFraction = 0.64f),
-        // WorldPlacement(regionIndex = 1, widthFraction = 0.36f, xFraction = 0.02f, yFraction = 0.31f),
         WorldPlacement(regionIndex = 1, widthFraction = 0.39f, xFraction = 0.03f, yFraction = 0.30f),
         WorldPlacement(regionIndex = 2, widthFraction = 0.42f, xFraction = 0.28f, yFraction = 0.05f),
         WorldPlacement(regionIndex = 3, widthFraction = 0.39f, xFraction = 0.56f, yFraction = 0.30f),
         WorldPlacement(regionIndex = 4, widthFraction = 0.40f, xFraction = 0.56f, yFraction = 0.60f),
     )
-    Column(
+    var showSettingsMenu by remember { mutableStateOf(false) }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .padding(12.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.fillMaxSize(),
         ) {
-            Column {
-                Text(
-                    text = uiState.selectedProfile?.name ?: "",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "현재 선택된 프로필",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF486277),
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        text = uiState.selectedProfile?.name ?: "",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "현재 선택된 프로필",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF486277),
+                    )
+                }
+                Button(onClick = onChangeProfile) {
+                    Text("프로필 변경")
+                }
             }
-            Button(onClick = onChangeProfile) {
-                Text("프로필 변경")
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "TeethKeeth Kingdom",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "해금한 캐릭터가 많아질수록 월드맵이 선명해집니다.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color(0xFF3E5E7A),
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(2.dp, Color(0xFFB8D3EB), RoundedCornerShape(16.dp))
+                    .background(Color.White),
+            ) {
+                if (backgroundBitmap == null || toothBitmap == null || regionBitmaps.any { (_, bitmap) -> bitmap == null }) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("Loading map...")
+                    }
+                } else {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val grayMatrix = ColorMatrix().apply { setToSaturation(0f) }
+
+                        Image(
+                            bitmap = backgroundBitmap,
+                            contentDescription = "World background",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                        )
+
+                        worldPlacements.forEach { placement ->
+                            val region = GameCatalog.regions[placement.regionIndex]
+                            val bitmap = regionBitmaps[placement.regionIndex].second!!
+                            val isRegionUnlocked = GameCatalog.charactersInRegion(region.id)
+                                .all { it.id in uiState.unlockedCharacterIds }
+
+                            Image(
+                                bitmap = bitmap,
+                                contentDescription = region.name,
+                                modifier = Modifier
+                                    .fillMaxWidth(placement.widthFraction)
+                                    .offset(
+                                        x = maxWidth * placement.xFraction,
+                                        y = maxHeight * placement.yFraction,
+                                    ),
+                                colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
+                            )
+                        }
+
+                        Image(
+                            bitmap = toothBitmap,
+                            contentDescription = "Center tooth",
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .fillMaxWidth(0.11f),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Text("Progress: ${uiState.unlockedCharacterIds.size}/${GameCatalog.characters.size}")
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                onClick = onStartBrushing,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("양치 시작")
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = "TeethKeeth Kingdom",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = "Regions stay grayscale until every character in that region is unlocked.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color(0xFF3E5E7A),
-        )
-        Spacer(modifier = Modifier.height(12.dp))
 
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .clip(RoundedCornerShape(16.dp))
-                .border(2.dp, Color(0xFFB8D3EB), RoundedCornerShape(16.dp))
-                .background(Color.White),
+                .align(Alignment.BottomStart)
+                .padding(bottom = 12.dp),
         ) {
-            if (backgroundBitmap == null || toothBitmap == null || regionBitmaps.any { (_, bitmap) -> bitmap == null }) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Loading map...")
-                }
-            } else {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val grayMatrix = ColorMatrix().apply { setToSaturation(0f) }
-
-                    Image(
-                        bitmap = backgroundBitmap,
-                        contentDescription = "World background",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-
-                    worldPlacements.forEach { placement ->
-                        val region = GameCatalog.regions[placement.regionIndex]
-                        val bitmap = regionBitmaps[placement.regionIndex].second!!
-                        val isRegionUnlocked = GameCatalog.charactersInRegion(region.id)
-                            .all { it.id in uiState.unlockedCharacterIds }
-
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = region.name,
-                            modifier = Modifier
-                                .fillMaxWidth(placement.widthFraction)
-                                .offset(
-                                    x = maxWidth * placement.xFraction,
-                                    y = maxHeight * placement.yFraction,
-                                ),
-                            colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
-                        )
-                    }
-
-                    Image(
-                        bitmap = toothBitmap,
-                        contentDescription = "Center tooth",
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .fillMaxWidth(0.11f),
-                    )
-                }
+            Button(
+                onClick = { showSettingsMenu = true },
+                shape = CircleShape,
+                modifier = Modifier.size(56.dp),
+            ) {
+                Text("⚙")
             }
-        }
 
-        Spacer(modifier = Modifier.height(12.dp))
-        Text("Progress: ${uiState.unlockedCharacterIds.size}/${GameCatalog.characters.size}")
-        Spacer(modifier = Modifier.height(8.dp))
-        Button(
-            onClick = onStartBrushing,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("양치 시작")
+            DropdownMenu(
+                expanded = showSettingsMenu,
+                onDismissRequest = { showSettingsMenu = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text("사용 시 유의사항 다시 보기") },
+                    onClick = {
+                        showSettingsMenu = false
+                        onOpenInstructions()
+                    },
+                )
+            }
         }
     }
 }
@@ -416,7 +467,7 @@ private fun BrushingScreen(
                 onSkeletonDetected = { frame -> debugSkeleton = frame },
                 onStatusChanged = { status -> trackerStatus = status },
             )
-            // MediaPipe FaceLandmarker를 초기화하고, 얼굴 좌표를 받을 콜백 등록
+            // MediaPipe FaceLandmarker를 초기화하고, 얼굴 좌표를 받을 콜백을 등록
             faceTracker.start(
                 onFaceDetected = { state -> faceOverlay = state },
                 onStatusChanged = { status -> trackerStatus = status },
@@ -547,9 +598,7 @@ private fun BrushingScreen(
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val aspect = filterBitmap.width.toFloat() / filterBitmap.height.toFloat()
 
-                        // 얼굴 크기 대비 필터 배율
-                        val scale = 1.8f
-                        val filterWidth = maxWidth * (faceOverlay.faceWidth * scale)
+                        val filterWidth = maxWidth * faceOverlay.filterWidthFraction
                         val filterHeight = filterWidth / aspect
 
                         Image(
@@ -564,7 +613,7 @@ private fun BrushingScreen(
                                     translationY =
                                         (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
 
-                                    // 트래커에서 이미 90도 보정을 마쳤으므로 그대로 대입
+                                    // 트래커에서 이미 90도 보정을 마쳤으므로 그대로 사용
                                     rotationZ = faceOverlay.rotation
                                     transformOrigin =
                                         androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
@@ -753,7 +802,7 @@ private fun CameraPreview(
 
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .setTargetResolution(android.util.Size(480, 640)) // 해상도를 낮춤으로써 속도 개선
+                        .setTargetResolution(android.util.Size(480, 640)) // 해상도를 낮춰 속도를 개선
                         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                         .build()
                     analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
@@ -849,3 +898,4 @@ private fun CollectionScreen(uiState: AppUiState) {
         }
     }
 }
+
