@@ -55,10 +55,10 @@ class MediaPipeFaceTracker(
 
         var mpImage: MPImage? = null
         try {
-            val mediaImage = imageProxy.image ?: return // ImageProxy?먯꽌 ?먮낯 ?대?吏 爰쇰깂
-            mpImage = MediaImageBuilder(mediaImage).build() // MediaPipe媛 ?????덈룄濡?MPImage濡?蹂??
-            val sensorRotation = imageProxy.imageInfo.rotationDegrees    // 移대찓???쇱꽌媛 媛먯????뚯쟾 媛곷룄
-            // 移대찓???뚯쟾 蹂댁젙 ?곸슜
+            val mediaImage = imageProxy.image ?: return
+            mpImage = MediaImageBuilder(mediaImage).build()
+            val sensorRotation = imageProxy.imageInfo.rotationDegrees
+
             val imageProcessingOptions = ImageProcessingOptions.builder()
                 .setRotationDegrees(sensorRotation)
                 .build()
