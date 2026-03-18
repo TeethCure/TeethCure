@@ -69,9 +69,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -96,7 +99,8 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (!uiState.needsProfileSelection &&
+            if (uiState.isLoggedIn &&
+                !uiState.needsProfileSelection &&
                 !uiState.isShowingInstructions &&
                 uiState.selectedTab != AppTab.Brushing
             ) {
@@ -122,6 +126,17 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                 .background(Color(0xFFEAF4FF)),
         ) {
             when {
+                !uiState.isLoggedIn -> {
+                    LoginScreen(
+                        userId = uiState.loginUserId,
+                        password = uiState.loginPassword,
+                        isLoading = uiState.isLoggingIn,
+                        errorMessage = uiState.loginErrorMessage,
+                        onUserIdChange = viewModel::updateLoginUserId,
+                        onPasswordChange = viewModel::updateLoginPassword,
+                        onLogin = viewModel::login,
+                    )
+                }
                 uiState.needsProfileSelection -> {
                     ProfileSelectionScreen(
                         uiState = uiState,
@@ -132,6 +147,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                         onProfileNameChange = viewModel::updateNewProfileName,
                         onProfileBirthDateChange = viewModel::updateNewProfileBirthDate,
                         onCreateProfile = viewModel::createProfile,
+                        onLogout = viewModel::logout,
                     )
                 }
 
@@ -161,6 +177,65 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
 }
 
 @Composable
+private fun LoginScreen(
+    userId: String,
+    password: String,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onUserIdChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onLogin: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "로그인",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(
+            value = userId,
+            onValueChange = onUserIdChange,
+            label = { Text("아이디") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = password,
+            onValueChange = onPasswordChange,
+            label = { Text("비밀번호") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        errorMessage?.let {
+            Text(
+                text = it,
+                color = Color(0xFFB00020),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Button(
+            onClick = onLogin,
+            enabled = !isLoading,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (isLoading) "로그인 중..." else "로그인")
+        }
+    }
+}
+
+@Composable
 private fun ProfileSelectionScreen(
     uiState: AppUiState,
     onRetry: () -> Unit,
@@ -170,6 +245,7 @@ private fun ProfileSelectionScreen(
     onProfileNameChange: (String) -> Unit,
     onProfileBirthDateChange: (String) -> Unit,
     onCreateProfile: () -> Unit,
+    onLogout: () -> Unit,
 ) {
     val profileState = uiState.profileSelection
 
@@ -179,11 +255,20 @@ private fun ProfileSelectionScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            text = "프로필 선택",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "프로필 선택",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            TextButton(onClick = onLogout) {
+                Text("로그아웃")
+            }
+        }
         Text(
             text = "등록된 프로필을 선택해 주세요. 처음 접속하는 프로필은 사용 시 유의사항 안내가 먼저 표시됩니다.",
             style = MaterialTheme.typography.bodyLarge,
