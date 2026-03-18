@@ -74,6 +74,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
+import android.annotation.SuppressLint
 
 @Composable
 fun TeethCureApp(viewModel: TeethCureViewModel) {
@@ -259,6 +260,7 @@ private fun ProfileSelectionScreen(
     }
 }
 
+@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 private fun WorldMapScreen(
     uiState: AppUiState,
@@ -389,6 +391,7 @@ private data class WorldPlacement(
     val yFraction: Float,
 )
 
+@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 private fun BrushingScreen(
     viewModel: TeethCureViewModel,
@@ -556,12 +559,15 @@ private fun BrushingScreen(
                                 .size(width = filterWidth, height = filterHeight)
                                 .graphicsLayer {
                                     // 트래커에서 보정된 centerX, centerY 사용
-                                    translationX = (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
-                                    translationY = (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
+                                    translationX =
+                                        (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
+                                    translationY =
+                                        (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
 
                                     // 트래커에서 이미 90도 보정을 마쳤으므로 그대로 대입
                                     rotationZ = faceOverlay.rotation
-                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                                    transformOrigin =
+                                        androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
                                 },
                             contentScale = ContentScale.FillBounds
                         )
@@ -583,7 +589,29 @@ private fun SkeletonOverlay(
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier) {
-        fun toOffset(p: SkeletonPoint): Offset = Offset(p.x * size.width, p.y * size.height)
+        // 카메라가 인식한 원본 해상도(값이 없으면 기본값 480x640 사용)
+        val imgW = if (frame.imageWidth > 0) frame.imageWidth.toFloat() else 480f
+        val imgH = if (frame.imageHeight > 0) frame.imageHeight.toFloat() else 640f
+
+        val canvasW = size.width
+        val canvasH = size.height
+
+        // 안드로이드 PreviewView의 기본 렌더링 방식(FILL_CENTER - 화면 꽉 채우기)에 맞춘 비율 계산
+        val scaleFactor = maxOf(canvasW / imgW, canvasH / imgH)
+
+        val scaledImgW = imgW * scaleFactor
+        val scaledImgH = imgH * scaleFactor
+
+        // 화면을 꽉 채우느라 잘려나간 바깥 여백(Offset) 계산
+        val offsetX = (canvasW - scaledImgW) / 2f
+        val offsetY = (canvasH - scaledImgH) / 2f
+
+        // 기존 단순 곱하기 -> 비율, 여백 반영 공식으로 교체
+        fun toOffset(p: SkeletonPoint): Offset {
+            val mappedX = p.x * scaledImgW + offsetX
+            val mappedY = p.y * scaledImgH + offsetY
+            return Offset(mappedX, mappedY)
+        }
 
         val face = frame.facePoints
         val hand = frame.handPoints
