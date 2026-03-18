@@ -1,7 +1,6 @@
-package com.teethcure.demo
+﻿package com.teethcure.demo
 
 import android.app.Application
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -65,28 +64,10 @@ data class AppUiState(
         get() = instructionPage != null
 }
 
-private class InstructionPreferenceRepository(context: Context) {
-    private val preferences =
-        context.getSharedPreferences("instruction_preferences", Context.MODE_PRIVATE)
-
-    fun shouldShowInstructions(profileId: Long): Boolean {
-        return !preferences.getBoolean(seenKey(profileId), false)
-    }
-
-    fun markInstructionsSeen(profileId: Long) {
-        preferences.edit().putBoolean(seenKey(profileId), true).apply()
-    }
-
-    private fun seenKey(profileId: Long): String = "profile_${profileId}_instructions_seen"
-}
-
 class TeethCureViewModel(
     application: Application,
     private val profileRepository: ProfileRepository,
 ) : AndroidViewModel(application) {
-    private val instructionPreferenceRepository =
-        InstructionPreferenceRepository(application.applicationContext)
-
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
@@ -136,8 +117,7 @@ class TeethCureViewModel(
     }
 
     fun selectProfile(profile: ProfileSummary) {
-        val initialInstructionPage =
-            if (instructionPreferenceRepository.shouldShowInstructions(profile.id)) 0 else null
+        val initialInstructionPage = if (profile.isTutorialDone) null else 0
 
         _uiState.update {
             it.copy(
@@ -167,18 +147,50 @@ class TeethCureViewModel(
     }
 
     fun advanceInstruction() {
-        _uiState.update { state ->
-            val currentPage = state.instructionPage ?: return@update state
-            val selectedProfile = state.selectedProfile
+        val currentState = _uiState.value
+        val currentPage = currentState.instructionPage ?: return
 
-            if (currentPage >= INSTRUCTION_PAGE_COUNT - 1) {
-                if (selectedProfile != null) {
-                    instructionPreferenceRepository.markInstructionsSeen(selectedProfile.id)
+        if (currentPage < INSTRUCTION_PAGE_COUNT - 1) {
+            _uiState.update { it.copy(instructionPage = currentPage + 1) }
+            return
+        }
+
+        val selectedProfile = currentState.selectedProfile
+        _uiState.update { it.copy(instructionPage = null) }
+
+        if (selectedProfile == null || selectedProfile.isTutorialDone) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { profileRepository.completeTutorial(selectedProfile.id) }
+                .onSuccess {
+                    _uiState.update { state ->
+                        val updatedProfile = state.selectedProfile?.takeIf { it.id == selectedProfile.id }?.copy(
+                            isTutorialDone = true,
+                        )
+
+                        state.copy(
+                            selectedProfile = updatedProfile ?: state.selectedProfile,
+                            profileSelection = state.profileSelection.copy(
+                                profiles = state.profileSelection.profiles.map { profile ->
+                                    if (profile.id == selectedProfile.id) {
+                                        profile.copy(isTutorialDone = true)
+                                    } else {
+                                        profile
+                                    }
+                                },
+                            ),
+                        )
+                    }
                 }
-                state.copy(instructionPage = null)
-            } else {
-                state.copy(instructionPage = currentPage + 1)
-            }
+                .onFailure {
+                    _uiState.update { state ->
+                        state.copy(
+                            brushing = state.brushing.copy(
+                                resultMessage = "\uD29C\uD1A0\uB9AC\uC5BC \uC644\uB8CC \uC0C1\uD0DC\uB97C \uC11C\uBC84\uC5D0 \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694.",
+                            ),
+                        )
+                    }
+                }
         }
     }
 

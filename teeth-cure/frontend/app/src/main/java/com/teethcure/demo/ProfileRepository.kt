@@ -9,6 +9,7 @@ data class ProfileSummary(
     val id: Long,
     val name: String,
     val birthDate: String? = null,
+    val isTutorialDone: Boolean = false,
 )
 
 class ProfileRepository(
@@ -30,7 +31,7 @@ class ProfileRepository(
                 val responseBody = bodyStream?.bufferedReader()?.use { it.readText() }.orEmpty()
 
                 if (statusCode !in 200..299) {
-                    throw IllegalStateException("프로필 목록을 불러오지 못했습니다. (HTTP $statusCode)")
+                    throw IllegalStateException("프로필을 불러오지 못했습니다. (HTTP $statusCode)")
                 }
 
                 parseProfiles(responseBody).ifEmpty { mockProfiles() }
@@ -39,6 +40,30 @@ class ProfileRepository(
             }
         }.getOrElse {
             mockProfiles()
+        }
+    }
+
+    fun completeTutorial(profileId: Long) {
+        val endpoint = URL("${baseUrl.trimEnd('/')}/api/profiles/$profileId/tutorial")
+        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "PUT"
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            setRequestProperty("Accept", "application/json")
+        }
+
+        try {
+            val statusCode = connection.responseCode
+            if (statusCode !in 200..299) {
+                val responseBody = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException(
+                    "튜토리얼 완료 상태를 저장하지 못했습니다. (HTTP $statusCode)${
+                        if (responseBody.isBlank()) "" else " $responseBody"
+                    }",
+                )
+            }
+        } finally {
+            connection.disconnect()
         }
     }
 
@@ -57,11 +82,23 @@ class ProfileRepository(
                 val item = profilesJson.optJSONObject(index) ?: continue
                 add(
                     ProfileSummary(
-                        id = item.optLong("id", item.optLong("profileId", index.toLong())),
+                        id = item.optLong(
+                            "id",
+                            item.optLong(
+                                "profileId",
+                                item.optLong("profilesId", item.optLong("profiles_id", index.toLong())),
+                            ),
+                        ),
                         name = item.optString("profileName")
                             .ifBlank { item.optString("name") }
                             .ifBlank { "프로필 ${index + 1}" },
-                        birthDate = item.optString("birthDate").ifBlank { null },
+                        birthDate = item.optString("birthDate")
+                            .ifBlank { item.optString("birth_date") }
+                            .ifBlank { null },
+                        isTutorialDone = item.optBoolean(
+                            "tutorialDone",
+                            item.optBoolean("isTutorialDone", item.optBoolean("is_tutorial_done", false)),
+                        ),
                     ),
                 )
             }
@@ -80,13 +117,15 @@ class ProfileRepository(
         return listOf(
             ProfileSummary(
                 id = 1L,
-                name = "민지",
+                name = "민준",
                 birthDate = "2018-05-12",
+                isTutorialDone = false,
             ),
             ProfileSummary(
                 id = 2L,
-                name = "준호",
+                name = "서윤",
                 birthDate = "2020-09-03",
+                isTutorialDone = true,
             ),
         )
     }

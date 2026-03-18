@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
-        buildConfigField("String", "PROFILE_API_BASE_URL", "\"http://10.0.2.2:8080\"")
+        buildConfigField("String", "PROFILE_API_BASE_URL", "\"https://j14b208.p.ssafy.io\"")
     }
 
     buildTypes {
