@@ -41,8 +41,6 @@ data class ProfileSelectionState(
     val errorMessage: String? = null,
     val isCreateDialogVisible: Boolean = false,
     val isCreating: Boolean = false,
-    val newProfileName: String = "",
-    val newProfileBirthDate: String = "",
     val createErrorMessage: String? = null,
 ) {
     val canCreateMore: Boolean get() = profiles.size < MAX_PROFILE_COUNT
@@ -257,48 +255,36 @@ class TeethCureViewModel(
                 profileSelection = state.profileSelection.copy(
                     isCreateDialogVisible = false,
                     isCreating = false,
-                    newProfileName = "",
-                    newProfileBirthDate = "",
                     createErrorMessage = null,
                 ),
             )
         }
     }
 
-    fun updateNewProfileName(name: String) {
+    fun clearCreateProfileError() {
         _uiState.update { state ->
             state.copy(
                 profileSelection = state.profileSelection.copy(
-                    newProfileName = name,
                     createErrorMessage = null,
                 ),
             )
         }
     }
 
-    fun updateNewProfileBirthDate(birthDate: String) {
-        _uiState.update { state ->
-            state.copy(
-                profileSelection = state.profileSelection.copy(
-                    newProfileBirthDate = birthDate,
-                    createErrorMessage = null,
-                ),
-            )
-        }
-    }
-
-    fun createProfile() {
-        val profileState = _uiState.value.profileSelection
-        val name = profileState.newProfileName.trim()
-        val birthDate = profileState.newProfileBirthDate.trim()
+    fun createProfile(
+        name: String,
+        birthDate: String,
+    ) {
+        val trimmedName = name.trim()
+        val trimmedBirthDate = birthDate.trim()
 
         when {
-            name.isBlank() -> {
+            trimmedName.isBlank() -> {
                 updateCreateError("\uC774\uB984\uC744 \uC785\uB825\uD574 \uC8FC\uC138\uC694.")
                 return
             }
 
-            !birthDate.matches(Regex("""\d{4}-\d{2}-\d{2}""")) -> {
+            !trimmedBirthDate.matches(Regex("""\d{4}-\d{2}-\d{2}""")) -> {
                 updateCreateError("\uC0DD\uB144\uC6D4\uC77C\uC740 YYYY-MM-DD \uD615\uC2DD\uC73C\uB85C \uC785\uB825\uD574 \uC8FC\uC138\uC694.")
                 return
             }
@@ -314,7 +300,7 @@ class TeethCureViewModel(
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { profileRepository.createProfile(name = name, birthDate = birthDate) }
+            runCatching { profileRepository.createProfile(name = trimmedName, birthDate = trimmedBirthDate) }
                 .onSuccess { createdProfile ->
                     val initialInstructionPage =
                         if (instructionPreferenceRepository.shouldShowInstructions(createdProfile.id)) 0 else null
@@ -331,8 +317,6 @@ class TeethCureViewModel(
                                 profiles = updatedProfiles,
                                 isCreateDialogVisible = false,
                                 isCreating = false,
-                                newProfileName = "",
-                                newProfileBirthDate = "",
                                 createErrorMessage = null,
                             ),
                         )

@@ -43,40 +43,38 @@ class ProfileRepository(
         name: String,
         birthDate: String,
     ): ProfileSummary {
-        return runCatching {
-            val endpoint = URL("${baseUrl.trimEnd('/')}/api/profiles")
-            val connection = openJsonConnection(endpoint, "POST").apply {
-                doOutput = true
+        val endpoint = URL("${baseUrl.trimEnd('/')}/api/profiles")
+        val connection = openJsonConnection(endpoint, "POST").apply {
+            doOutput = true
+        }
+        val payload = JSONObject()
+            .put("profileName", name)
+            .put("birthDate", birthDate)
+            .toString()
+
+        try {
+            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(payload)
             }
-            val payload = JSONObject()
-                .put("profileName", name)
-                .put("birthDate", birthDate)
-                .toString()
 
-            try {
-                OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
-                    writer.write(payload)
-                }
+            val statusCode = connection.responseCode
+            val responseBody = readBody(connection, statusCode)
 
-                val statusCode = connection.responseCode
-                val responseBody = readBody(connection, statusCode)
-
-                if (statusCode !in 200..299) {
-                    throw IllegalStateException(
-                        "\uD504\uB85C\uD544 \uC0DD\uC131\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4. (HTTP $statusCode)",
-                    )
-                }
-
-                parseProfile(responseBody, fallbackId = System.currentTimeMillis(), fallbackName = name, fallbackBirthDate = birthDate)
-            } finally {
-                connection.disconnect()
+            if (statusCode !in 200..299) {
+                val detail = responseBody.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+                throw IllegalStateException(
+                    "\uD504\uB85C\uD544 \uC0DD\uC131\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4. (HTTP $statusCode)$detail",
+                )
             }
-        }.getOrElse {
-            ProfileSummary(
-                id = System.currentTimeMillis(),
-                name = name,
-                birthDate = birthDate,
+
+            return parseProfile(
+                responseBody,
+                fallbackId = System.currentTimeMillis(),
+                fallbackName = name,
+                fallbackBirthDate = birthDate,
             )
+        } finally {
+            connection.disconnect()
         }
     }
 
