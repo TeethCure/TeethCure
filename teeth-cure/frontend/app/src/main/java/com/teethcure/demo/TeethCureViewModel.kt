@@ -1,6 +1,8 @@
 package com.teethcure.demo
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,9 +14,9 @@ import kotlinx.coroutines.launch
 enum class MouthZone { LEFT, CENTER, RIGHT }
 
 enum class AppTab(val label: String) {
-    WorldMap("월드맵"),
-    Brushing("양치"),
-    Collection("도감"),
+    WorldMap("\uC6D4\uB4DC\uB9F5"),
+    Brushing("\uC591\uCE58"),
+    Collection("\uB3C4\uAC10"),
 }
 
 data class BrushingState(
@@ -51,23 +53,51 @@ data class AppUiState(
     val brushing: BrushingState = BrushingState(targetCharacterId = GameCatalog.characters.first().id),
     val profileSelection: ProfileSelectionState = ProfileSelectionState(),
     val selectedProfile: ProfileSummary? = null,
+    val instructionPage: Int? = null,
 ) {
     val targetCharacter: CharacterInfo =
         GameCatalog.characters.first { it.id == brushing.targetCharacterId }
 
     val needsProfileSelection: Boolean
         get() = selectedProfile == null
+
+    val isShowingInstructions: Boolean
+        get() = instructionPage != null
+}
+
+private class InstructionPreferenceRepository(context: Context) {
+    private val preferences =
+        context.getSharedPreferences("instruction_preferences", Context.MODE_PRIVATE)
+
+    fun shouldShowInstructions(profileId: Long): Boolean {
+        return !preferences.getBoolean(seenKey(profileId), false)
+    }
+
+    fun markInstructionsSeen(profileId: Long) {
+        preferences.edit().putBoolean(seenKey(profileId), true).apply()
+    }
+
+    private fun seenKey(profileId: Long): String = "profile_${profileId}_instructions_seen"
 }
 
 class TeethCureViewModel(
-    private val profileRepository: ProfileRepository = ProfileRepository(),
-) : ViewModel() {
+    application: Application,
+    private val profileRepository: ProfileRepository,
+) : AndroidViewModel(application) {
+    private val instructionPreferenceRepository =
+        InstructionPreferenceRepository(application.applicationContext)
+
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     init {
         loadProfiles()
     }
+
+    constructor(application: Application) : this(
+        application = application,
+        profileRepository = ProfileRepository(),
+    )
 
     fun loadProfiles() {
         _uiState.update {
@@ -96,7 +126,8 @@ class TeethCureViewModel(
                         it.copy(
                             profileSelection = it.profileSelection.copy(
                                 isLoading = false,
-                                errorMessage = throwable.message ?: "프로필 목록을 불러오지 못했습니다.",
+                                errorMessage = throwable.message
+                                    ?: "\uD504\uB85C\uD544\uC744 \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.",
                             ),
                         )
                     }
@@ -105,20 +136,55 @@ class TeethCureViewModel(
     }
 
     fun selectProfile(profile: ProfileSummary) {
-        _uiState.update { it.copy(selectedProfile = profile) }
+        val initialInstructionPage =
+            if (instructionPreferenceRepository.shouldShowInstructions(profile.id)) 0 else null
+
+        _uiState.update {
+            it.copy(
+                selectedProfile = profile,
+                instructionPage = initialInstructionPage,
+            )
+        }
     }
 
     fun resetSelectedProfile() {
-        _uiState.update { it.copy(selectedProfile = null) }
+        _uiState.update {
+            it.copy(
+                selectedProfile = null,
+                instructionPage = null,
+            )
+        }
     }
 
     fun selectTab(tab: AppTab) {
         _uiState.update { it.copy(selectedTab = tab) }
     }
 
+    fun openInstructions() {
+        _uiState.update { state ->
+            if (state.selectedProfile == null) state else state.copy(instructionPage = 0)
+        }
+    }
+
+    fun advanceInstruction() {
+        _uiState.update { state ->
+            val currentPage = state.instructionPage ?: return@update state
+            val selectedProfile = state.selectedProfile
+
+            if (currentPage >= INSTRUCTION_PAGE_COUNT - 1) {
+                if (selectedProfile != null) {
+                    instructionPreferenceRepository.markInstructionsSeen(selectedProfile.id)
+                }
+                state.copy(instructionPage = null)
+            } else {
+                state.copy(instructionPage = currentPage + 1)
+            }
+        }
+    }
+
     fun startSession() {
         _uiState.update { state ->
-            if (state.selectedProfile == null) return@update state
+            if (state.selectedProfile == null || state.isShowingInstructions) return@update state
 
             state.copy(
                 selectedTab = AppTab.Brushing,
@@ -177,7 +243,7 @@ class TeethCureViewModel(
             unlockedCharacterIds = unlocked,
             brushing = brushing.copy(
                 active = false,
-                resultMessage = "정화 성공! 완료 단계 ${brushing.purification}/3",
+                resultMessage = "\uC591\uCE58 \uC131\uACF5! \uC815\uD654 \uB2E8\uACC4 ${brushing.purification}/3",
                 targetCharacterId = nextTarget,
             ),
         )
@@ -188,7 +254,7 @@ class TeethCureViewModel(
             selectedTab = AppTab.WorldMap,
             brushing = brushing.copy(
                 active = false,
-                resultMessage = "정화 실패. 제한 시간 안에 다시 도전해 보세요.",
+                resultMessage = "\uC591\uCE58\uAC00 \uC885\uB8CC\uB410\uC5B4\uC694. \uD654\uBA74 \uC18D \uC548\uB0B4\uB97C \uB2E4\uC2DC \uD655\uC778\uD558\uACE0 \uC7AC\uB3C4\uC804\uD574 \uBCF4\uC138\uC694.",
             ),
         )
     }
@@ -203,5 +269,9 @@ class TeethCureViewModel(
             !brushing.centerDone -> MouthZone.CENTER
             else -> MouthZone.RIGHT
         }
+    }
+
+    private companion object {
+        const val INSTRUCTION_PAGE_COUNT = 5
     }
 }
