@@ -99,6 +99,25 @@ private class InstructionPreferenceRepository(context: Context) {
     private fun seenKey(profileId: Long): String = "profile_${profileId}_instructions_seen"
 }
 
+private class AccessTokenRepository(context: Context) {
+    private val preferences =
+        context.getSharedPreferences("auth_preferences", Context.MODE_PRIVATE)
+
+    fun getAccessToken(): String? = preferences.getString(ACCESS_TOKEN_KEY, null)
+
+    fun saveAccessToken(token: String) {
+        preferences.edit().putString(ACCESS_TOKEN_KEY, token).apply()
+    }
+
+    fun clearAccessToken() {
+        preferences.edit().remove(ACCESS_TOKEN_KEY).apply()
+    }
+
+    private companion object {
+        const val ACCESS_TOKEN_KEY = "access_token"
+    }
+}
+
 class TeethCureViewModel(
     application: Application,
     private val profileRepository: ProfileRepository = ProfileRepository(),
@@ -106,6 +125,8 @@ class TeethCureViewModel(
 ) : AndroidViewModel(application) {
     private val instructionPreferenceRepository =
         InstructionPreferenceRepository(application.applicationContext)
+    private val accessTokenRepository =
+        AccessTokenRepository(application.applicationContext)
 
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -114,6 +135,18 @@ class TeethCureViewModel(
         loadProfiles()
         loadCharacters()
         // 로그인 후 프로필 로드를 수행합니다.
+        val savedAccessToken = accessTokenRepository.getAccessToken()
+        profileRepository.updateAccessToken(savedAccessToken)
+
+        if (!savedAccessToken.isNullOrBlank()) {
+            _uiState.update {
+                it.copy(
+                    isLoggedIn = true,
+                    accessToken = savedAccessToken,
+                )
+            }
+            loadProfiles()
+        }
     }
 
     constructor(application: Application) : this(
@@ -227,6 +260,8 @@ class TeethCureViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             // 개발 중 백엔드가 없을 때 임시로 로그인 우회 코드
             if (BuildConfig.DEBUG && userId == "dev" && password == "dev") {
+                profileRepository.updateAccessToken("debug-token")
+                accessTokenRepository.saveAccessToken("debug-token")
                 _uiState.update {
                     it.copy(
                         isLoggedIn = true,
@@ -240,6 +275,8 @@ class TeethCureViewModel(
 
             runCatching { profileRepository.login(userId = userId, password = password) }
                 .onSuccess { loginResponse ->
+                    profileRepository.updateAccessToken(loginResponse.accessToken)
+                    accessTokenRepository.saveAccessToken(loginResponse.accessToken)
                     _uiState.update {
                         it.copy(
                             isLoggedIn = true,
