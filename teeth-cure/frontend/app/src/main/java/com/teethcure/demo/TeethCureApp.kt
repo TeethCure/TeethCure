@@ -62,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -91,6 +92,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
+import android.annotation.SuppressLint
+import androidx.compose.runtime.mutableIntStateOf
 
 @Composable
 fun TeethCureApp(viewModel: TeethCureViewModel) {
@@ -501,6 +504,7 @@ private fun WorldMapScreen(
                     }
                 } else {
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val scope = this
                         val grayMatrix = ColorMatrix().apply { setToSaturation(0f) }
 
                         Image(
@@ -522,8 +526,8 @@ private fun WorldMapScreen(
                                 modifier = Modifier
                                     .fillMaxWidth(placement.widthFraction)
                                     .offset(
-                                        x = maxWidth * placement.xFraction,
-                                        y = maxHeight * placement.yFraction,
+                                        x = scope.maxWidth * placement.xFraction,
+                                        y = scope.maxHeight * placement.yFraction,
                                     ),
                                 colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
                             )
@@ -603,6 +607,12 @@ private fun BrushingScreen(
     val tracker = remember(context) { MediaPipeHandMouthTracker(context) }
     var faceOverlay by remember { mutableStateOf(FaceOverlayState()) }
     val faceTracker = remember(context) { MediaPipeFaceTracker(context) }
+
+
+    var frameProcessingTime by remember {  mutableLongStateOf(0L) }
+    var fps by remember {mutableIntStateOf(0)}
+    var frameCount by remember {mutableIntStateOf(0)}
+    var lastFpsTime by remember {mutableLongStateOf(System.currentTimeMillis())}
 
     DisposableEffect(brushing.active, tracker) {
         if (brushing.active) {
@@ -718,12 +728,33 @@ private fun BrushingScreen(
                 CameraPreview(
                     modifier = Modifier.fillMaxSize(),
                     onFrame = { imageProxy ->
+                        // 프레임 처리 시작 시간 기록
+                        val startTime = System.nanoTime()
+
                         try {
                             tracker.processFrame(imageProxy, isFrontCamera = true)
                             faceTracker.processFrame(imageProxy, isFrontCamera = true)
                         } finally {
                             imageProxy.close()
                         }
+
+                        // 프레임 처리 완료 시간 계산
+                        val endTime = System.nanoTime()
+                        val durationMs = (endTime - startTime) / 1_000_000L
+
+                        // 1초마다 FPS 갱신
+                        frameCount++
+                        val now = System.currentTimeMillis()
+                        if (now - lastFpsTime >= 1000L){
+                            fps = frameCount
+                            frameCount = 0
+                            lastFpsTime = now
+                        }
+
+                        // 상태 업데이트
+                        frameProcessingTime = durationMs
+
+                        android.util.Log.e("Performance", "UI Frame Process: ${durationMs}ms | FPS: $fps")
                     }
                 )
                 SkeletonOverlay(
@@ -736,10 +767,22 @@ private fun BrushingScreen(
                     text = "face: ${faceOverlay.isDetected} x=${faceOverlay.centerX} y=${faceOverlay.centerY} w=${faceOverlay.faceWidth} r=${faceOverlay.rotation}",
                     color = Color.White
                 )
+                // 화면 좌측 상단에 실시간 성능 수치 띄우기
+                Text(
+                    text = "FPS: $fps \nFrame Time: ${frameProcessingTime}ms",
+                    color = Color(0xFFFF5252), // 눈에 띄는 빨간색
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(16.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        .padding(8.dp)
+                )
 
                 val filterBitmap = rememberAssetBitmap("characters_filter/AquaFilter.png")
                 if (filterBitmap != null && faceOverlay.isDetected) {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val scope = this
                         val aspect = filterBitmap.width.toFloat() / filterBitmap.height.toFloat()
 
                         val filterWidth = maxWidth * faceOverlay.filterWidthFraction
@@ -752,12 +795,15 @@ private fun BrushingScreen(
                                 .size(width = filterWidth, height = filterHeight)
                                 .graphicsLayer {
                                     // 트래커에서 보정된 centerX, centerY 사용
-                                    translationX = (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
-                                    translationY = (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
+                                    translationX =
+                                        (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
+                                    translationY =
+                                        (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
 
                                     // 트래커에서 이미 90도 보정을 마쳤으므로 그대로 사용
                                     rotationZ = faceOverlay.rotation
-                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                                    transformOrigin =
+                                        androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
                                 },
                             contentScale = ContentScale.FillBounds
                         )
@@ -779,7 +825,29 @@ private fun SkeletonOverlay(
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier) {
-        fun toOffset(p: SkeletonPoint): Offset = Offset(p.x * size.width, p.y * size.height)
+        // 카메라가 인식한 원본 해상도(값이 없으면 기본값 480x640 사용)
+        val imgW = if (frame.imageWidth > 0) frame.imageWidth.toFloat() else 480f
+        val imgH = if (frame.imageHeight > 0) frame.imageHeight.toFloat() else 640f
+
+        val canvasW = size.width
+        val canvasH = size.height
+
+        // 안드로이드 PreviewView의 기본 렌더링 방식(FILL_CENTER - 화면 꽉 채우기)에 맞춘 비율 계산
+        val scaleFactor = maxOf(canvasW / imgW, canvasH / imgH)
+
+        val scaledImgW = imgW * scaleFactor
+        val scaledImgH = imgH * scaleFactor
+
+        // 화면을 꽉 채우느라 잘려나간 바깥 여백(Offset) 계산
+        val offsetX = (canvasW - scaledImgW) / 2f
+        val offsetY = (canvasH - scaledImgH) / 2f
+
+        // 기존 단순 곱하기 -> 비율, 여백 반영 공식으로 교체
+        fun toOffset(p: SkeletonPoint): Offset {
+            val mappedX = p.x * scaledImgW + offsetX
+            val mappedY = p.y * scaledImgH + offsetY
+            return Offset(mappedX, mappedY)
+        }
 
         val face = frame.facePoints
         val hand = frame.handPoints
