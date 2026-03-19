@@ -111,12 +111,9 @@ class TeethCureViewModel(
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     init {
-<<<<<<< HEAD
         loadProfiles()
         loadCharacters()
-=======
         // 로그인 후 프로필 로드를 수행합니다.
->>>>>>> origin/develop
     }
 
     constructor(application: Application) : this(

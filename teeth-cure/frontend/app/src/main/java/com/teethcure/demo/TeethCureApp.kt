@@ -75,11 +75,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.StrokeCap
-<<<<<<< HEAD
 import androidx.compose.ui.graphics.graphicsLayer
-=======
 import androidx.compose.foundation.text.KeyboardOptions
->>>>>>> origin/develop
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -290,13 +287,6 @@ private fun ProfileSelectionScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-<<<<<<< HEAD
-        Text(
-            text = "Choose Profile",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-        )
-=======
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -308,7 +298,6 @@ private fun ProfileSelectionScreen(
                 fontWeight = FontWeight.Bold,
             )
         }
->>>>>>> origin/develop
         Text(
             text = "등록된 프로필을 선택해 주세요. 처음 접속하는 프로필은 사용 시 유의사항 안내가 먼저 표시됩니다.",
             style = MaterialTheme.typography.bodyLarge,
@@ -840,9 +829,6 @@ private fun BrushingScreen(
                         } finally {
                             imageProxy.close()
                         }
-<<<<<<< HEAD
-                    },
-=======
 
                         // 프레임 처리 완료 시간 계산
                         val endTime = System.nanoTime()
@@ -862,7 +848,6 @@ private fun BrushingScreen(
 
                         android.util.Log.e("Performance", "UI Frame Process: ${durationMs}ms | FPS: $fps")
                     }
->>>>>>> origin/develop
                 )
                 SkeletonOverlay(
                     frame = debugSkeleton,
@@ -900,16 +885,11 @@ private fun BrushingScreen(
                             modifier = Modifier
                                 .size(width = filterWidth, height = filterHeight)
                                 .graphicsLayer {
-<<<<<<< HEAD
-                                    translationX = (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
-                                    translationY = (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
-=======
                                     // 트래커에서 보정된 centerX, centerY 사용
                                     translationX =
                                         (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
                                     translationY =
                                         (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
->>>>>>> origin/develop
 
                                     // 트래커에서 이미 90도 보정을 마쳤으므로 그대로 사용
                                     rotationZ = faceOverlay.rotation
