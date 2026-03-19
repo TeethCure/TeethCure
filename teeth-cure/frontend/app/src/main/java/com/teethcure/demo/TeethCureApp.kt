@@ -142,19 +142,33 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
             when {
                 !uiState.isLoggedIn -> {
                     LoginScreen(
+                        authMode = uiState.authMode,
                         userId = uiState.loginUserId,
                         password = uiState.loginPassword,
+                        signupUserId = uiState.signupUserId,
+                        signupPassword = uiState.signupPassword,
+                        signupPasswordConfirm = uiState.signupPasswordConfirm,
                         isLoading = uiState.isLoggingIn,
+                        isSigningUp = uiState.isSigningUp,
                         errorMessage = uiState.loginErrorMessage,
+                        signupErrorMessage = uiState.signupErrorMessage,
+                        signupSuccessMessage = uiState.signupSuccessMessage,
                         onUserIdChange = viewModel::updateLoginUserId,
                         onPasswordChange = viewModel::updateLoginPassword,
+                        onSignupUserIdChange = viewModel::updateSignupUserId,
+                        onSignupPasswordChange = viewModel::updateSignupPassword,
+                        onSignupPasswordConfirmChange = viewModel::updateSignupPasswordConfirm,
+                        onShowLogin = viewModel::showLogin,
+                        onShowSignup = viewModel::showSignup,
                         onLogin = viewModel::login,
+                        onSignup = viewModel::signup,
                     )
                 }
                 uiState.needsProfileSelection -> {
                     ProfileSelectionScreen(
                         uiState = uiState,
                         onRetry = viewModel::loadProfiles,
+                        onLogout = viewModel::logout,
                         onSelectProfile = viewModel::selectProfile,
                         onOpenCreateProfile = viewModel::openCreateProfileDialog,
                         onDismissCreateProfile = viewModel::dismissCreateProfileDialog,
@@ -248,11 +262,148 @@ private fun LoginScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LoginScreen(
+    authMode: AuthMode,
+    userId: String,
+    password: String,
+    signupUserId: String,
+    signupPassword: String,
+    signupPasswordConfirm: String,
+    isLoading: Boolean,
+    isSigningUp: Boolean,
+    errorMessage: String?,
+    signupErrorMessage: String?,
+    signupSuccessMessage: String?,
+    onUserIdChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onSignupUserIdChange: (String) -> Unit,
+    onSignupPasswordChange: (String) -> Unit,
+    onSignupPasswordConfirmChange: (String) -> Unit,
+    onShowLogin: () -> Unit,
+    onShowSignup: () -> Unit,
+    onLogin: () -> Unit,
+    onSignup: () -> Unit,
+) {
+    val isLoginMode = authMode == AuthMode.LOGIN
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = onShowLogin,
+                modifier = Modifier.weight(1f),
+                enabled = !isLoginMode,
+            ) {
+                Text("로그인")
+            }
+            Button(
+                onClick = onShowSignup,
+                modifier = Modifier.weight(1f),
+                enabled = isLoginMode,
+            ) {
+                Text("회원가입")
+            }
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        Text(
+            text = if (isLoginMode) "로그인" else "회원가입",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(
+            value = if (isLoginMode) userId else signupUserId,
+            onValueChange = if (isLoginMode) onUserIdChange else onSignupUserIdChange,
+            label = { Text("아이디") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = if (isLoginMode) password else signupPassword,
+            onValueChange = if (isLoginMode) onPasswordChange else onSignupPasswordChange,
+            label = { Text("비밀번호") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (!isLoginMode) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = signupPasswordConfirm,
+                onValueChange = onSignupPasswordConfirmChange,
+                label = { Text("비밀번호 확인") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        val currentErrorMessage = if (isLoginMode) errorMessage else signupErrorMessage
+        currentErrorMessage?.let {
+            Text(
+                text = it,
+                color = Color(0xFFB00020),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        if (isLoginMode) {
+            signupSuccessMessage?.let {
+                Text(
+                    text = it,
+                    color = Color(0xFF1B7F4A),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Button(
+            onClick = if (isLoginMode) onLogin else onSignup,
+            enabled = if (isLoginMode) !isLoading else !isSigningUp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                when {
+                    isLoginMode && isLoading -> "로그인 중..."
+                    !isLoginMode && isSigningUp -> "회원가입 중..."
+                    isLoginMode -> "로그인"
+                    else -> "회원가입"
+                },
+            )
+        }
+        if (isLoginMode) {
+            TextButton(onClick = onShowSignup) {
+                Text("계정이 없으면 회원가입")
+            }
+        } else {
+            TextButton(onClick = onShowLogin) {
+                Text("이미 계정이 있으면 로그인")
+            }
+        }
+    }
+}
+
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ProfileSelectionScreen(
     uiState: AppUiState,
     onRetry: () -> Unit,
+    onLogout: () -> Unit,
     onSelectProfile: (ProfileSummary) -> Unit,
     onOpenCreateProfile: () -> Unit,
     onDismissCreateProfile: () -> Unit,

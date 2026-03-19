@@ -89,6 +89,10 @@ class ProfileRepository(
         val accessToken: String,
     )
 
+    data class SignupResponse(
+        val accountId: Long,
+    )
+
     fun login(userId: String, password: String): LoginResponse {
         val endpoint = URL("${baseUrl.trimEnd('/')}/api/accounts/login")
         val connection = openJsonConnection(endpoint, "POST").apply {
@@ -120,6 +124,42 @@ class ProfileRepository(
             return LoginResponse(
                 accountId = json.optLong("accountId", -1L),
                 accessToken = json.optString("accessToken", ""),
+            )
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun signup(userId: String, password: String): SignupResponse {
+        val endpoint = URL("${baseUrl.trimEnd('/')}/api/accounts/signup")
+        val connection = openJsonConnection(endpoint, "POST").apply {
+            doOutput = true
+        }
+
+        val payload = JSONObject()
+            .put("userId", userId)
+            .put("password", password)
+            .toString()
+
+        try {
+            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(payload)
+            }
+
+            val statusCode = connection.responseCode
+            val responseBody = readBody(connection, statusCode)
+            if (statusCode !in 200..299) {
+                val message = try {
+                    JSONObject(responseBody).optString("message", "회원가입에 실패했습니다. (HTTP $statusCode)")
+                } catch (_: Exception) {
+                    "회원가입에 실패했습니다. (HTTP $statusCode)"
+                }
+                throw IllegalStateException(message)
+            }
+
+            val json = JSONObject(responseBody)
+            return SignupResponse(
+                accountId = json.optLong("accountId", -1L),
             )
         } finally {
             connection.disconnect()
