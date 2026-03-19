@@ -102,12 +102,18 @@ import androidx.compose.runtime.mutableIntStateOf
 fun TeethCureApp(viewModel: TeethCureViewModel) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val isInitialLoading = uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
 
     LaunchedEffect(uiState.brushing.resultMessage) {
         uiState.brushing.resultMessage?.let { message ->
             snackbarHostState.showSnackbar(message)
             viewModel.resetResultMessage()
         }
+    }
+
+    if (isInitialLoading) {
+        SplashScreen()
+        return
     }
 
     Scaffold(
