@@ -121,6 +121,7 @@ class TeethCureViewModel(
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     init {
+        // 로그인 후 프로필 로드를 수행합니다.
         val savedAccessToken = accessTokenRepository.getAccessToken()
         profileRepository.updateAccessToken(savedAccessToken)
 
@@ -133,10 +134,6 @@ class TeethCureViewModel(
             }
             loadProfiles()
         }
-    }
-
-    init {
-        // 로그인 후 프로필 로드를 수행합니다.
     }
 
     constructor(application: Application) : this(
