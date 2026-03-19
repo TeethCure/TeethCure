@@ -359,6 +359,9 @@ class TeethCureViewModel(
                             signupSuccessMessage = "회원가입이 완료되었습니다. 계정 ID: ${signupResponse.accountId}",
                         )
                     }
+                    _uiState.update {
+                        it.copy(signupSuccessMessage = "회원가입이 완료되었습니다. 로그인해 주세요.")
+                    }
                 }
                 .onFailure { throwable ->
                     _uiState.update {
