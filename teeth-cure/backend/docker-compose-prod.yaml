@@ -14,6 +14,7 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${DB_PASSWORD}
       - access-token-expiration-millis=${EXPIRATION_MILLIS}
       - secret-key=${SECRET_KEY}
+      - PHOTO_BASE_URL=${PHOTO_BASE_URL}
     volumes:
       - ./logs:/app/logs
     depends_on:
