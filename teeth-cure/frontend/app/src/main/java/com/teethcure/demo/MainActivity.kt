@@ -5,35 +5,36 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.delay
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val viewModel by viewModels<TeethCureViewModel>()
+    @Volatile
+    private var keepSplashOnScreen = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen().setKeepOnScreenCondition { keepSplashOnScreen }
         super.onCreate(savedInstanceState)
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect { uiState ->
+                    keepSplashOnScreen =
+                        uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
+                }
+            }
+        }
+
         enableEdgeToEdge()
         setContent {
-            var showSplash by remember { mutableStateOf(true) }
-
-            LaunchedEffect(Unit) {
-                delay(1500)
-                showSplash = false
-            }
-
             Surface(color = MaterialTheme.colorScheme.background) {
-                if (showSplash) {
-                    SplashScreen()
-                } else {
-                    TeethCureApp(viewModel = viewModel)
-                }
+                TeethCureApp(viewModel = viewModel)
             }
         }
     }
