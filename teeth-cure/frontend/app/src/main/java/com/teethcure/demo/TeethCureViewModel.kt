@@ -39,6 +39,9 @@ data class ProfileSelectionState(
     val isLoading: Boolean = true,
     val profiles: List<ProfileSummary> = emptyList(),
     val errorMessage: String? = null,
+    val isCreateDialogVisible: Boolean = false,
+    val isCreating: Boolean = false,
+    val createErrorMessage: String? = null,
 ) {
     val canCreateMore: Boolean get() = profiles.size < MAX_PROFILE_COUNT
 
@@ -144,6 +147,103 @@ class TeethCureViewModel(
                 selectedProfile = profile,
                 instructionPage = initialInstructionPage,
             )
+        }
+    }
+
+    fun openCreateProfileDialog() {
+        _uiState.update { state ->
+            if (!state.profileSelection.canCreateMore) {
+                state
+            } else {
+                state.copy(
+                    profileSelection = state.profileSelection.copy(
+                        isCreateDialogVisible = true,
+                        createErrorMessage = null,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun dismissCreateProfileDialog() {
+        _uiState.update { state ->
+            state.copy(
+                profileSelection = state.profileSelection.copy(
+                    isCreateDialogVisible = false,
+                    isCreating = false,
+                    createErrorMessage = null,
+                ),
+            )
+        }
+    }
+
+    fun clearCreateProfileError() {
+        _uiState.update { state ->
+            state.copy(
+                profileSelection = state.profileSelection.copy(
+                    createErrorMessage = null,
+                ),
+            )
+        }
+    }
+
+    fun createProfile(
+        name: String,
+        birthDate: String,
+    ) {
+        val trimmedName = name.trim()
+        val trimmedBirthDate = birthDate.trim()
+
+        when {
+            trimmedName.isBlank() -> {
+                updateCreateError("\uC774\uB984\uC744 \uC785\uB825\uD574 \uC8FC\uC138\uC694.")
+                return
+            }
+
+            !trimmedBirthDate.matches(Regex("""\d{4}-\d{2}-\d{2}""")) -> {
+                updateCreateError("\uC0DD\uB144\uC6D4\uC77C\uC740 YYYY-MM-DD \uD615\uC2DD\uC73C\uB85C \uC785\uB825\uD574 \uC8FC\uC138\uC694.")
+                return
+            }
+        }
+
+        _uiState.update { state ->
+            state.copy(
+                profileSelection = state.profileSelection.copy(
+                    isCreating = true,
+                    createErrorMessage = null,
+                ),
+            )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { profileRepository.createProfile(name = trimmedName, birthDate = trimmedBirthDate) }
+                .onSuccess { createdProfile ->
+                    val initialInstructionPage =
+                        if (instructionPreferenceRepository.shouldShowInstructions(createdProfile.id)) 0 else null
+
+                    _uiState.update { state ->
+                        val updatedProfiles = (state.profileSelection.profiles + createdProfile)
+                            .distinctBy { it.id }
+                            .take(ProfileSelectionState.MAX_PROFILE_COUNT)
+
+                        state.copy(
+                            selectedProfile = createdProfile,
+                            instructionPage = initialInstructionPage,
+                            profileSelection = state.profileSelection.copy(
+                                profiles = updatedProfiles,
+                                isCreateDialogVisible = false,
+                                isCreating = false,
+                                createErrorMessage = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    updateCreateError(
+                        throwable.message
+                            ?: "\uD504\uB85C\uD544 \uC0DD\uC131\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4.",
+                    )
+                }
         }
     }
 
@@ -268,6 +368,17 @@ class TeethCureViewModel(
             !brushing.leftDone -> MouthZone.LEFT
             !brushing.centerDone -> MouthZone.CENTER
             else -> MouthZone.RIGHT
+        }
+    }
+
+    private fun updateCreateError(message: String) {
+        _uiState.update { state ->
+            state.copy(
+                profileSelection = state.profileSelection.copy(
+                    isCreating = false,
+                    createErrorMessage = message,
+                ),
+            )
         }
     }
 
