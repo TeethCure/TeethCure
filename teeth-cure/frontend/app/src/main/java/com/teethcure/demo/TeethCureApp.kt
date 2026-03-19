@@ -104,12 +104,24 @@ import com.teethcure.demo.filter.FilterDebugOverlay
 fun TeethCureApp(viewModel: TeethCureViewModel) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val isInitialLoading = uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
+    var hasMetMinimumSplashDuration by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.brushing.resultMessage) {
         uiState.brushing.resultMessage?.let { message ->
             snackbarHostState.showSnackbar(message)
             viewModel.resetResultMessage()
         }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(2000)
+        hasMetMinimumSplashDuration = true
+    }
+
+    if (isInitialLoading || !hasMetMinimumSplashDuration) {
+        SplashScreen()
+        return
     }
 
     Scaffold(
