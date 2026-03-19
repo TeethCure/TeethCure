@@ -157,7 +157,6 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                         onDismissCreateProfile = viewModel::dismissCreateProfileDialog,
                         onClearCreateError = viewModel::clearCreateProfileError,
                         onCreateProfile = viewModel::createProfile,
-                        onLogout = viewModel::logout,
                     )
                 }
 
@@ -256,7 +255,6 @@ private fun ProfileSelectionScreen(
     onDismissCreateProfile: () -> Unit,
     onClearCreateError: () -> Unit,
     onCreateProfile: (String, String) -> Unit,
-    onLogout: () -> Unit,
 ) {
     val profileState = uiState.profileSelection
     var isBirthDatePickerVisible by remember { mutableStateOf(false) }
@@ -296,9 +294,6 @@ private fun ProfileSelectionScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
             )
-            TextButton(onClick = onLogout) {
-                Text("로그아웃")
-            }
         }
         Text(
             text = "등록된 프로필을 선택해 주세요. 처음 접속하는 프로필은 사용 시 유의사항 안내가 먼저 표시됩니다.",

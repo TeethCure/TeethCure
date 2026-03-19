@@ -207,21 +207,6 @@ class TeethCureViewModel(
         }
     }
 
-    fun logout() {
-        _uiState.update {
-            it.copy(
-                isLoggedIn = false,
-                accessToken = null,
-                selectedProfile = null,
-                profileSelection = ProfileSelectionState(),
-                instructionPage = null,
-                loginPassword = "",
-                isLoggingIn = false,
-                loginErrorMessage = null,
-            )
-        }
-    }
-
     fun selectProfile(profile: ProfileSummary) {
         val initialInstructionPage =
             if (instructionPreferenceRepository.shouldShowInstructions(profile.id)) 0 else null
