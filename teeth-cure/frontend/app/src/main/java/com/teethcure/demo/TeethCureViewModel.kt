@@ -64,6 +64,12 @@ data class AppUiState(
     val characterCatalog: CharacterCatalogState = CharacterCatalogState(),
     val selectedProfile: ProfileSummary? = null,
     val instructionPage: Int? = null,
+    val isLoggedIn: Boolean = false,
+    val loginUserId: String = "",
+    val loginPassword: String = "",
+    val isLoggingIn: Boolean = false,
+    val loginErrorMessage: String? = null,
+    val accessToken: String? = null,
 ) {
     val targetCharacter: CharacterInfo?
         get() = characterCatalog.characters.firstOrNull { it.characterId == brushing.targetCharacterId }
@@ -72,7 +78,7 @@ data class AppUiState(
         get() = characterCatalog.characters.isNotEmpty()
 
     val needsProfileSelection: Boolean
-        get() = selectedProfile == null
+        get() = selectedProfile == null && isLoggedIn
 
     val isShowingInstructions: Boolean
         get() = instructionPage != null
@@ -105,8 +111,12 @@ class TeethCureViewModel(
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     init {
+<<<<<<< HEAD
         loadProfiles()
         loadCharacters()
+=======
+        // 로그인 후 프로필 로드를 수행합니다.
+>>>>>>> origin/develop
     }
 
     constructor(application: Application) : this(
@@ -184,6 +194,69 @@ class TeethCureViewModel(
                                 errorMessage = throwable.message
                                     ?: "\uD504\uB85C\uD544\uC744 \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.",
                             ),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun updateLoginUserId(value: String) {
+        _uiState.update { it.copy(loginUserId = value, loginErrorMessage = null) }
+    }
+
+    fun updateLoginPassword(value: String) {
+        _uiState.update { it.copy(loginPassword = value, loginErrorMessage = null) }
+    }
+
+    fun login() {
+        val userId = _uiState.value.loginUserId.trim()
+        val password = _uiState.value.loginPassword
+        if (userId.isEmpty() || password.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    loginErrorMessage = "아이디와 비밀번호를 모두 입력해 주세요.",
+                )
+            }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                isLoggingIn = true,
+                loginErrorMessage = null,
+            )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            // 개발 중 백엔드가 없을 때 임시로 로그인 우회 코드
+            if (BuildConfig.DEBUG && userId == "dev" && password == "dev") {
+                _uiState.update {
+                    it.copy(
+                        isLoggedIn = true,
+                        isLoggingIn = false,
+                        accessToken = "debug-token",
+                    )
+                }
+                loadProfiles()
+                return@launch
+            }
+
+            runCatching { profileRepository.login(userId = userId, password = password) }
+                .onSuccess { loginResponse ->
+                    _uiState.update {
+                        it.copy(
+                            isLoggedIn = true,
+                            isLoggingIn = false,
+                            accessToken = loginResponse.accessToken,
+                        )
+                    }
+                    loadProfiles()
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            isLoggingIn = false,
+                            loginErrorMessage = throwable.message ?: "로그인에 실패했습니다.",
                         )
                     }
                 }

@@ -61,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -74,10 +75,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.StrokeCap
+<<<<<<< HEAD
 import androidx.compose.ui.graphics.graphicsLayer
+=======
+import androidx.compose.foundation.text.KeyboardOptions
+>>>>>>> origin/develop
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -91,6 +98,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
+import android.annotation.SuppressLint
+import androidx.compose.runtime.mutableIntStateOf
 
 @Composable
 fun TeethCureApp(viewModel: TeethCureViewModel) {
@@ -107,7 +116,8 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (!uiState.needsProfileSelection &&
+            if (uiState.isLoggedIn &&
+                !uiState.needsProfileSelection &&
                 !uiState.isShowingInstructions &&
                 uiState.selectedTab != AppTab.Brushing
             ) {
@@ -133,6 +143,17 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                 .background(Color(0xFFEAF4FF)),
         ) {
             when {
+                !uiState.isLoggedIn -> {
+                    LoginScreen(
+                        userId = uiState.loginUserId,
+                        password = uiState.loginPassword,
+                        isLoading = uiState.isLoggingIn,
+                        errorMessage = uiState.loginErrorMessage,
+                        onUserIdChange = viewModel::updateLoginUserId,
+                        onPasswordChange = viewModel::updateLoginPassword,
+                        onLogin = viewModel::login,
+                    )
+                }
                 uiState.needsProfileSelection -> {
                     ProfileSelectionScreen(
                         uiState = uiState,
@@ -172,6 +193,66 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun LoginScreen(
+    userId: String,
+    password: String,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onUserIdChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onLogin: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "로그인",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(
+            value = userId,
+            onValueChange = onUserIdChange,
+            label = { Text("아이디") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = password,
+            onValueChange = onPasswordChange,
+            label = { Text("비밀번호") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        errorMessage?.let {
+            Text(
+                text = it,
+                color = Color(0xFFB00020),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Button(
+            onClick = onLogin,
+            enabled = !isLoading,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (isLoading) "로그인 중..." else "로그인")
+        }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
 private fun ProfileSelectionScreen(
     uiState: AppUiState,
     onRetry: () -> Unit,
@@ -209,11 +290,25 @@ private fun ProfileSelectionScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+<<<<<<< HEAD
         Text(
             text = "Choose Profile",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
         )
+=======
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "프로필 선택",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+>>>>>>> origin/develop
         Text(
             text = "등록된 프로필을 선택해 주세요. 처음 접속하는 프로필은 사용 시 유의사항 안내가 먼저 표시됩니다.",
             style = MaterialTheme.typography.bodyLarge,
@@ -501,6 +596,7 @@ private fun WorldMapScreen(
                     }
                 } else {
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val scope = this
                         val grayMatrix = ColorMatrix().apply { setToSaturation(0f) }
 
                         Image(
@@ -522,8 +618,8 @@ private fun WorldMapScreen(
                                 modifier = Modifier
                                     .fillMaxWidth(placement.widthFraction)
                                     .offset(
-                                        x = maxWidth * placement.xFraction,
-                                        y = maxHeight * placement.yFraction,
+                                        x = scope.maxWidth * placement.xFraction,
+                                        y = scope.maxHeight * placement.yFraction,
                                     ),
                                 colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
                             )
@@ -611,6 +707,12 @@ private fun BrushingScreen(
     val tracker = remember(context) { MediaPipeHandMouthTracker(context) }
     var faceOverlay by remember { mutableStateOf(FaceOverlayState()) }
     val faceTracker = remember(context) { MediaPipeFaceTracker(context) }
+
+
+    var frameProcessingTime by remember {  mutableLongStateOf(0L) }
+    var fps by remember {mutableIntStateOf(0)}
+    var frameCount by remember {mutableIntStateOf(0)}
+    var lastFpsTime by remember {mutableLongStateOf(System.currentTimeMillis())}
 
     DisposableEffect(brushing.active, tracker) {
         if (brushing.active) {
@@ -729,13 +831,38 @@ private fun BrushingScreen(
                 CameraPreview(
                     modifier = Modifier.fillMaxSize(),
                     onFrame = { imageProxy ->
+                        // 프레임 처리 시작 시간 기록
+                        val startTime = System.nanoTime()
+
                         try {
                             tracker.processFrame(imageProxy, isFrontCamera = true)
                             faceTracker.processFrame(imageProxy, isFrontCamera = true)
                         } finally {
                             imageProxy.close()
                         }
+<<<<<<< HEAD
                     },
+=======
+
+                        // 프레임 처리 완료 시간 계산
+                        val endTime = System.nanoTime()
+                        val durationMs = (endTime - startTime) / 1_000_000L
+
+                        // 1초마다 FPS 갱신
+                        frameCount++
+                        val now = System.currentTimeMillis()
+                        if (now - lastFpsTime >= 1000L){
+                            fps = frameCount
+                            frameCount = 0
+                            lastFpsTime = now
+                        }
+
+                        // 상태 업데이트
+                        frameProcessingTime = durationMs
+
+                        android.util.Log.e("Performance", "UI Frame Process: ${durationMs}ms | FPS: $fps")
+                    }
+>>>>>>> origin/develop
                 )
                 SkeletonOverlay(
                     frame = debugSkeleton,
@@ -746,10 +873,22 @@ private fun BrushingScreen(
                     text = "face: ${faceOverlay.isDetected} x=${faceOverlay.centerX} y=${faceOverlay.centerY} w=${faceOverlay.faceWidth} r=${faceOverlay.rotation}",
                     color = Color.White,
                 )
+                // 화면 좌측 상단에 실시간 성능 수치 띄우기
+                Text(
+                    text = "FPS: $fps \nFrame Time: ${frameProcessingTime}ms",
+                    color = Color(0xFFFF5252), // 눈에 띄는 빨간색
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(16.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        .padding(8.dp)
+                )
 
                 val filterBitmap = rememberImageBitmap("characters_filter/AquaFilter.png")
                 if (filterBitmap != null && faceOverlay.isDetected) {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val scope = this
                         val aspect = filterBitmap.width.toFloat() / filterBitmap.height.toFloat()
 
                         val filterWidth = maxWidth * faceOverlay.filterWidthFraction
@@ -761,12 +900,21 @@ private fun BrushingScreen(
                             modifier = Modifier
                                 .size(width = filterWidth, height = filterHeight)
                                 .graphicsLayer {
+<<<<<<< HEAD
                                     translationX = (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
                                     translationY = (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
+=======
+                                    // 트래커에서 보정된 centerX, centerY 사용
+                                    translationX =
+                                        (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
+                                    translationY =
+                                        (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
+>>>>>>> origin/develop
 
                                     // 트래커에서 이미 90도 보정을 마쳤으므로 그대로 사용
                                     rotationZ = faceOverlay.rotation
-                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                                    transformOrigin =
+                                        androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
                                 },
                             contentScale = ContentScale.FillBounds,
                         )
@@ -787,7 +935,29 @@ private fun SkeletonOverlay(
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier) {
-        fun toOffset(p: SkeletonPoint): Offset = Offset(p.x * size.width, p.y * size.height)
+        // 카메라가 인식한 원본 해상도(값이 없으면 기본값 480x640 사용)
+        val imgW = if (frame.imageWidth > 0) frame.imageWidth.toFloat() else 480f
+        val imgH = if (frame.imageHeight > 0) frame.imageHeight.toFloat() else 640f
+
+        val canvasW = size.width
+        val canvasH = size.height
+
+        // 안드로이드 PreviewView의 기본 렌더링 방식(FILL_CENTER - 화면 꽉 채우기)에 맞춘 비율 계산
+        val scaleFactor = maxOf(canvasW / imgW, canvasH / imgH)
+
+        val scaledImgW = imgW * scaleFactor
+        val scaledImgH = imgH * scaleFactor
+
+        // 화면을 꽉 채우느라 잘려나간 바깥 여백(Offset) 계산
+        val offsetX = (canvasW - scaledImgW) / 2f
+        val offsetY = (canvasH - scaledImgH) / 2f
+
+        // 기존 단순 곱하기 -> 비율, 여백 반영 공식으로 교체
+        fun toOffset(p: SkeletonPoint): Offset {
+            val mappedX = p.x * scaledImgW + offsetX
+            val mappedY = p.y * scaledImgH + offsetY
+            return Offset(mappedX, mappedY)
+        }
 
         val face = frame.facePoints
         val hand = frame.handPoints
