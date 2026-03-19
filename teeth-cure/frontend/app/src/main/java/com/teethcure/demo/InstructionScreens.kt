@@ -109,7 +109,7 @@ private fun InstructionIllustrationCard(
     page: InstructionIllustrationPage,
     onNext: () -> Unit,
 ) {
-    val bitmap = rememberAssetBitmap(page.assetPath)
+    val bitmap = rememberImageBitmap(page.assetPath)
 
     Card(
         modifier = Modifier.fillMaxWidth(),

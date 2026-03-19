@@ -11,26 +11,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private suspend fun loadBitmapFromAssets(
+private suspend fun loadBitmap(
     context: Context,
     path: String,
 ): ImageBitmap? = withContext(Dispatchers.IO) {
     runCatching {
-        context.assets.open(path).use { input ->
+        val inputStream = if (path.startsWith("http://") || path.startsWith("https://")) {
+            URL(path).openStream()
+        } else {
+            context.assets.open(path)
+        }
+        inputStream.use { input ->
             BitmapFactory.decodeStream(input)?.asImageBitmap()
         }
     }.getOrNull()
 }
 
 @Composable
-fun rememberAssetBitmap(path: String): ImageBitmap? {
+fun rememberImageBitmap(path: String): ImageBitmap? {
     val context = LocalContext.current
     var bitmap by remember(path) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(path, context) {
-        bitmap = loadBitmapFromAssets(context, path)
+        bitmap = loadBitmap(context, path)
     }
     return bitmap
 }

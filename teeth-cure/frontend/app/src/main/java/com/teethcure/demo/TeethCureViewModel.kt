@@ -25,7 +25,7 @@ enum class AuthMode {
 }
 
 data class BrushingState(
-    val targetCharacterId: String,
+    val targetCharacterId: Long,
     val leftStrokes: Int = 0,
     val centerStrokes: Int = 0,
     val rightStrokes: Int = 0,
@@ -55,11 +55,18 @@ data class ProfileSelectionState(
     }
 }
 
+data class CharacterCatalogState(
+    val isLoading: Boolean = true,
+    val characters: List<CharacterInfo> = emptyList(),
+    val errorMessage: String? = null,
+)
+
 data class AppUiState(
     val selectedTab: AppTab = AppTab.WorldMap,
-    val unlockedCharacterIds: Set<String> = emptySet(),
-    val brushing: BrushingState = BrushingState(targetCharacterId = GameCatalog.characters.first().id),
+    val unlockedCharacterIds: Set<Long> = emptySet(),
+    val brushing: BrushingState = BrushingState(targetCharacterId = -1L),
     val profileSelection: ProfileSelectionState = ProfileSelectionState(),
+    val characterCatalog: CharacterCatalogState = CharacterCatalogState(),
     val selectedProfile: ProfileSummary? = null,
     val instructionPage: Int? = null,
     val isLoggedIn: Boolean = false,
@@ -76,8 +83,11 @@ data class AppUiState(
     val signupSuccessMessage: String? = null,
     val accessToken: String? = null,
 ) {
-    val targetCharacter: CharacterInfo =
-        GameCatalog.characters.first { it.id == brushing.targetCharacterId }
+    val targetCharacter: CharacterInfo?
+        get() = characterCatalog.characters.firstOrNull { it.characterId == brushing.targetCharacterId }
+
+    val hasCharacters: Boolean
+        get() = characterCatalog.characters.isNotEmpty()
 
     val needsProfileSelection: Boolean
         get() = selectedProfile == null && isLoggedIn
@@ -122,7 +132,8 @@ private class AccessTokenRepository(context: Context) {
 
 class TeethCureViewModel(
     application: Application,
-    private val profileRepository: ProfileRepository,
+    private val profileRepository: ProfileRepository = ProfileRepository(),
+    private val characterRepository: CharacterRepository = CharacterRepository(),
 ) : AndroidViewModel(application) {
     private val instructionPreferenceRepository =
         InstructionPreferenceRepository(application.applicationContext)
@@ -133,9 +144,13 @@ class TeethCureViewModel(
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     init {
+        loadProfiles()
+        loadCharacters()
         // 로그인 후 프로필 로드를 수행합니다.
         val savedAccessToken = accessTokenRepository.getAccessToken()
         profileRepository.updateAccessToken(savedAccessToken)
+        characterRepository.updateAccessToken(savedAccessToken)
+
         if (!savedAccessToken.isNullOrBlank()) {
             _uiState.update {
                 it.copy(
@@ -144,6 +159,7 @@ class TeethCureViewModel(
                 )
             }
             loadProfiles()
+            loadCharacters()
         }
 
     }
@@ -151,6 +167,7 @@ class TeethCureViewModel(
     constructor(application: Application) : this(
         application = application,
         profileRepository = ProfileRepository(),
+        characterRepository = CharacterRepository(),
     )
 
     fun loadProfiles() {
@@ -179,6 +196,46 @@ class TeethCureViewModel(
                     _uiState.update {
                         it.copy(
                             profileSelection = it.profileSelection.copy(
+                                isLoading = false,
+                                errorMessage = throwable.message ?: "프로필을 불러오지 못했습니다.",
+                            ),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun loadCharacters() {
+        _uiState.update {
+            it.copy(
+                characterCatalog = it.characterCatalog.copy(
+                    isLoading = true,
+                    errorMessage = null,
+                ),
+            )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { characterRepository.fetchCharacters() }
+                .onSuccess { characters ->
+                    _uiState.update { state ->
+                        val resolvedTargetId = resolveTargetCharacterId(
+                            characters = characters,
+                            currentTargetId = state.brushing.targetCharacterId,
+                        )
+                        state.copy(
+                            characterCatalog = CharacterCatalogState(
+                                isLoading = false,
+                                characters = characters,
+                            ),
+                            brushing = state.brushing.copy(targetCharacterId = resolvedTargetId),
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            characterCatalog = it.characterCatalog.copy(
                                 isLoading = false,
                                 errorMessage = throwable.message
                                     ?: "\uD504\uB85C\uD544\uC744 \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.",
@@ -277,6 +334,7 @@ class TeethCureViewModel(
             // 개발 중 백엔드가 없을 때 임시로 로그인 우회 코드
             if (BuildConfig.DEBUG && userId == "dev" && password == "dev") {
                 profileRepository.updateAccessToken("debug-token")
+                characterRepository.updateAccessToken("debug-token")
                 accessTokenRepository.saveAccessToken("debug-token")
                 _uiState.update {
                     it.copy(
@@ -286,12 +344,14 @@ class TeethCureViewModel(
                     )
                 }
                 loadProfiles()
+                loadCharacters()
                 return@launch
             }
 
             runCatching { profileRepository.login(userId = userId, password = password) }
                 .onSuccess { loginResponse ->
                     profileRepository.updateAccessToken(loginResponse.accessToken)
+                    characterRepository.updateAccessToken(loginResponse.accessToken)
                     accessTokenRepository.saveAccessToken(loginResponse.accessToken)
                     _uiState.update {
                         it.copy(
@@ -301,6 +361,7 @@ class TeethCureViewModel(
                         )
                     }
                     loadProfiles()
+                    loadCharacters()
                 }
                 .onFailure { throwable ->
                     _uiState.update {
@@ -530,7 +591,7 @@ class TeethCureViewModel(
 
     fun startSession() {
         _uiState.update { state ->
-            if (state.selectedProfile == null || state.isShowingInstructions) return@update state
+            if (state.selectedProfile == null || state.isShowingInstructions || !state.hasCharacters || state.targetCharacter == null) return@update state
 
             state.copy(
                 selectedTab = AppTab.Brushing,
@@ -550,12 +611,8 @@ class TeethCureViewModel(
             val next = brushing.copy(
                 elapsedSec = (brushing.elapsedSec + 1).coerceAtMost(GameCatalog.SESSION_DURATION_SEC),
             )
-            if (next.complete) {
-                return@update onSuccess(state, next)
-            }
-            if (next.elapsedSec >= GameCatalog.SESSION_DURATION_SEC) {
-                return@update onFailure(state, next)
-            }
+            if (next.complete) return@update onSuccess(state, next)
+            if (next.elapsedSec >= GameCatalog.SESSION_DURATION_SEC) return@update onFailure(state, next)
             state.copy(brushing = next)
         }
     }
@@ -583,7 +640,7 @@ class TeethCureViewModel(
 
     private fun onSuccess(state: AppUiState, brushing: BrushingState): AppUiState {
         val unlocked = state.unlockedCharacterIds + brushing.targetCharacterId
-        val nextTarget = nextLockedCharacter(unlocked) ?: brushing.targetCharacterId
+        val nextTarget = nextLockedCharacter(state.characterCatalog.characters, unlocked) ?: brushing.targetCharacterId
         return state.copy(
             selectedTab = AppTab.WorldMap,
             unlockedCharacterIds = unlocked,
@@ -605,8 +662,8 @@ class TeethCureViewModel(
         )
     }
 
-    private fun nextLockedCharacter(unlocked: Set<String>): String? {
-        return GameCatalog.characters.firstOrNull { it.id !in unlocked }?.id
+    private fun nextLockedCharacter(characters: List<CharacterInfo>, unlocked: Set<Long>): Long? {
+        return characters.firstOrNull { it.characterId !in unlocked }?.characterId
     }
 
     private fun currentExpectedZone(brushing: BrushingState): MouthZone {
@@ -615,6 +672,15 @@ class TeethCureViewModel(
             !brushing.centerDone -> MouthZone.CENTER
             else -> MouthZone.RIGHT
         }
+    }
+
+    private fun resolveTargetCharacterId(
+        characters: List<CharacterInfo>,
+        currentTargetId: Long,
+    ): Long {
+        if (characters.isEmpty()) return -1L
+        if (characters.any { it.characterId == currentTargetId }) return currentTargetId
+        return characters.firstOrNull { it.isDefault }?.characterId ?: characters.first().characterId
     }
 
     private fun updateCreateError(message: String) {

@@ -1,6 +1,5 @@
 ﻿package com.teethcure.demo
 
-import androidx.compose.ui.graphics.graphicsLayer
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -76,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -191,10 +191,11 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             onStartBrushing = viewModel::startSession,
                             onChangeProfile = viewModel::resetSelectedProfile,
                             onOpenInstructions = viewModel::openInstructions,
+                            onRetryCharacters = viewModel::loadCharacters,
                         )
 
                         AppTab.Brushing -> BrushingScreen(viewModel = viewModel, uiState = uiState)
-                        AppTab.Collection -> CollectionScreen(uiState = uiState)
+                        AppTab.Collection -> CollectionScreen(uiState = uiState, onRetryCharacters = viewModel::loadCharacters)
                     }
                 }
             }
@@ -674,7 +675,6 @@ private fun ProfileSelectionScreen(
                     CircularProgressIndicator()
                 }
             }
-
             profileState.errorMessage != null -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -695,7 +695,6 @@ private fun ProfileSelectionScreen(
                     }
                 }
             }
-
             else -> {
                 Column(
                     modifier = Modifier.fillMaxSize(),
@@ -717,7 +716,7 @@ private fun ProfileSelectionScreen(
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
-                                    text = profile.birthDate?.let { "생년월일 $it" } ?: "생년월일 정보 없음",
+                                    text = profile.birthDate?.let { "Birth date $it" } ?: "Birth date unavailable",
                                     color = Color(0xFF5C7286),
                                 )
                                 Text(
@@ -874,12 +873,14 @@ private fun WorldMapScreen(
     uiState: AppUiState,
     onStartBrushing: () -> Unit,
     onChangeProfile: () -> Unit,
+    onRetryCharacters: () -> Unit,
     onOpenInstructions: () -> Unit,
 ) {
-    val backgroundBitmap = rememberAssetBitmap("world_map/WorldBackground.png")
-    val toothBitmap = rememberAssetBitmap("world_map/tooth.png")
+    val characters = uiState.characterCatalog.characters
+    val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
+    val toothBitmap = rememberImageBitmap("world_map/tooth.png")
     val regionBitmaps = GameCatalog.regions.map { region ->
-        region to rememberAssetBitmap(region.assetPath)
+        region to rememberImageBitmap(region.assetPath)
     }
     val worldPlacements = listOf(
         WorldPlacement(regionIndex = 0, widthFraction = 0.36f, xFraction = 0.08f, yFraction = 0.64f),
@@ -959,8 +960,9 @@ private fun WorldMapScreen(
                         worldPlacements.forEach { placement ->
                             val region = GameCatalog.regions[placement.regionIndex]
                             val bitmap = regionBitmaps[placement.regionIndex].second!!
-                            val isRegionUnlocked = GameCatalog.charactersInRegion(region.id)
-                                .all { it.id in uiState.unlockedCharacterIds }
+                            val regionCharacters = characters.filter { it.regionId == region.id }
+                            val isRegionUnlocked = regionCharacters.isNotEmpty() &&
+                                regionCharacters.all { it.characterId in uiState.unlockedCharacterIds }
 
                             Image(
                                 bitmap = bitmap,
@@ -987,7 +989,7 @@ private fun WorldMapScreen(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            Text("Progress: ${uiState.unlockedCharacterIds.size}/${GameCatalog.characters.size}")
+            Text("Progress: ${uiState.unlockedCharacterIds.size}/${characters.size}")
             Spacer(modifier = Modifier.height(8.dp))
             Button(
                 onClick = onStartBrushing,
@@ -1039,8 +1041,16 @@ private fun BrushingScreen(
     uiState: AppUiState,
 ) {
     val brushing = uiState.brushing
-    val target = uiState.targetCharacter
-    val targetBitmap = rememberAssetBitmap(target.assetPath)
+    val target = uiState.targetCharacter ?: run {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Character data is still loading.")
+        }
+        return
+    }
+    val targetBitmap = rememberImageBitmap(target.imageUrl)
     var cameraGranted by rememberCameraPermissionState()
     var debugSkeleton by remember { mutableStateOf(SkeletonFrame.Empty) }
     var trackerStatus by remember { mutableStateOf("Initializing") }
@@ -1150,7 +1160,10 @@ private fun BrushingScreen(
                 color = Color(0xFF4C5F72),
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (!brushing.active) {
                     Button(onClick = { viewModel.startSession() }) {
                         Text("Restart")
@@ -1204,10 +1217,9 @@ private fun BrushingScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                // 디버그 코드
                 Text(
                     text = "face: ${faceOverlay.isDetected} x=${faceOverlay.centerX} y=${faceOverlay.centerY} w=${faceOverlay.faceWidth} r=${faceOverlay.rotation}",
-                    color = Color.White
+                    color = Color.White,
                 )
                 // 화면 좌측 상단에 실시간 성능 수치 띄우기
                 Text(
@@ -1221,7 +1233,7 @@ private fun BrushingScreen(
                         .padding(8.dp)
                 )
 
-                val filterBitmap = rememberAssetBitmap("characters_filter/AquaFilter.png")
+                val filterBitmap = rememberImageBitmap("characters_filter/AquaFilter.png")
                 if (filterBitmap != null && faceOverlay.isDetected) {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val scope = this
@@ -1247,11 +1259,10 @@ private fun BrushingScreen(
                                     transformOrigin =
                                         androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
                                 },
-                            contentScale = ContentScale.FillBounds
+                            contentScale = ContentScale.FillBounds,
                         )
                     }
                 }
-
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Camera permission required.", color = Color.White)
@@ -1476,7 +1487,12 @@ private fun CameraPreview(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CollectionScreen(uiState: AppUiState) {
+private fun CollectionScreen(
+    uiState: AppUiState,
+    onRetryCharacters: () -> Unit,
+) {
+    val characters = uiState.characterCatalog.characters
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1487,54 +1503,71 @@ private fun CollectionScreen(uiState: AppUiState) {
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
         )
-        Text("Unlocked: ${uiState.unlockedCharacterIds.size}/${GameCatalog.characters.size}")
+        Text("Unlocked: ${uiState.unlockedCharacterIds.size}/${characters.size}")
         Spacer(modifier = Modifier.height(10.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(GameCatalog.characters, key = { it.id }) { character ->
-                val bitmap = rememberAssetBitmap(character.assetPath)
-                val unlocked = character.id in uiState.unlockedCharacterIds
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(0.8f)
-                        .clickable(enabled = unlocked) {},
+
+        when {
+            uiState.characterCatalog.isLoading -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            uiState.characterCatalog.errorMessage != null -> {
+                CatalogErrorState(
+                    message = uiState.characterCatalog.errorMessage,
+                    onRetry = onRetryCharacters,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            else -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Box(
+                    items(characters, key = { it.characterId }) { character ->
+                        val bitmap = rememberImageBitmap(character.imageUrl)
+                        val unlocked = character.characterId in uiState.unlockedCharacterIds
+                        Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f),
-                            contentAlignment = Alignment.Center,
+                                .aspectRatio(0.8f)
+                                .clickable(enabled = unlocked) {},
                         ) {
-                            if (bitmap != null) {
-                                Image(
-                                    bitmap = bitmap,
-                                    contentDescription = character.name,
-                                    colorFilter = if (unlocked) null else ColorFilter.colorMatrix(
-                                        ColorMatrix().apply { setToSaturation(0f) },
-                                    ),
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (bitmap != null) {
+                                        Image(
+                                            bitmap = bitmap,
+                                            contentDescription = character.name,
+                                            colorFilter = if (unlocked) null else ColorFilter.colorMatrix(
+                                                ColorMatrix().apply { setToSaturation(0f) },
+                                            ),
+                                        )
+                                    } else {
+                                        Text("...")
+                                    }
+                                }
+                                Text(
+                                    text = if (unlocked) character.name else "Locked",
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
                                 )
-                            } else {
-                                Text("...")
                             }
                         }
-                        Text(
-                            text = if (unlocked) character.name else "Locked",
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                        )
                     }
                 }
             }
@@ -1542,3 +1575,28 @@ private fun CollectionScreen(uiState: AppUiState) {
     }
 }
 
+@Composable
+private fun CatalogErrorState(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = message,
+                textAlign = TextAlign.Center,
+                color = Color(0xFF8B1E3F),
+            )
+            Button(onClick = onRetry) {
+                Text("Retry")
+            }
+        }
+    }
+}
