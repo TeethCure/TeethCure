@@ -177,6 +177,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             onStartBrushing = viewModel::startSession,
                             onChangeProfile = viewModel::resetSelectedProfile,
                             onOpenInstructions = viewModel::openInstructions,
+                            onRetryCharacters = viewModel::loadCharacters,
                         )
 
                         AppTab.Brushing -> BrushingScreen(viewModel = viewModel, uiState = uiState)
@@ -598,8 +599,9 @@ private fun WorldMapScreen(
                         worldPlacements.forEach { placement ->
                             val region = GameCatalog.regions[placement.regionIndex]
                             val bitmap = regionBitmaps[placement.regionIndex].second!!
-                            val isRegionUnlocked = GameCatalog.charactersInRegion(region.id)
-                                .all { it.id in uiState.unlockedCharacterIds }
+                            val regionCharacters = characters.filter { it.regionId == region.id }
+                            val isRegionUnlocked = regionCharacters.isNotEmpty() &&
+                                regionCharacters.all { it.characterId in uiState.unlockedCharacterIds }
 
                             Image(
                                 bitmap = bitmap,

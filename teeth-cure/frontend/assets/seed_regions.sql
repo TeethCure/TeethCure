@@ -15,8 +15,8 @@ INSERT INTO `regions` (
     `updated_at`,
     `deleted_at`
 ) VALUES
-    (1, 'Foam Waterfall Forest', 6, CONCAT(@regions_story_base_url, '/foam-waterfall-forest.mp4'), 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL),
-    (2, 'Sweet Refreshing Fruit Garden', 5, CONCAT(@regions_story_base_url, '/sweet-refreshing-fruit-garden.mp4'), 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL),
-    (3, 'Sparkling Crystal Cave', 4, CONCAT(@regions_story_base_url, '/sparkling-crystal-cave.mp4'), 3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL),
-    (4, 'Clouds Of Slight Night', 5, CONCAT(@regions_story_base_url, '/clouds-of-slight-night.mp4'), 4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL),
-    (5, 'High Tech Dental City', 5, CONCAT(@regions_story_base_url, '/high-tech-dental-city.mp4'), 5, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL);
+    (1, '거품 폭포의 숲', 6, CONCAT(@regions_story_base_url, '/foam-waterfall-forest.mp4'), 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL),
+    (2, '달콤상큼 과일 정원', 5, CONCAT(@regions_story_base_url, '/sweet-refreshing-fruit-garden.mp4'), 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL),
+    (3, '반짝반짝 수정 동굴', 4, CONCAT(@regions_story_base_url, '/sparkling-crystal-cave.mp4'), 3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL),
+    (4, '고요한 밤의 구름', 5, CONCAT(@regions_story_base_url, '/clouds-of-slight-night.mp4'), 4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL),
+    (5, '하이테크 덴탈 시티', 5, CONCAT(@regions_story_base_url, '/high-tech-dental-city.mp4'), 5, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL);

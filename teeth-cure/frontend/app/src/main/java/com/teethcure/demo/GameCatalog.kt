@@ -24,31 +24,31 @@ object GameCatalog {
         RegionInfo(
             id = 1L,
             slug = "foam-waterfall-forest",
-            name = "Foam Waterfall Forest",
+            name = "거품 폭포의 숲",
             assetPath = "world_map/World1_FoamWaterfallForest.png",
         ),
         RegionInfo(
             id = 2L,
             slug = "sweet-refreshing-fruit-garden",
-            name = "Sweet Refreshing Fruit Garden",
+            name = "달콤상큼 과일 정원",
             assetPath = "world_map/World2_SweetRefreshingFruitGarden.png",
         ),
         RegionInfo(
             id = 3L,
             slug = "sparkling-crystal-cave",
-            name = "Sparkling Crystal Cave",
+            name = "반짝반짝 수정 동굴",
             assetPath = "world_map/World3_SparklingCrystalCave.png",
         ),
         RegionInfo(
             id = 4L,
             slug = "clouds-of-slight-night",
-            name = "Clouds Of Slight Night",
+            name = "고요한 밤의 구름",
             assetPath = "world_map/World4_CloudsOfSlightNight.png",
         ),
         RegionInfo(
             id = 5L,
             slug = "high-tech-dental-city",
-            name = "High Tech Dental City",
+            name = "하이테크 덴탈 시티",
             assetPath = "world_map/World5_HighTechDentalCity.png",
         ),
     )

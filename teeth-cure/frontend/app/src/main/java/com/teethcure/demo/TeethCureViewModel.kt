@@ -137,6 +137,7 @@ class TeethCureViewModel(
         // 로그인 후 프로필 로드를 수행합니다.
         val savedAccessToken = accessTokenRepository.getAccessToken()
         profileRepository.updateAccessToken(savedAccessToken)
+        characterRepository.updateAccessToken(savedAccessToken)
 
         if (!savedAccessToken.isNullOrBlank()) {
             _uiState.update {
@@ -146,12 +147,14 @@ class TeethCureViewModel(
                 )
             }
             loadProfiles()
+            loadCharacters()
         }
     }
 
     constructor(application: Application) : this(
         application = application,
         profileRepository = ProfileRepository(),
+        characterRepository = CharacterRepository(),
     )
 
     fun loadProfiles() {
@@ -261,6 +264,7 @@ class TeethCureViewModel(
             // 개발 중 백엔드가 없을 때 임시로 로그인 우회 코드
             if (BuildConfig.DEBUG && userId == "dev" && password == "dev") {
                 profileRepository.updateAccessToken("debug-token")
+                characterRepository.updateAccessToken("debug-token")
                 accessTokenRepository.saveAccessToken("debug-token")
                 _uiState.update {
                     it.copy(
@@ -270,12 +274,14 @@ class TeethCureViewModel(
                     )
                 }
                 loadProfiles()
+                loadCharacters()
                 return@launch
             }
 
             runCatching { profileRepository.login(userId = userId, password = password) }
                 .onSuccess { loginResponse ->
                     profileRepository.updateAccessToken(loginResponse.accessToken)
+                    characterRepository.updateAccessToken(loginResponse.accessToken)
                     accessTokenRepository.saveAccessToken(loginResponse.accessToken)
                     _uiState.update {
                         it.copy(
@@ -285,6 +291,7 @@ class TeethCureViewModel(
                         )
                     }
                     loadProfiles()
+                    loadCharacters()
                 }
                 .onFailure { throwable ->
                     _uiState.update {
@@ -533,6 +540,8 @@ class TeethCureViewModel(
         if (characters.isEmpty()) return -1L
         if (characters.any { it.characterId == currentTargetId }) return currentTargetId
         return characters.firstOrNull { it.isDefault }?.characterId ?: characters.first().characterId
+    }
+
     private fun updateCreateError(message: String) {
         _uiState.update { state ->
             state.copy(
