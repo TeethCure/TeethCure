@@ -97,6 +97,8 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
 import androidx.compose.runtime.mutableIntStateOf
+//import com.teethcure.demo.filter.CharacterHatOverlay
+import com.teethcure.demo.filter.FilterDebugOverlay
 
 @Composable
 fun TeethCureApp(viewModel: TeethCureViewModel) {
@@ -1233,36 +1235,16 @@ private fun BrushingScreen(
                         .padding(8.dp)
                 )
 
-                val filterBitmap = rememberImageBitmap("characters_filter/AquaFilter.png")
-                if (filterBitmap != null && faceOverlay.isDetected) {
-                    BoxWithConstraints(Modifier.fillMaxSize()) {
-                        val scope = this
-                        val aspect = filterBitmap.width.toFloat() / filterBitmap.height.toFloat()
+                //CharacterHatOverlay(
+                //    faceOverlay = faceOverlay,
+                //    characterId = target.id,
+                //    modifier    = Modifier.fillMaxSize(),
+                //)
 
-                        val filterWidth = maxWidth * faceOverlay.filterWidthFraction
-                        val filterHeight = filterWidth / aspect
+                // region DEBUG
+                FilterDebugOverlay(realFaceOverlay = faceOverlay, currentCharacterId = target.characterId.toString())
+                // endregion DEBUG
 
-                        Image(
-                            bitmap = filterBitmap,
-                            contentDescription = "Face filter",
-                            modifier = Modifier
-                                .size(width = filterWidth, height = filterHeight)
-                                .graphicsLayer {
-                                    // 트래커에서 보정된 centerX, centerY 사용
-                                    translationX =
-                                        (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
-                                    translationY =
-                                        (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
-
-                                    // 트래커에서 이미 90도 보정을 마쳤으므로 그대로 사용
-                                    rotationZ = faceOverlay.rotation
-                                    transformOrigin =
-                                        androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                                },
-                            contentScale = ContentScale.FillBounds,
-                        )
-                    }
-                }
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Camera permission required.", color = Color.White)
