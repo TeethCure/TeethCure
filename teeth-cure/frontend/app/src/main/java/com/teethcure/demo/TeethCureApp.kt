@@ -37,19 +37,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -57,10 +63,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -69,11 +78,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
@@ -124,6 +138,10 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                         uiState = uiState,
                         onRetry = viewModel::loadProfiles,
                         onSelectProfile = viewModel::selectProfile,
+                        onOpenCreateProfile = viewModel::openCreateProfileDialog,
+                        onDismissCreateProfile = viewModel::dismissCreateProfileDialog,
+                        onClearCreateError = viewModel::clearCreateProfileError,
+                        onCreateProfile = viewModel::createProfile,
                     )
                 }
 
@@ -152,13 +170,38 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProfileSelectionScreen(
     uiState: AppUiState,
     onRetry: () -> Unit,
     onSelectProfile: (ProfileSummary) -> Unit,
+    onOpenCreateProfile: () -> Unit,
+    onDismissCreateProfile: () -> Unit,
+    onClearCreateError: () -> Unit,
+    onCreateProfile: (String, String) -> Unit,
 ) {
     val profileState = uiState.profileSelection
+    var isBirthDatePickerVisible by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    var profileNameInput by rememberSaveable(
+        profileState.isCreateDialogVisible,
+        stateSaver = TextFieldValue.Saver,
+    ) { mutableStateOf(TextFieldValue()) }
+    var profileBirthDateInput by rememberSaveable(profileState.isCreateDialogVisible) {
+        mutableStateOf("")
+    }
+    val datePickerState = androidx.compose.material3.rememberDatePickerState(
+        initialSelectedDateMillis = profileBirthDateInput
+            .takeIf { it.isNotBlank() }
+            ?.let(::birthDateToEpochMillis),
+    )
+
+    LaunchedEffect(profileState.isCreateDialogVisible) {
+        if (profileState.isCreateDialogVisible) {
+            focusRequester.requestFocus()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -245,6 +288,7 @@ private fun ProfileSelectionScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable { onOpenCreateProfile() }
                                 .border(1.dp, Color(0xFFC9DCEC), RoundedCornerShape(12.dp)),
                         ) {
                             Column(
@@ -252,12 +296,12 @@ private fun ProfileSelectionScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = "빈 프로필 슬롯 ${profileState.profiles.size + index + 1}",
+                                    text = "프로필 추가",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = "새 프로필은 아직 연결되지 않았습니다. 프로필 생성 기능이 준비되면 이 슬롯에서 바로 시작할 수 있습니다.",
+                                    text = "새 프로필을 추가하려면 여기를 클릭하세요.",
                                     color = Color(0xFF5C7286),
                                 )
                             }
@@ -273,6 +317,109 @@ private fun ProfileSelectionScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (profileState.isCreateDialogVisible) {
+        AlertDialog(
+            onDismissRequest = onDismissCreateProfile,
+            title = {
+                Text("\uC0C8 \uD504\uB85C\uD544 \uB9CC\uB4E4\uAE30")
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedTextField(
+                        value = profileNameInput,
+                        onValueChange = {
+                            profileNameInput = it
+                            onClearCreateError()
+                        },
+                        label = { Text("\uC774\uB984") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester),
+                        singleLine = true,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !profileState.isCreating) {
+                                isBirthDatePickerVisible = true
+                            },
+                    ) {
+                        OutlinedTextField(
+                            value = profileBirthDateInput,
+                            onValueChange = {},
+                            label = { Text("\uC0DD\uB144\uC6D4\uC77C (YYYY-MM-DD)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            readOnly = true,
+                            enabled = false,
+                            singleLine = true,
+                        )
+                    }
+                    profileState.createErrorMessage?.let { message ->
+                        Text(
+                            text = message,
+                            color = Color(0xFF8B1E3F),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onCreateProfile(profileNameInput.text, profileBirthDateInput)
+                    },
+                    enabled = !profileState.isCreating,
+                ) {
+                    Text(
+                        if (profileState.isCreating) {
+                            "\uC0DD\uC131 \uC911..."
+                        } else {
+                            "\uC0DD\uC131"
+                        },
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = onDismissCreateProfile,
+                    enabled = !profileState.isCreating,
+                ) {
+                    Text("\uCDE8\uC18C")
+                }
+            },
+        )
+    }
+
+    if (isBirthDatePickerVisible) {
+        DatePickerDialog(
+            onDismissRequest = { isBirthDatePickerVisible = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { selected ->
+                            profileBirthDateInput = epochMillisToBirthDate(selected)
+                            onClearCreateError()
+                        }
+                        isBirthDatePickerVisible = false
+                    },
+                ) {
+                    Text("\uD655\uC778")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { isBirthDatePickerVisible = false },
+                ) {
+                    Text("\uCDE8\uC18C")
+                }
+            },
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
 }
@@ -683,6 +830,20 @@ private fun formatSec(sec: Int): String {
     val m = sec / 60
     val s = sec % 60
     return String.format(Locale.US, "%02d:%02d", m, s)
+}
+
+private fun birthDateToEpochMillis(birthDate: String): Long {
+    return LocalDate.parse(birthDate, DateTimeFormatter.ISO_LOCAL_DATE)
+        .atStartOfDay()
+        .toInstant(ZoneOffset.UTC)
+        .toEpochMilli()
+}
+
+private fun epochMillisToBirthDate(epochMillis: Long): String {
+    return Instant.ofEpochMilli(epochMillis)
+        .atZone(ZoneOffset.UTC)
+        .toLocalDate()
+        .format(DateTimeFormatter.ISO_LOCAL_DATE)
 }
 
 @Composable
