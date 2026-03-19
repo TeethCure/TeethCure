@@ -16,3 +16,6 @@ management:
   metrics:
     tags:
       application: teeth-cure-backend
+
+photo:
+  base-url: ${PHOTO_BASE_URL}
