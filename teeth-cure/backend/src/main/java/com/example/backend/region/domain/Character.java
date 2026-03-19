@@ -41,18 +41,23 @@ public class Character extends SoftDeletedDomain {
     @Column(name = "characters_main_image_url", nullable = false)
     private String characterMainImageUrl;
 
+    @Column(name = "characters_description", nullable = false)
+    private String characterDescription;
+
     public Character(
             Region region,
             String characterName,
             boolean isDefault,
             String characterStoryVideoUrl,
-            String characterMainImageUrl
+            String characterMainImageUrl,
+            String characterDescription
     ) {
         this.region = region;
         this.characterName = characterName;
         this.isDefault = isDefault;
         this.characterStoryVideoUrl = characterStoryVideoUrl;
         this.characterMainImageUrl = characterMainImageUrl;
+        this.characterDescription = characterDescription;
     }
 }
 
