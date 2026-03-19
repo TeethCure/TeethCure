@@ -19,6 +19,11 @@ enum class AppTab(val label: String) {
     Collection("\uB3C4\uAC10"),
 }
 
+enum class AuthMode {
+    LOGIN,
+    SIGNUP,
+}
+
 data class BrushingState(
     val targetCharacterId: String,
     val leftStrokes: Int = 0,
@@ -58,10 +63,17 @@ data class AppUiState(
     val selectedProfile: ProfileSummary? = null,
     val instructionPage: Int? = null,
     val isLoggedIn: Boolean = false,
+    val authMode: AuthMode = AuthMode.LOGIN,
     val loginUserId: String = "",
     val loginPassword: String = "",
     val isLoggingIn: Boolean = false,
     val loginErrorMessage: String? = null,
+    val signupUserId: String = "",
+    val signupPassword: String = "",
+    val signupPasswordConfirm: String = "",
+    val isSigningUp: Boolean = false,
+    val signupErrorMessage: String? = null,
+    val signupSuccessMessage: String? = null,
     val accessToken: String? = null,
 ) {
     val targetCharacter: CharacterInfo =
@@ -124,7 +136,6 @@ class TeethCureViewModel(
         // 로그인 후 프로필 로드를 수행합니다.
         val savedAccessToken = accessTokenRepository.getAccessToken()
         profileRepository.updateAccessToken(savedAccessToken)
-
         if (!savedAccessToken.isNullOrBlank()) {
             _uiState.update {
                 it.copy(
@@ -134,6 +145,7 @@ class TeethCureViewModel(
             }
             loadProfiles()
         }
+
     }
 
     constructor(application: Application) : this(
@@ -178,11 +190,68 @@ class TeethCureViewModel(
     }
 
     fun updateLoginUserId(value: String) {
-        _uiState.update { it.copy(loginUserId = value, loginErrorMessage = null) }
+        _uiState.update {
+            it.copy(
+                loginUserId = value,
+                loginErrorMessage = null,
+                signupSuccessMessage = null,
+            )
+        }
     }
 
     fun updateLoginPassword(value: String) {
         _uiState.update { it.copy(loginPassword = value, loginErrorMessage = null) }
+    }
+
+    fun showLogin() {
+        _uiState.update {
+            it.copy(
+                authMode = AuthMode.LOGIN,
+                loginErrorMessage = null,
+                signupErrorMessage = null,
+            )
+        }
+    }
+
+    fun showSignup() {
+        _uiState.update {
+            it.copy(
+                authMode = AuthMode.SIGNUP,
+                loginErrorMessage = null,
+                signupErrorMessage = null,
+                signupSuccessMessage = null,
+            )
+        }
+    }
+
+    fun updateSignupUserId(value: String) {
+        _uiState.update {
+            it.copy(
+                signupUserId = value,
+                signupErrorMessage = null,
+                signupSuccessMessage = null,
+            )
+        }
+    }
+
+    fun updateSignupPassword(value: String) {
+        _uiState.update {
+            it.copy(
+                signupPassword = value,
+                signupErrorMessage = null,
+                signupSuccessMessage = null,
+            )
+        }
+    }
+
+    fun updateSignupPasswordConfirm(value: String) {
+        _uiState.update {
+            it.copy(
+                signupPasswordConfirm = value,
+                signupErrorMessage = null,
+                signupSuccessMessage = null,
+            )
+        }
     }
 
     fun login() {
@@ -241,6 +310,77 @@ class TeethCureViewModel(
                         )
                     }
                 }
+        }
+    }
+
+    fun signup() {
+        val state = _uiState.value
+        val userId = state.signupUserId.trim()
+        val password = state.signupPassword
+        val passwordConfirm = state.signupPasswordConfirm
+
+        when {
+            userId.isEmpty() || password.isEmpty() || passwordConfirm.isEmpty() -> {
+                _uiState.update {
+                    it.copy(signupErrorMessage = "아이디, 비밀번호, 비밀번호 확인을 모두 입력해 주세요.")
+                }
+                return
+            }
+
+            password != passwordConfirm -> {
+                _uiState.update {
+                    it.copy(signupErrorMessage = "비밀번호와 비밀번호 확인이 일치하지 않습니다.")
+                }
+                return
+            }
+        }
+
+        _uiState.update {
+            it.copy(
+                isSigningUp = true,
+                signupErrorMessage = null,
+                signupSuccessMessage = null,
+            )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { profileRepository.signup(userId = userId, password = password) }
+                .onSuccess { signupResponse ->
+                    _uiState.update {
+                        it.copy(
+                            authMode = AuthMode.LOGIN,
+                            loginUserId = userId,
+                            loginPassword = "",
+                            isSigningUp = false,
+                            signupUserId = "",
+                            signupPassword = "",
+                            signupPasswordConfirm = "",
+                            signupErrorMessage = null,
+                            signupSuccessMessage = "회원가입이 완료되었습니다. 계정 ID: ${signupResponse.accountId}",
+                        )
+                    }
+                    _uiState.update {
+                        it.copy(signupSuccessMessage = "회원가입이 완료되었습니다. 로그인해 주세요.")
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            isSigningUp = false,
+                            signupErrorMessage = throwable.message ?: "회원가입에 실패했습니다.",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun logout() {
+        profileRepository.updateAccessToken(null)
+        accessTokenRepository.clearAccessToken()
+        _uiState.update {
+            AppUiState(
+                authMode = AuthMode.LOGIN,
+            )
         }
     }
 
