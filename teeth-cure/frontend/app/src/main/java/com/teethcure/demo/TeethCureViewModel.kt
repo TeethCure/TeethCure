@@ -136,6 +136,15 @@ class TeethCureViewModel(
         // 로그인 후 프로필 로드를 수행합니다.
         val savedAccessToken = accessTokenRepository.getAccessToken()
         profileRepository.updateAccessToken(savedAccessToken)
+        if (!savedAccessToken.isNullOrBlank()) {
+            _uiState.update {
+                it.copy(
+                    isLoggedIn = true,
+                    accessToken = savedAccessToken,
+                )
+            }
+            loadProfiles()
+        }
 
     }
 
