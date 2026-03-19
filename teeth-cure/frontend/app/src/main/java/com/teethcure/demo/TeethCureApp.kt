@@ -103,6 +103,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val isInitialLoading = uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
+    var hasMetMinimumSplashDuration by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.brushing.resultMessage) {
         uiState.brushing.resultMessage?.let { message ->
@@ -111,7 +112,12 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
         }
     }
 
-    if (isInitialLoading) {
+    LaunchedEffect(Unit) {
+        delay(2000)
+        hasMetMinimumSplashDuration = true
+    }
+
+    if (isInitialLoading || !hasMetMinimumSplashDuration) {
         SplashScreen()
         return
     }
