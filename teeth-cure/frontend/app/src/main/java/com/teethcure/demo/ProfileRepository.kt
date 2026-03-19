@@ -15,6 +15,12 @@ data class ProfileSummary(
 class ProfileRepository(
     private val baseUrl: String = BuildConfig.PROFILE_API_BASE_URL,
 ) {
+    private var accessToken: String? = null
+
+    fun updateAccessToken(token: String?) {
+        accessToken = token
+    }
+
     fun fetchProfiles(): List<ProfileSummary> {
         return runCatching {
             val endpoint = URL("${baseUrl.trimEnd('/')}/api/profiles")
@@ -130,6 +136,9 @@ class ProfileRepository(
             readTimeout = 5_000
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            accessToken
+                ?.takeIf { it.isNotBlank() }
+                ?.let { setRequestProperty("Authorization", "Bearer $it") }
         }
     }
 
