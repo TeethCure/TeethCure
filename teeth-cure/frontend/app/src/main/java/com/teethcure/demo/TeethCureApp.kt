@@ -1,6 +1,5 @@
 ﻿package com.teethcure.demo
 
-import androidx.compose.ui.graphics.graphicsLayer
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,46 +36,67 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
+import android.annotation.SuppressLint
+import androidx.compose.runtime.mutableIntStateOf
 
 @Composable
 fun TeethCureApp(viewModel: TeethCureViewModel) {
@@ -93,7 +113,8 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (!uiState.needsProfileSelection &&
+            if (uiState.isLoggedIn &&
+                !uiState.needsProfileSelection &&
                 !uiState.isShowingInstructions &&
                 uiState.selectedTab != AppTab.Brushing
             ) {
@@ -119,11 +140,40 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                 .background(Color(0xFFEAF4FF)),
         ) {
             when {
+                !uiState.isLoggedIn -> {
+                    AuthScreen(
+                        authMode = uiState.authMode,
+                        userId = uiState.loginUserId,
+                        password = uiState.loginPassword,
+                        signupUserId = uiState.signupUserId,
+                        signupPassword = uiState.signupPassword,
+                        signupPasswordConfirm = uiState.signupPasswordConfirm,
+                        isLoading = uiState.isLoggingIn,
+                        isSigningUp = uiState.isSigningUp,
+                        errorMessage = uiState.loginErrorMessage,
+                        signupErrorMessage = uiState.signupErrorMessage,
+                        signupSuccessMessage = uiState.signupSuccessMessage,
+                        onUserIdChange = viewModel::updateLoginUserId,
+                        onPasswordChange = viewModel::updateLoginPassword,
+                        onSignupUserIdChange = viewModel::updateSignupUserId,
+                        onSignupPasswordChange = viewModel::updateSignupPassword,
+                        onSignupPasswordConfirmChange = viewModel::updateSignupPasswordConfirm,
+                        onShowLogin = viewModel::showLogin,
+                        onShowSignup = viewModel::showSignup,
+                        onLogin = viewModel::login,
+                        onSignup = viewModel::signup,
+                    )
+                }
                 uiState.needsProfileSelection -> {
                     ProfileSelectionScreen(
                         uiState = uiState,
                         onRetry = viewModel::loadProfiles,
+                        onLogout = viewModel::logout,
                         onSelectProfile = viewModel::selectProfile,
+                        onOpenCreateProfile = viewModel::openCreateProfileDialog,
+                        onDismissCreateProfile = viewModel::dismissCreateProfileDialog,
+                        onClearCreateError = viewModel::clearCreateProfileError,
+                        onCreateProfile = viewModel::createProfile,
                     )
                 }
 
@@ -141,10 +191,11 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             onStartBrushing = viewModel::startSession,
                             onChangeProfile = viewModel::resetSelectedProfile,
                             onOpenInstructions = viewModel::openInstructions,
+                            onRetryCharacters = viewModel::loadCharacters,
                         )
 
                         AppTab.Brushing -> BrushingScreen(viewModel = viewModel, uiState = uiState)
-                        AppTab.Collection -> CollectionScreen(uiState = uiState)
+                        AppTab.Collection -> CollectionScreen(uiState = uiState, onRetryCharacters = viewModel::loadCharacters)
                     }
                 }
             }
@@ -152,13 +203,445 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LegacyBasicLoginScreenUnused(
+    userId: String,
+    password: String,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onUserIdChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onLogin: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "로그인",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(
+            value = userId,
+            onValueChange = onUserIdChange,
+            label = { Text("아이디") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = password,
+            onValueChange = onPasswordChange,
+            label = { Text("비밀번호") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        errorMessage?.let {
+            Text(
+                text = it,
+                color = Color(0xFFB00020),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Button(
+            onClick = onLogin,
+            enabled = !isLoading,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (isLoading) "로그인 중..." else "로그인")
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LoginScreen(
+    authMode: AuthMode,
+    userId: String,
+    password: String,
+    signupUserId: String,
+    signupPassword: String,
+    signupPasswordConfirm: String,
+    isLoading: Boolean,
+    isSigningUp: Boolean,
+    errorMessage: String?,
+    signupErrorMessage: String?,
+    signupSuccessMessage: String?,
+    onUserIdChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onSignupUserIdChange: (String) -> Unit,
+    onSignupPasswordChange: (String) -> Unit,
+    onSignupPasswordConfirmChange: (String) -> Unit,
+    onShowLogin: () -> Unit,
+    onShowSignup: () -> Unit,
+    onLogin: () -> Unit,
+    onSignup: () -> Unit,
+) {
+    val isLoginMode = authMode == AuthMode.LOGIN
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = onShowLogin,
+                modifier = Modifier.weight(1f),
+                enabled = !isLoginMode,
+            ) {
+                Text("로그인")
+            }
+            Button(
+                onClick = onShowSignup,
+                modifier = Modifier.weight(1f),
+                enabled = isLoginMode,
+            ) {
+                Text("회원가입")
+            }
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        Text(
+            text = if (isLoginMode) "로그인" else "회원가입",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(
+            value = if (isLoginMode) userId else signupUserId,
+            onValueChange = if (isLoginMode) onUserIdChange else onSignupUserIdChange,
+            label = { Text("아이디") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = if (isLoginMode) password else signupPassword,
+            onValueChange = if (isLoginMode) onPasswordChange else onSignupPasswordChange,
+            label = { Text("비밀번호") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (!isLoginMode) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = signupPasswordConfirm,
+                onValueChange = onSignupPasswordConfirmChange,
+                label = { Text("비밀번호 확인") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        val currentErrorMessage = if (isLoginMode) errorMessage else signupErrorMessage
+        currentErrorMessage?.let {
+            Text(
+                text = it,
+                color = Color(0xFFB00020),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        if (isLoginMode) {
+            signupSuccessMessage?.let {
+                Text(
+                    text = it,
+                    color = Color(0xFF1B7F4A),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Button(
+            onClick = if (isLoginMode) onLogin else onSignup,
+            enabled = if (isLoginMode) !isLoading else !isSigningUp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                when {
+                    isLoginMode && isLoading -> "로그인 중..."
+                    !isLoginMode && isSigningUp -> "회원가입 중..."
+                    isLoginMode -> "로그인"
+                    else -> "회원가입"
+                },
+            )
+        }
+        if (isLoginMode) {
+            TextButton(onClick = onShowSignup) {
+                Text("계정이 없으면 회원가입")
+            }
+        } else {
+            TextButton(onClick = onShowLogin) {
+                Text("이미 계정이 있으면 로그인")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AuthScreen(
+    authMode: AuthMode,
+    userId: String,
+    password: String,
+    signupUserId: String,
+    signupPassword: String,
+    signupPasswordConfirm: String,
+    isLoading: Boolean,
+    isSigningUp: Boolean,
+    errorMessage: String?,
+    signupErrorMessage: String?,
+    signupSuccessMessage: String?,
+    onUserIdChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onSignupUserIdChange: (String) -> Unit,
+    onSignupPasswordChange: (String) -> Unit,
+    onSignupPasswordConfirmChange: (String) -> Unit,
+    onShowLogin: () -> Unit,
+    onShowSignup: () -> Unit,
+    onLogin: () -> Unit,
+    onSignup: () -> Unit,
+) {
+    val isLoginMode = authMode == AuthMode.LOGIN
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = onShowLogin,
+                modifier = Modifier.weight(1f),
+                enabled = !isLoginMode,
+            ) {
+                Text("로그인")
+            }
+            Button(
+                onClick = onShowSignup,
+                modifier = Modifier.weight(1f),
+                enabled = isLoginMode,
+            ) {
+                Text("회원가입")
+            }
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        Text(
+            text = if (isLoginMode) "로그인" else "회원가입",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (isLoginMode) {
+            LoginForm(
+                userId = userId,
+                password = password,
+                isLoading = isLoading,
+                errorMessage = errorMessage,
+                successMessage = signupSuccessMessage,
+                onUserIdChange = onUserIdChange,
+                onPasswordChange = onPasswordChange,
+                onSubmit = onLogin,
+                onSwitchMode = onShowSignup,
+            )
+        } else {
+            SignupForm(
+                userId = signupUserId,
+                password = signupPassword,
+                passwordConfirm = signupPasswordConfirm,
+                isLoading = isSigningUp,
+                errorMessage = signupErrorMessage,
+                onUserIdChange = onSignupUserIdChange,
+                onPasswordChange = onSignupPasswordChange,
+                onPasswordConfirmChange = onSignupPasswordConfirmChange,
+                onSubmit = onSignup,
+                onSwitchMode = onShowLogin,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LoginForm(
+    userId: String,
+    password: String,
+    isLoading: Boolean,
+    errorMessage: String?,
+    successMessage: String?,
+    onUserIdChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onSwitchMode: () -> Unit,
+) {
+    OutlinedTextField(
+        value = userId,
+        onValueChange = onUserIdChange,
+        label = { Text("아이디") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    OutlinedTextField(
+        value = password,
+        onValueChange = onPasswordChange,
+        label = { Text("비밀번호") },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    errorMessage?.let {
+        Text(
+            text = it,
+            color = Color(0xFFB00020),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+    successMessage?.let {
+        Text(
+            text = it,
+            color = Color(0xFF1B7F4A),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+    Button(
+        onClick = onSubmit,
+        enabled = !isLoading,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(if (isLoading) "로그인 중..." else "로그인")
+    }
+    TextButton(onClick = onSwitchMode) {
+        Text("계정이 없으면 회원가입")
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SignupForm(
+    userId: String,
+    password: String,
+    passwordConfirm: String,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onUserIdChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onPasswordConfirmChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onSwitchMode: () -> Unit,
+) {
+    OutlinedTextField(
+        value = userId,
+        onValueChange = onUserIdChange,
+        label = { Text("아이디") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    OutlinedTextField(
+        value = password,
+        onValueChange = onPasswordChange,
+        label = { Text("비밀번호") },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    OutlinedTextField(
+        value = passwordConfirm,
+        onValueChange = onPasswordConfirmChange,
+        label = { Text("비밀번호 확인") },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    errorMessage?.let {
+        Text(
+            text = it,
+            color = Color(0xFFB00020),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+    Button(
+        onClick = onSubmit,
+        enabled = !isLoading,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(if (isLoading) "회원가입 중..." else "회원가입")
+    }
+    TextButton(onClick = onSwitchMode) {
+        Text("이미 계정이 있으면 로그인")
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ProfileSelectionScreen(
     uiState: AppUiState,
     onRetry: () -> Unit,
+    onLogout: () -> Unit,
     onSelectProfile: (ProfileSummary) -> Unit,
+    onOpenCreateProfile: () -> Unit,
+    onDismissCreateProfile: () -> Unit,
+    onClearCreateError: () -> Unit,
+    onCreateProfile: (String, String) -> Unit,
 ) {
     val profileState = uiState.profileSelection
+    var isBirthDatePickerVisible by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    var profileNameInput by rememberSaveable(
+        profileState.isCreateDialogVisible,
+        stateSaver = TextFieldValue.Saver,
+    ) { mutableStateOf(TextFieldValue()) }
+    var profileBirthDateInput by rememberSaveable(profileState.isCreateDialogVisible) {
+        mutableStateOf("")
+    }
+    val datePickerState = androidx.compose.material3.rememberDatePickerState(
+        initialSelectedDateMillis = profileBirthDateInput
+            .takeIf { it.isNotBlank() }
+            ?.let(::birthDateToEpochMillis),
+    )
+
+    LaunchedEffect(profileState.isCreateDialogVisible) {
+        if (profileState.isCreateDialogVisible) {
+            focusRequester.requestFocus()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -166,11 +649,17 @@ private fun ProfileSelectionScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            text = "프로필 선택",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "프로필 선택",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
         Text(
             text = "등록된 프로필을 선택해 주세요. 처음 접속하는 프로필은 사용 시 유의사항 안내가 먼저 표시됩니다.",
             style = MaterialTheme.typography.bodyLarge,
@@ -186,7 +675,6 @@ private fun ProfileSelectionScreen(
                     CircularProgressIndicator()
                 }
             }
-
             profileState.errorMessage != null -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -207,7 +695,6 @@ private fun ProfileSelectionScreen(
                     }
                 }
             }
-
             else -> {
                 Column(
                     modifier = Modifier.fillMaxSize(),
@@ -229,7 +716,7 @@ private fun ProfileSelectionScreen(
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
-                                    text = profile.birthDate?.let { "생년월일 $it" } ?: "생년월일 정보 없음",
+                                    text = profile.birthDate?.let { "Birth date $it" } ?: "Birth date unavailable",
                                     color = Color(0xFF5C7286),
                                 )
                                 Text(
@@ -245,6 +732,7 @@ private fun ProfileSelectionScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable { onOpenCreateProfile() }
                                 .border(1.dp, Color(0xFFC9DCEC), RoundedCornerShape(12.dp)),
                         ) {
                             Column(
@@ -252,12 +740,12 @@ private fun ProfileSelectionScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = "빈 프로필 슬롯 ${profileState.profiles.size + index + 1}",
+                                    text = "프로필 추가",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = "새 프로필은 아직 연결되지 않았습니다. 프로필 생성 기능이 준비되면 이 슬롯에서 바로 시작할 수 있습니다.",
+                                    text = "새 프로필을 추가하려면 여기를 클릭하세요.",
                                     color = Color(0xFF5C7286),
                                 )
                             }
@@ -275,6 +763,109 @@ private fun ProfileSelectionScreen(
             }
         }
     }
+
+    if (profileState.isCreateDialogVisible) {
+        AlertDialog(
+            onDismissRequest = onDismissCreateProfile,
+            title = {
+                Text("\uC0C8 \uD504\uB85C\uD544 \uB9CC\uB4E4\uAE30")
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedTextField(
+                        value = profileNameInput,
+                        onValueChange = {
+                            profileNameInput = it
+                            onClearCreateError()
+                        },
+                        label = { Text("\uC774\uB984") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester),
+                        singleLine = true,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !profileState.isCreating) {
+                                isBirthDatePickerVisible = true
+                            },
+                    ) {
+                        OutlinedTextField(
+                            value = profileBirthDateInput,
+                            onValueChange = {},
+                            label = { Text("\uC0DD\uB144\uC6D4\uC77C (YYYY-MM-DD)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            readOnly = true,
+                            enabled = false,
+                            singleLine = true,
+                        )
+                    }
+                    profileState.createErrorMessage?.let { message ->
+                        Text(
+                            text = message,
+                            color = Color(0xFF8B1E3F),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onCreateProfile(profileNameInput.text, profileBirthDateInput)
+                    },
+                    enabled = !profileState.isCreating,
+                ) {
+                    Text(
+                        if (profileState.isCreating) {
+                            "\uC0DD\uC131 \uC911..."
+                        } else {
+                            "\uC0DD\uC131"
+                        },
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = onDismissCreateProfile,
+                    enabled = !profileState.isCreating,
+                ) {
+                    Text("\uCDE8\uC18C")
+                }
+            },
+        )
+    }
+
+    if (isBirthDatePickerVisible) {
+        DatePickerDialog(
+            onDismissRequest = { isBirthDatePickerVisible = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { selected ->
+                            profileBirthDateInput = epochMillisToBirthDate(selected)
+                            onClearCreateError()
+                        }
+                        isBirthDatePickerVisible = false
+                    },
+                ) {
+                    Text("\uD655\uC778")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { isBirthDatePickerVisible = false },
+                ) {
+                    Text("\uCDE8\uC18C")
+                }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
 }
 
 @Composable
@@ -282,12 +873,14 @@ private fun WorldMapScreen(
     uiState: AppUiState,
     onStartBrushing: () -> Unit,
     onChangeProfile: () -> Unit,
+    onRetryCharacters: () -> Unit,
     onOpenInstructions: () -> Unit,
 ) {
-    val backgroundBitmap = rememberAssetBitmap("world_map/WorldBackground.png")
-    val toothBitmap = rememberAssetBitmap("world_map/tooth.png")
+    val characters = uiState.characterCatalog.characters
+    val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
+    val toothBitmap = rememberImageBitmap("world_map/tooth.png")
     val regionBitmaps = GameCatalog.regions.map { region ->
-        region to rememberAssetBitmap(region.assetPath)
+        region to rememberImageBitmap(region.assetPath)
     }
     val worldPlacements = listOf(
         WorldPlacement(regionIndex = 0, widthFraction = 0.36f, xFraction = 0.08f, yFraction = 0.64f),
@@ -354,6 +947,7 @@ private fun WorldMapScreen(
                     }
                 } else {
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val scope = this
                         val grayMatrix = ColorMatrix().apply { setToSaturation(0f) }
 
                         Image(
@@ -366,8 +960,9 @@ private fun WorldMapScreen(
                         worldPlacements.forEach { placement ->
                             val region = GameCatalog.regions[placement.regionIndex]
                             val bitmap = regionBitmaps[placement.regionIndex].second!!
-                            val isRegionUnlocked = GameCatalog.charactersInRegion(region.id)
-                                .all { it.id in uiState.unlockedCharacterIds }
+                            val regionCharacters = characters.filter { it.regionId == region.id }
+                            val isRegionUnlocked = regionCharacters.isNotEmpty() &&
+                                regionCharacters.all { it.characterId in uiState.unlockedCharacterIds }
 
                             Image(
                                 bitmap = bitmap,
@@ -375,8 +970,8 @@ private fun WorldMapScreen(
                                 modifier = Modifier
                                     .fillMaxWidth(placement.widthFraction)
                                     .offset(
-                                        x = maxWidth * placement.xFraction,
-                                        y = maxHeight * placement.yFraction,
+                                        x = scope.maxWidth * placement.xFraction,
+                                        y = scope.maxHeight * placement.yFraction,
                                     ),
                                 colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
                             )
@@ -394,7 +989,7 @@ private fun WorldMapScreen(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            Text("Progress: ${uiState.unlockedCharacterIds.size}/${GameCatalog.characters.size}")
+            Text("Progress: ${uiState.unlockedCharacterIds.size}/${characters.size}")
             Spacer(modifier = Modifier.height(8.dp))
             Button(
                 onClick = onStartBrushing,
@@ -446,8 +1041,16 @@ private fun BrushingScreen(
     uiState: AppUiState,
 ) {
     val brushing = uiState.brushing
-    val target = uiState.targetCharacter
-    val targetBitmap = rememberAssetBitmap(target.assetPath)
+    val target = uiState.targetCharacter ?: run {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Character data is still loading.")
+        }
+        return
+    }
+    val targetBitmap = rememberImageBitmap(target.imageUrl)
     var cameraGranted by rememberCameraPermissionState()
     var debugSkeleton by remember { mutableStateOf(SkeletonFrame.Empty) }
     var trackerStatus by remember { mutableStateOf("Initializing") }
@@ -456,6 +1059,12 @@ private fun BrushingScreen(
     val tracker = remember(context) { MediaPipeHandMouthTracker(context) }
     var faceOverlay by remember { mutableStateOf(FaceOverlayState()) }
     val faceTracker = remember(context) { MediaPipeFaceTracker(context) }
+
+
+    var frameProcessingTime by remember {  mutableLongStateOf(0L) }
+    var fps by remember {mutableIntStateOf(0)}
+    var frameCount by remember {mutableIntStateOf(0)}
+    var lastFpsTime by remember {mutableLongStateOf(System.currentTimeMillis())}
 
     DisposableEffect(brushing.active, tracker) {
         if (brushing.active) {
@@ -551,7 +1160,10 @@ private fun BrushingScreen(
                 color = Color(0xFF4C5F72),
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (!brushing.active) {
                     Button(onClick = { viewModel.startSession() }) {
                         Text("Restart")
@@ -571,12 +1183,33 @@ private fun BrushingScreen(
                 CameraPreview(
                     modifier = Modifier.fillMaxSize(),
                     onFrame = { imageProxy ->
+                        // 프레임 처리 시작 시간 기록
+                        val startTime = System.nanoTime()
+
                         try {
                             tracker.processFrame(imageProxy, isFrontCamera = true)
                             faceTracker.processFrame(imageProxy, isFrontCamera = true)
                         } finally {
                             imageProxy.close()
                         }
+
+                        // 프레임 처리 완료 시간 계산
+                        val endTime = System.nanoTime()
+                        val durationMs = (endTime - startTime) / 1_000_000L
+
+                        // 1초마다 FPS 갱신
+                        frameCount++
+                        val now = System.currentTimeMillis()
+                        if (now - lastFpsTime >= 1000L){
+                            fps = frameCount
+                            frameCount = 0
+                            lastFpsTime = now
+                        }
+
+                        // 상태 업데이트
+                        frameProcessingTime = durationMs
+
+                        android.util.Log.e("Performance", "UI Frame Process: ${durationMs}ms | FPS: $fps")
                     }
                 )
                 SkeletonOverlay(
@@ -584,15 +1217,26 @@ private fun BrushingScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                // 디버그 코드
                 Text(
                     text = "face: ${faceOverlay.isDetected} x=${faceOverlay.centerX} y=${faceOverlay.centerY} w=${faceOverlay.faceWidth} r=${faceOverlay.rotation}",
-                    color = Color.White
+                    color = Color.White,
+                )
+                // 화면 좌측 상단에 실시간 성능 수치 띄우기
+                Text(
+                    text = "FPS: $fps \nFrame Time: ${frameProcessingTime}ms",
+                    color = Color(0xFFFF5252), // 눈에 띄는 빨간색
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(16.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        .padding(8.dp)
                 )
 
-                val filterBitmap = rememberAssetBitmap("characters_filter/AquaFilter.png")
+                val filterBitmap = rememberImageBitmap("characters_filter/AquaFilter.png")
                 if (filterBitmap != null && faceOverlay.isDetected) {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val scope = this
                         val aspect = filterBitmap.width.toFloat() / filterBitmap.height.toFloat()
 
                         val filterWidth = maxWidth * faceOverlay.filterWidthFraction
@@ -605,18 +1249,20 @@ private fun BrushingScreen(
                                 .size(width = filterWidth, height = filterHeight)
                                 .graphicsLayer {
                                     // 트래커에서 보정된 centerX, centerY 사용
-                                    translationX = (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
-                                    translationY = (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
+                                    translationX =
+                                        (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
+                                    translationY =
+                                        (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
 
                                     // 트래커에서 이미 90도 보정을 마쳤으므로 그대로 사용
                                     rotationZ = faceOverlay.rotation
-                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                                    transformOrigin =
+                                        androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
                                 },
-                            contentScale = ContentScale.FillBounds
+                            contentScale = ContentScale.FillBounds,
                         )
                     }
                 }
-
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Camera permission required.", color = Color.White)
@@ -632,7 +1278,29 @@ private fun SkeletonOverlay(
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier) {
-        fun toOffset(p: SkeletonPoint): Offset = Offset(p.x * size.width, p.y * size.height)
+        // 카메라가 인식한 원본 해상도(값이 없으면 기본값 480x640 사용)
+        val imgW = if (frame.imageWidth > 0) frame.imageWidth.toFloat() else 480f
+        val imgH = if (frame.imageHeight > 0) frame.imageHeight.toFloat() else 640f
+
+        val canvasW = size.width
+        val canvasH = size.height
+
+        // 안드로이드 PreviewView의 기본 렌더링 방식(FILL_CENTER - 화면 꽉 채우기)에 맞춘 비율 계산
+        val scaleFactor = maxOf(canvasW / imgW, canvasH / imgH)
+
+        val scaledImgW = imgW * scaleFactor
+        val scaledImgH = imgH * scaleFactor
+
+        // 화면을 꽉 채우느라 잘려나간 바깥 여백(Offset) 계산
+        val offsetX = (canvasW - scaledImgW) / 2f
+        val offsetY = (canvasH - scaledImgH) / 2f
+
+        // 기존 단순 곱하기 -> 비율, 여백 반영 공식으로 교체
+        fun toOffset(p: SkeletonPoint): Offset {
+            val mappedX = p.x * scaledImgW + offsetX
+            val mappedY = p.y * scaledImgH + offsetY
+            return Offset(mappedX, mappedY)
+        }
 
         val face = frame.facePoints
         val hand = frame.handPoints
@@ -683,6 +1351,20 @@ private fun formatSec(sec: Int): String {
     val m = sec / 60
     val s = sec % 60
     return String.format(Locale.US, "%02d:%02d", m, s)
+}
+
+private fun birthDateToEpochMillis(birthDate: String): Long {
+    return LocalDate.parse(birthDate, DateTimeFormatter.ISO_LOCAL_DATE)
+        .atStartOfDay()
+        .toInstant(ZoneOffset.UTC)
+        .toEpochMilli()
+}
+
+private fun epochMillisToBirthDate(epochMillis: Long): String {
+    return Instant.ofEpochMilli(epochMillis)
+        .atZone(ZoneOffset.UTC)
+        .toLocalDate()
+        .format(DateTimeFormatter.ISO_LOCAL_DATE)
 }
 
 @Composable
@@ -805,7 +1487,12 @@ private fun CameraPreview(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CollectionScreen(uiState: AppUiState) {
+private fun CollectionScreen(
+    uiState: AppUiState,
+    onRetryCharacters: () -> Unit,
+) {
+    val characters = uiState.characterCatalog.characters
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -816,54 +1503,71 @@ private fun CollectionScreen(uiState: AppUiState) {
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
         )
-        Text("Unlocked: ${uiState.unlockedCharacterIds.size}/${GameCatalog.characters.size}")
+        Text("Unlocked: ${uiState.unlockedCharacterIds.size}/${characters.size}")
         Spacer(modifier = Modifier.height(10.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(GameCatalog.characters, key = { it.id }) { character ->
-                val bitmap = rememberAssetBitmap(character.assetPath)
-                val unlocked = character.id in uiState.unlockedCharacterIds
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(0.8f)
-                        .clickable(enabled = unlocked) {},
+
+        when {
+            uiState.characterCatalog.isLoading -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            uiState.characterCatalog.errorMessage != null -> {
+                CatalogErrorState(
+                    message = uiState.characterCatalog.errorMessage,
+                    onRetry = onRetryCharacters,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            else -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Box(
+                    items(characters, key = { it.characterId }) { character ->
+                        val bitmap = rememberImageBitmap(character.imageUrl)
+                        val unlocked = character.characterId in uiState.unlockedCharacterIds
+                        Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f),
-                            contentAlignment = Alignment.Center,
+                                .aspectRatio(0.8f)
+                                .clickable(enabled = unlocked) {},
                         ) {
-                            if (bitmap != null) {
-                                Image(
-                                    bitmap = bitmap,
-                                    contentDescription = character.name,
-                                    colorFilter = if (unlocked) null else ColorFilter.colorMatrix(
-                                        ColorMatrix().apply { setToSaturation(0f) },
-                                    ),
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (bitmap != null) {
+                                        Image(
+                                            bitmap = bitmap,
+                                            contentDescription = character.name,
+                                            colorFilter = if (unlocked) null else ColorFilter.colorMatrix(
+                                                ColorMatrix().apply { setToSaturation(0f) },
+                                            ),
+                                        )
+                                    } else {
+                                        Text("...")
+                                    }
+                                }
+                                Text(
+                                    text = if (unlocked) character.name else "Locked",
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
                                 )
-                            } else {
-                                Text("...")
                             }
                         }
-                        Text(
-                            text = if (unlocked) character.name else "Locked",
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                        )
                     }
                 }
             }
@@ -871,3 +1575,28 @@ private fun CollectionScreen(uiState: AppUiState) {
     }
 }
 
+@Composable
+private fun CatalogErrorState(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = message,
+                textAlign = TextAlign.Center,
+                color = Color(0xFF8B1E3F),
+            )
+            Button(onClick = onRetry) {
+                Text("Retry")
+            }
+        }
+    }
+}

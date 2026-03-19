@@ -23,6 +23,8 @@ data class SkeletonPoint(
 data class SkeletonFrame(
     val facePoints: List<SkeletonPoint> = emptyList(),
     val handPoints: List<SkeletonPoint> = emptyList(),
+    val imageWidth: Int = 480,  // 추가: MediaPipe가 분석한 이미지의 가로 크기
+    val imageHeight: Int = 640  // 추가: MediaPipe가 분석한 이미지의 세로 크기
 ) {
     companion object {
         val Empty = SkeletonFrame()
@@ -58,6 +60,9 @@ class MediaPipeHandMouthTracker(
     private var lastFaceResult: FaceLandmarkerResult? = null
     private var lastHandResult: HandLandmarkerResult? = null
     private var isFrontCameraState: Boolean = true // 카메라 방향 상태 저장
+    // MediaPipe에 마지막으로 들어간 이미지의 크기를 저장할 변수
+    private var lastImageWidth: Int = 480
+    private var lastImageHeight: Int = 640
 
     override fun start(
         onStrokeDetected: (MouthZone) -> Unit,
@@ -76,6 +81,9 @@ class MediaPipeHandMouthTracker(
 
     @OptIn(ExperimentalGetImage::class)
     override fun processFrame(imageProxy: ImageProxy, isFrontCamera: Boolean) {
+        // 측정 시작 시간 기록
+        val startTime = System.nanoTime()
+
         if (!started || handLandmarker == null || faceLandmarker == null) {
             return
         }
@@ -90,65 +98,26 @@ class MediaPipeHandMouthTracker(
             val baseTimestampMs = if (rawTimestampMs > 0L) rawTimestampMs else SystemClock.elapsedRealtime()
             val timestampMs = if (baseTimestampMs <= lastTimestampMs) lastTimestampMs + 1L else baseTimestampMs
             lastTimestampMs = timestampMs
-            val bitmap = imageProxyToBitmap(imageProxy) ?: return
+
+            // 비트맵 생성
+            val bitmap = imageProxyToBitmap(imageProxy) ?: run {
+                return
+            }
+
+            // 생성한 비트맵 크기를 클래스 변수에 저장함
+            this.lastImageWidth = bitmap.width
+            this.lastImageHeight = bitmap.height
+
             val mpImage = BitmapImageBuilder(bitmap).build()
 
             faceLandmarker?.detectAsync(mpImage, frameTimestampMs)
             handLandmarker?.detectAsync(mpImage, frameTimestampMs)
 
-            // 기존 코드 - 비동기 방식 -> 별도 함수로 나눔
-            /*
-            val handLandmarks = handResult?.landmarks()?.firstOrNull()
-            val faceLandmarks = faceResult?.faceLandmarks()?.firstOrNull()
-            if (handLandmarks.isNullOrEmpty() || faceLandmarks.isNullOrEmpty()) {
-                val keepRecent = (timestampMs - lastSkeletonAtMs) <= 200L
-                onSkeletonDetected(if (keepRecent) lastSkeletonFrame else SkeletonFrame.Empty)
-                return
-            }
+            val endTime = System.nanoTime()
+            val durationMs = (endTime - startTime) / 1_000_000.0
 
-            fun fx(x: Float): Float = if (isFrontCamera) 1f - x else x
-            fun point(x: Float, y: Float) = SkeletonPoint(fx(x), y)
+            // android.util.Log.d("Performance", "Frame Processing Time: ${"%.2f".format(durationMs)} ms")
 
-            val handForUi = listOf(0, 5, 9, 13, 17, 8)
-                .filter { it < handLandmarks.size }
-                .map { point(handLandmarks[it].x(), handLandmarks[it].y()) }
-
-            val faceForUi = listOf(33, 263, 1, 61, 13, 291, 14)
-                .filter { it < faceLandmarks.size }
-                .map { point(faceLandmarks[it].x(), faceLandmarks[it].y()) }
-
-            val frame = SkeletonFrame(facePoints = faceForUi, handPoints = handForUi)
-            lastSkeletonFrame = frame
-            lastSkeletonAtMs = timestampMs
-            onSkeletonDetected(frame)
-
-            if (faceLandmarks.size <= 291 || handLandmarks.size <= 8) return
-
-            val mouthLeft = faceLandmarks[61]
-            val mouthRight = faceLandmarks[291]
-            val upperLip = faceLandmarks[13]
-            val lowerLip = faceLandmarks[14]
-            val wrist = handLandmarks[0]
-
-            val mouthCenterX = fx((mouthLeft.x() + mouthRight.x()) / 2f)
-            val mouthCenterY = (upperLip.y() + lowerLip.y()) / 2f
-            val mouthWidth = abs(mouthRight.x() - mouthLeft.x()).coerceAtLeast(0.05f)
-            val fist = isFist(handLandmarks)
-
-            strokeCounter.observe(
-                MouthObservation(
-                    handX = fx(wrist.x()),
-                    handY = wrist.y(),
-                    mouthCenterX = mouthCenterX,
-                    mouthCenterY = mouthCenterY,
-                    mouthWidth = mouthWidth,
-                    isFist = fist,
-                    timestampMs = timestampMs,
-                ),
-            )?.let { zone ->
-                onStrokeDetected(zone)
-            }
-            */
         } catch (t: Throwable) {
             val reason = t.message?.take(100) ?: t::class.java.simpleName
             onStatusChanged("MediaPipe frame error: $reason")
@@ -170,7 +139,7 @@ class MediaPipeHandMouthTracker(
         val handResult = lastHandResult ?: return
 
         // 두 결과의 시간차가 너무 크면(예: 100ms 이상) 동기화되지 않은 것으로 간주
-        // if (abs(faceResult.timestampMs() - handResult.timestampMs()) > 100) return
+        if (abs(faceResult.timestampMs() - handResult.timestampMs()) > 100) return
 
         val faceLandmarks = faceResult.faceLandmarks().firstOrNull()
         val handLandmarks = handResult.landmarks().firstOrNull()
@@ -195,7 +164,18 @@ class MediaPipeHandMouthTracker(
             .filter { it < faceLandmarks.size }
             .map { point(faceLandmarks[it].x(), faceLandmarks[it].y()) }
 
-        val frame = SkeletonFrame(facePoints = faceForUi, handPoints = handForUi)
+
+        val currentImageWidth = lastImageWidth   // 예: 480
+        val currentImageHeight = lastImageHeight // 예: 640
+
+        val frame = SkeletonFrame(
+            facePoints = faceForUi,
+            handPoints = handForUi,
+            imageWidth = currentImageWidth,   // 추가
+            imageHeight = currentImageHeight  // 추가
+        )
+
+        //   val frame = SkeletonFrame(facePoints = faceForUi, handPoints = handForUi)
         lastSkeletonFrame = frame
         lastSkeletonAtMs = timestampMs
         onSkeletonDetected(frame)
@@ -273,12 +253,6 @@ class MediaPipeHandMouthTracker(
             faceLandmarker = null
             onStatusChanged("MediaPipe init failed")
         }
-    }
-
-    // 결과를 합쳐서 처리하는 함수
-    private fun processCombinedResults(timestampMs: Long) {
-        val faceResult = lastFaceResult ?: return
-        val handResult = lastHandResult ?: return
     }
 
     private fun assetExists(path: String): Boolean {

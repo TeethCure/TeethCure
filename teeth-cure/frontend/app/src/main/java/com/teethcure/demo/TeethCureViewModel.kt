@@ -19,8 +19,13 @@ enum class AppTab(val label: String) {
     Collection("\uB3C4\uAC10"),
 }
 
+enum class AuthMode {
+    LOGIN,
+    SIGNUP,
+}
+
 data class BrushingState(
-    val targetCharacterId: String,
+    val targetCharacterId: Long,
     val leftStrokes: Int = 0,
     val centerStrokes: Int = 0,
     val rightStrokes: Int = 0,
@@ -39,6 +44,9 @@ data class ProfileSelectionState(
     val isLoading: Boolean = true,
     val profiles: List<ProfileSummary> = emptyList(),
     val errorMessage: String? = null,
+    val isCreateDialogVisible: Boolean = false,
+    val isCreating: Boolean = false,
+    val createErrorMessage: String? = null,
 ) {
     val canCreateMore: Boolean get() = profiles.size < MAX_PROFILE_COUNT
 
@@ -47,19 +55,42 @@ data class ProfileSelectionState(
     }
 }
 
+data class CharacterCatalogState(
+    val isLoading: Boolean = true,
+    val characters: List<CharacterInfo> = emptyList(),
+    val errorMessage: String? = null,
+)
+
 data class AppUiState(
     val selectedTab: AppTab = AppTab.WorldMap,
-    val unlockedCharacterIds: Set<String> = emptySet(),
-    val brushing: BrushingState = BrushingState(targetCharacterId = GameCatalog.characters.first().id),
+    val unlockedCharacterIds: Set<Long> = emptySet(),
+    val brushing: BrushingState = BrushingState(targetCharacterId = -1L),
     val profileSelection: ProfileSelectionState = ProfileSelectionState(),
+    val characterCatalog: CharacterCatalogState = CharacterCatalogState(),
     val selectedProfile: ProfileSummary? = null,
     val instructionPage: Int? = null,
+    val isLoggedIn: Boolean = false,
+    val authMode: AuthMode = AuthMode.LOGIN,
+    val loginUserId: String = "",
+    val loginPassword: String = "",
+    val isLoggingIn: Boolean = false,
+    val loginErrorMessage: String? = null,
+    val signupUserId: String = "",
+    val signupPassword: String = "",
+    val signupPasswordConfirm: String = "",
+    val isSigningUp: Boolean = false,
+    val signupErrorMessage: String? = null,
+    val signupSuccessMessage: String? = null,
+    val accessToken: String? = null,
 ) {
-    val targetCharacter: CharacterInfo =
-        GameCatalog.characters.first { it.id == brushing.targetCharacterId }
+    val targetCharacter: CharacterInfo?
+        get() = characterCatalog.characters.firstOrNull { it.characterId == brushing.targetCharacterId }
+
+    val hasCharacters: Boolean
+        get() = characterCatalog.characters.isNotEmpty()
 
     val needsProfileSelection: Boolean
-        get() = selectedProfile == null
+        get() = selectedProfile == null && isLoggedIn
 
     val isShowingInstructions: Boolean
         get() = instructionPage != null
@@ -80,23 +111,63 @@ private class InstructionPreferenceRepository(context: Context) {
     private fun seenKey(profileId: Long): String = "profile_${profileId}_instructions_seen"
 }
 
+private class AccessTokenRepository(context: Context) {
+    private val preferences =
+        context.getSharedPreferences("auth_preferences", Context.MODE_PRIVATE)
+
+    fun getAccessToken(): String? = preferences.getString(ACCESS_TOKEN_KEY, null)
+
+    fun saveAccessToken(token: String) {
+        preferences.edit().putString(ACCESS_TOKEN_KEY, token).apply()
+    }
+
+    fun clearAccessToken() {
+        preferences.edit().remove(ACCESS_TOKEN_KEY).apply()
+    }
+
+    private companion object {
+        const val ACCESS_TOKEN_KEY = "access_token"
+    }
+}
+
 class TeethCureViewModel(
     application: Application,
-    private val profileRepository: ProfileRepository,
+    private val profileRepository: ProfileRepository = ProfileRepository(),
+    private val characterRepository: CharacterRepository = CharacterRepository(),
 ) : AndroidViewModel(application) {
     private val instructionPreferenceRepository =
         InstructionPreferenceRepository(application.applicationContext)
+    private val accessTokenRepository =
+        AccessTokenRepository(application.applicationContext)
 
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     init {
         loadProfiles()
+        loadCharacters()
+        // 로그인 후 프로필 로드를 수행합니다.
+        val savedAccessToken = accessTokenRepository.getAccessToken()
+        profileRepository.updateAccessToken(savedAccessToken)
+        characterRepository.updateAccessToken(savedAccessToken)
+
+        if (!savedAccessToken.isNullOrBlank()) {
+            _uiState.update {
+                it.copy(
+                    isLoggedIn = true,
+                    accessToken = savedAccessToken,
+                )
+            }
+            loadProfiles()
+            loadCharacters()
+        }
+
     }
 
     constructor(application: Application) : this(
         application = application,
         profileRepository = ProfileRepository(),
+        characterRepository = CharacterRepository(),
     )
 
     fun loadProfiles() {
@@ -126,12 +197,251 @@ class TeethCureViewModel(
                         it.copy(
                             profileSelection = it.profileSelection.copy(
                                 isLoading = false,
+                                errorMessage = throwable.message ?: "프로필을 불러오지 못했습니다.",
+                            ),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun loadCharacters() {
+        _uiState.update {
+            it.copy(
+                characterCatalog = it.characterCatalog.copy(
+                    isLoading = true,
+                    errorMessage = null,
+                ),
+            )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { characterRepository.fetchCharacters() }
+                .onSuccess { characters ->
+                    _uiState.update { state ->
+                        val resolvedTargetId = resolveTargetCharacterId(
+                            characters = characters,
+                            currentTargetId = state.brushing.targetCharacterId,
+                        )
+                        state.copy(
+                            characterCatalog = CharacterCatalogState(
+                                isLoading = false,
+                                characters = characters,
+                            ),
+                            brushing = state.brushing.copy(targetCharacterId = resolvedTargetId),
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            characterCatalog = it.characterCatalog.copy(
+                                isLoading = false,
                                 errorMessage = throwable.message
                                     ?: "\uD504\uB85C\uD544\uC744 \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.",
                             ),
                         )
                     }
                 }
+        }
+    }
+
+    fun updateLoginUserId(value: String) {
+        _uiState.update {
+            it.copy(
+                loginUserId = value,
+                loginErrorMessage = null,
+                signupSuccessMessage = null,
+            )
+        }
+    }
+
+    fun updateLoginPassword(value: String) {
+        _uiState.update { it.copy(loginPassword = value, loginErrorMessage = null) }
+    }
+
+    fun showLogin() {
+        _uiState.update {
+            it.copy(
+                authMode = AuthMode.LOGIN,
+                loginErrorMessage = null,
+                signupErrorMessage = null,
+            )
+        }
+    }
+
+    fun showSignup() {
+        _uiState.update {
+            it.copy(
+                authMode = AuthMode.SIGNUP,
+                loginErrorMessage = null,
+                signupErrorMessage = null,
+                signupSuccessMessage = null,
+            )
+        }
+    }
+
+    fun updateSignupUserId(value: String) {
+        _uiState.update {
+            it.copy(
+                signupUserId = value,
+                signupErrorMessage = null,
+                signupSuccessMessage = null,
+            )
+        }
+    }
+
+    fun updateSignupPassword(value: String) {
+        _uiState.update {
+            it.copy(
+                signupPassword = value,
+                signupErrorMessage = null,
+                signupSuccessMessage = null,
+            )
+        }
+    }
+
+    fun updateSignupPasswordConfirm(value: String) {
+        _uiState.update {
+            it.copy(
+                signupPasswordConfirm = value,
+                signupErrorMessage = null,
+                signupSuccessMessage = null,
+            )
+        }
+    }
+
+    fun login() {
+        val userId = _uiState.value.loginUserId.trim()
+        val password = _uiState.value.loginPassword
+        if (userId.isEmpty() || password.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    loginErrorMessage = "아이디와 비밀번호를 모두 입력해 주세요.",
+                )
+            }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                isLoggingIn = true,
+                loginErrorMessage = null,
+            )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            // 개발 중 백엔드가 없을 때 임시로 로그인 우회 코드
+            if (BuildConfig.DEBUG && userId == "dev" && password == "dev") {
+                profileRepository.updateAccessToken("debug-token")
+                characterRepository.updateAccessToken("debug-token")
+                accessTokenRepository.saveAccessToken("debug-token")
+                _uiState.update {
+                    it.copy(
+                        isLoggedIn = true,
+                        isLoggingIn = false,
+                        accessToken = "debug-token",
+                    )
+                }
+                loadProfiles()
+                loadCharacters()
+                return@launch
+            }
+
+            runCatching { profileRepository.login(userId = userId, password = password) }
+                .onSuccess { loginResponse ->
+                    profileRepository.updateAccessToken(loginResponse.accessToken)
+                    characterRepository.updateAccessToken(loginResponse.accessToken)
+                    accessTokenRepository.saveAccessToken(loginResponse.accessToken)
+                    _uiState.update {
+                        it.copy(
+                            isLoggedIn = true,
+                            isLoggingIn = false,
+                            accessToken = loginResponse.accessToken,
+                        )
+                    }
+                    loadProfiles()
+                    loadCharacters()
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            isLoggingIn = false,
+                            loginErrorMessage = throwable.message ?: "로그인에 실패했습니다.",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun signup() {
+        val state = _uiState.value
+        val userId = state.signupUserId.trim()
+        val password = state.signupPassword
+        val passwordConfirm = state.signupPasswordConfirm
+
+        when {
+            userId.isEmpty() || password.isEmpty() || passwordConfirm.isEmpty() -> {
+                _uiState.update {
+                    it.copy(signupErrorMessage = "아이디, 비밀번호, 비밀번호 확인을 모두 입력해 주세요.")
+                }
+                return
+            }
+
+            password != passwordConfirm -> {
+                _uiState.update {
+                    it.copy(signupErrorMessage = "비밀번호와 비밀번호 확인이 일치하지 않습니다.")
+                }
+                return
+            }
+        }
+
+        _uiState.update {
+            it.copy(
+                isSigningUp = true,
+                signupErrorMessage = null,
+                signupSuccessMessage = null,
+            )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { profileRepository.signup(userId = userId, password = password) }
+                .onSuccess { signupResponse ->
+                    _uiState.update {
+                        it.copy(
+                            authMode = AuthMode.LOGIN,
+                            loginUserId = userId,
+                            loginPassword = "",
+                            isSigningUp = false,
+                            signupUserId = "",
+                            signupPassword = "",
+                            signupPasswordConfirm = "",
+                            signupErrorMessage = null,
+                            signupSuccessMessage = "회원가입이 완료되었습니다. 계정 ID: ${signupResponse.accountId}",
+                        )
+                    }
+                    _uiState.update {
+                        it.copy(signupSuccessMessage = "회원가입이 완료되었습니다. 로그인해 주세요.")
+                    }
+                }
+                .onFailure { throwable ->
+                    _uiState.update {
+                        it.copy(
+                            isSigningUp = false,
+                            signupErrorMessage = throwable.message ?: "회원가입에 실패했습니다.",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun logout() {
+        profileRepository.updateAccessToken(null)
+        accessTokenRepository.clearAccessToken()
+        _uiState.update {
+            AppUiState(
+                authMode = AuthMode.LOGIN,
+            )
         }
     }
 
@@ -144,6 +454,103 @@ class TeethCureViewModel(
                 selectedProfile = profile,
                 instructionPage = initialInstructionPage,
             )
+        }
+    }
+
+    fun openCreateProfileDialog() {
+        _uiState.update { state ->
+            if (!state.profileSelection.canCreateMore) {
+                state
+            } else {
+                state.copy(
+                    profileSelection = state.profileSelection.copy(
+                        isCreateDialogVisible = true,
+                        createErrorMessage = null,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun dismissCreateProfileDialog() {
+        _uiState.update { state ->
+            state.copy(
+                profileSelection = state.profileSelection.copy(
+                    isCreateDialogVisible = false,
+                    isCreating = false,
+                    createErrorMessage = null,
+                ),
+            )
+        }
+    }
+
+    fun clearCreateProfileError() {
+        _uiState.update { state ->
+            state.copy(
+                profileSelection = state.profileSelection.copy(
+                    createErrorMessage = null,
+                ),
+            )
+        }
+    }
+
+    fun createProfile(
+        name: String,
+        birthDate: String,
+    ) {
+        val trimmedName = name.trim()
+        val trimmedBirthDate = birthDate.trim()
+
+        when {
+            trimmedName.isBlank() -> {
+                updateCreateError("\uC774\uB984\uC744 \uC785\uB825\uD574 \uC8FC\uC138\uC694.")
+                return
+            }
+
+            !trimmedBirthDate.matches(Regex("""\d{4}-\d{2}-\d{2}""")) -> {
+                updateCreateError("\uC0DD\uB144\uC6D4\uC77C\uC740 YYYY-MM-DD \uD615\uC2DD\uC73C\uB85C \uC785\uB825\uD574 \uC8FC\uC138\uC694.")
+                return
+            }
+        }
+
+        _uiState.update { state ->
+            state.copy(
+                profileSelection = state.profileSelection.copy(
+                    isCreating = true,
+                    createErrorMessage = null,
+                ),
+            )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { profileRepository.createProfile(name = trimmedName, birthDate = trimmedBirthDate) }
+                .onSuccess { createdProfile ->
+                    val initialInstructionPage =
+                        if (instructionPreferenceRepository.shouldShowInstructions(createdProfile.id)) 0 else null
+
+                    _uiState.update { state ->
+                        val updatedProfiles = (state.profileSelection.profiles + createdProfile)
+                            .distinctBy { it.id }
+                            .take(ProfileSelectionState.MAX_PROFILE_COUNT)
+
+                        state.copy(
+                            selectedProfile = createdProfile,
+                            instructionPage = initialInstructionPage,
+                            profileSelection = state.profileSelection.copy(
+                                profiles = updatedProfiles,
+                                isCreateDialogVisible = false,
+                                isCreating = false,
+                                createErrorMessage = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    updateCreateError(
+                        throwable.message
+                            ?: "\uD504\uB85C\uD544 \uC0DD\uC131\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4.",
+                    )
+                }
         }
     }
 
@@ -184,7 +591,7 @@ class TeethCureViewModel(
 
     fun startSession() {
         _uiState.update { state ->
-            if (state.selectedProfile == null || state.isShowingInstructions) return@update state
+            if (state.selectedProfile == null || state.isShowingInstructions || !state.hasCharacters || state.targetCharacter == null) return@update state
 
             state.copy(
                 selectedTab = AppTab.Brushing,
@@ -204,12 +611,8 @@ class TeethCureViewModel(
             val next = brushing.copy(
                 elapsedSec = (brushing.elapsedSec + 1).coerceAtMost(GameCatalog.SESSION_DURATION_SEC),
             )
-            if (next.complete) {
-                return@update onSuccess(state, next)
-            }
-            if (next.elapsedSec >= GameCatalog.SESSION_DURATION_SEC) {
-                return@update onFailure(state, next)
-            }
+            if (next.complete) return@update onSuccess(state, next)
+            if (next.elapsedSec >= GameCatalog.SESSION_DURATION_SEC) return@update onFailure(state, next)
             state.copy(brushing = next)
         }
     }
@@ -237,7 +640,7 @@ class TeethCureViewModel(
 
     private fun onSuccess(state: AppUiState, brushing: BrushingState): AppUiState {
         val unlocked = state.unlockedCharacterIds + brushing.targetCharacterId
-        val nextTarget = nextLockedCharacter(unlocked) ?: brushing.targetCharacterId
+        val nextTarget = nextLockedCharacter(state.characterCatalog.characters, unlocked) ?: brushing.targetCharacterId
         return state.copy(
             selectedTab = AppTab.WorldMap,
             unlockedCharacterIds = unlocked,
@@ -259,8 +662,8 @@ class TeethCureViewModel(
         )
     }
 
-    private fun nextLockedCharacter(unlocked: Set<String>): String? {
-        return GameCatalog.characters.firstOrNull { it.id !in unlocked }?.id
+    private fun nextLockedCharacter(characters: List<CharacterInfo>, unlocked: Set<Long>): Long? {
+        return characters.firstOrNull { it.characterId !in unlocked }?.characterId
     }
 
     private fun currentExpectedZone(brushing: BrushingState): MouthZone {
@@ -268,6 +671,26 @@ class TeethCureViewModel(
             !brushing.leftDone -> MouthZone.LEFT
             !brushing.centerDone -> MouthZone.CENTER
             else -> MouthZone.RIGHT
+        }
+    }
+
+    private fun resolveTargetCharacterId(
+        characters: List<CharacterInfo>,
+        currentTargetId: Long,
+    ): Long {
+        if (characters.isEmpty()) return -1L
+        if (characters.any { it.characterId == currentTargetId }) return currentTargetId
+        return characters.firstOrNull { it.isDefault }?.characterId ?: characters.first().characterId
+    }
+
+    private fun updateCreateError(message: String) {
+        _uiState.update { state ->
+            state.copy(
+                profileSelection = state.profileSelection.copy(
+                    isCreating = false,
+                    createErrorMessage = message,
+                ),
+            )
         }
     }
 
