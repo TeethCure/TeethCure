@@ -1,6 +1,8 @@
 package com.teethcure.demo
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,9 +14,9 @@ import kotlinx.coroutines.launch
 enum class MouthZone { LEFT, CENTER, RIGHT }
 
 enum class AppTab(val label: String) {
-    WorldMap("World"),
-    Brushing("Brush"),
-    Collection("Collection"),
+    WorldMap("\uC6D4\uB4DC\uB9F5"),
+    Brushing("\uC591\uCE58"),
+    Collection("\uB3C4\uAC10"),
 }
 
 data class BrushingState(
@@ -37,6 +39,9 @@ data class ProfileSelectionState(
     val isLoading: Boolean = true,
     val profiles: List<ProfileSummary> = emptyList(),
     val errorMessage: String? = null,
+    val isCreateDialogVisible: Boolean = false,
+    val isCreating: Boolean = false,
+    val createErrorMessage: String? = null,
 ) {
     val canCreateMore: Boolean get() = profiles.size < MAX_PROFILE_COUNT
 
@@ -58,6 +63,7 @@ data class AppUiState(
     val profileSelection: ProfileSelectionState = ProfileSelectionState(),
     val characterCatalog: CharacterCatalogState = CharacterCatalogState(),
     val selectedProfile: ProfileSummary? = null,
+    val instructionPage: Int? = null,
 ) {
     val targetCharacter: CharacterInfo?
         get() = characterCatalog.characters.firstOrNull { it.characterId == brushing.targetCharacterId }
@@ -67,12 +73,34 @@ data class AppUiState(
 
     val needsProfileSelection: Boolean
         get() = selectedProfile == null
+
+    val isShowingInstructions: Boolean
+        get() = instructionPage != null
+}
+
+private class InstructionPreferenceRepository(context: Context) {
+    private val preferences =
+        context.getSharedPreferences("instruction_preferences", Context.MODE_PRIVATE)
+
+    fun shouldShowInstructions(profileId: Long): Boolean {
+        return !preferences.getBoolean(seenKey(profileId), false)
+    }
+
+    fun markInstructionsSeen(profileId: Long) {
+        preferences.edit().putBoolean(seenKey(profileId), true).apply()
+    }
+
+    private fun seenKey(profileId: Long): String = "profile_${profileId}_instructions_seen"
 }
 
 class TeethCureViewModel(
+    application: Application,
     private val profileRepository: ProfileRepository = ProfileRepository(),
     private val characterRepository: CharacterRepository = CharacterRepository(),
-) : ViewModel() {
+) : AndroidViewModel(application) {
+    private val instructionPreferenceRepository =
+        InstructionPreferenceRepository(application.applicationContext)
+
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
@@ -80,6 +108,11 @@ class TeethCureViewModel(
         loadProfiles()
         loadCharacters()
     }
+
+    constructor(application: Application) : this(
+        application = application,
+        profileRepository = ProfileRepository(),
+    )
 
     fun loadProfiles() {
         _uiState.update {
@@ -108,7 +141,7 @@ class TeethCureViewModel(
                         it.copy(
                             profileSelection = it.profileSelection.copy(
                                 isLoading = false,
-                                errorMessage = throwable.message ?: "Failed to load profiles.",
+                                errorMessage = throwable.message ?: "프로필을 불러오지 못했습니다.",
                             ),
                         )
                     }
@@ -148,7 +181,8 @@ class TeethCureViewModel(
                         it.copy(
                             characterCatalog = it.characterCatalog.copy(
                                 isLoading = false,
-                                errorMessage = throwable.message ?: "Failed to load characters.",
+                                errorMessage = throwable.message
+                                    ?: "\uD504\uB85C\uD544\uC744 \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.",
                             ),
                         )
                     }
@@ -157,20 +191,152 @@ class TeethCureViewModel(
     }
 
     fun selectProfile(profile: ProfileSummary) {
-        _uiState.update { it.copy(selectedProfile = profile) }
+        val initialInstructionPage =
+            if (instructionPreferenceRepository.shouldShowInstructions(profile.id)) 0 else null
+
+        _uiState.update {
+            it.copy(
+                selectedProfile = profile,
+                instructionPage = initialInstructionPage,
+            )
+        }
+    }
+
+    fun openCreateProfileDialog() {
+        _uiState.update { state ->
+            if (!state.profileSelection.canCreateMore) {
+                state
+            } else {
+                state.copy(
+                    profileSelection = state.profileSelection.copy(
+                        isCreateDialogVisible = true,
+                        createErrorMessage = null,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun dismissCreateProfileDialog() {
+        _uiState.update { state ->
+            state.copy(
+                profileSelection = state.profileSelection.copy(
+                    isCreateDialogVisible = false,
+                    isCreating = false,
+                    createErrorMessage = null,
+                ),
+            )
+        }
+    }
+
+    fun clearCreateProfileError() {
+        _uiState.update { state ->
+            state.copy(
+                profileSelection = state.profileSelection.copy(
+                    createErrorMessage = null,
+                ),
+            )
+        }
+    }
+
+    fun createProfile(
+        name: String,
+        birthDate: String,
+    ) {
+        val trimmedName = name.trim()
+        val trimmedBirthDate = birthDate.trim()
+
+        when {
+            trimmedName.isBlank() -> {
+                updateCreateError("\uC774\uB984\uC744 \uC785\uB825\uD574 \uC8FC\uC138\uC694.")
+                return
+            }
+
+            !trimmedBirthDate.matches(Regex("""\d{4}-\d{2}-\d{2}""")) -> {
+                updateCreateError("\uC0DD\uB144\uC6D4\uC77C\uC740 YYYY-MM-DD \uD615\uC2DD\uC73C\uB85C \uC785\uB825\uD574 \uC8FC\uC138\uC694.")
+                return
+            }
+        }
+
+        _uiState.update { state ->
+            state.copy(
+                profileSelection = state.profileSelection.copy(
+                    isCreating = true,
+                    createErrorMessage = null,
+                ),
+            )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { profileRepository.createProfile(name = trimmedName, birthDate = trimmedBirthDate) }
+                .onSuccess { createdProfile ->
+                    val initialInstructionPage =
+                        if (instructionPreferenceRepository.shouldShowInstructions(createdProfile.id)) 0 else null
+
+                    _uiState.update { state ->
+                        val updatedProfiles = (state.profileSelection.profiles + createdProfile)
+                            .distinctBy { it.id }
+                            .take(ProfileSelectionState.MAX_PROFILE_COUNT)
+
+                        state.copy(
+                            selectedProfile = createdProfile,
+                            instructionPage = initialInstructionPage,
+                            profileSelection = state.profileSelection.copy(
+                                profiles = updatedProfiles,
+                                isCreateDialogVisible = false,
+                                isCreating = false,
+                                createErrorMessage = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    updateCreateError(
+                        throwable.message
+                            ?: "\uD504\uB85C\uD544 \uC0DD\uC131\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4.",
+                    )
+                }
+        }
     }
 
     fun resetSelectedProfile() {
-        _uiState.update { it.copy(selectedProfile = null) }
+        _uiState.update {
+            it.copy(
+                selectedProfile = null,
+                instructionPage = null,
+            )
+        }
     }
 
     fun selectTab(tab: AppTab) {
         _uiState.update { it.copy(selectedTab = tab) }
     }
 
+    fun openInstructions() {
+        _uiState.update { state ->
+            if (state.selectedProfile == null) state else state.copy(instructionPage = 0)
+        }
+    }
+
+    fun advanceInstruction() {
+        _uiState.update { state ->
+            val currentPage = state.instructionPage ?: return@update state
+            val selectedProfile = state.selectedProfile
+
+            if (currentPage >= INSTRUCTION_PAGE_COUNT - 1) {
+                if (selectedProfile != null) {
+                    instructionPreferenceRepository.markInstructionsSeen(selectedProfile.id)
+                }
+                state.copy(instructionPage = null)
+            } else {
+                state.copy(instructionPage = currentPage + 1)
+            }
+        }
+    }
+
     fun startSession() {
         _uiState.update { state ->
-            if (state.selectedProfile == null || !state.hasCharacters || state.targetCharacter == null) return@update state
+            if (state.selectedProfile == null || state.isShowingInstructions || !state.hasCharacters || state.targetCharacter == null) return@update state
 
             state.copy(
                 selectedTab = AppTab.Brushing,
@@ -225,7 +391,7 @@ class TeethCureViewModel(
             unlockedCharacterIds = unlocked,
             brushing = brushing.copy(
                 active = false,
-                resultMessage = "Success! Purification ${brushing.purification}/3",
+                resultMessage = "\uC591\uCE58 \uC131\uACF5! \uC815\uD654 \uB2E8\uACC4 ${brushing.purification}/3",
                 targetCharacterId = nextTarget,
             ),
         )
@@ -236,7 +402,7 @@ class TeethCureViewModel(
             selectedTab = AppTab.WorldMap,
             brushing = brushing.copy(
                 active = false,
-                resultMessage = "Time is up. Try the brushing mission again.",
+                resultMessage = "\uC591\uCE58\uAC00 \uC885\uB8CC\uB410\uC5B4\uC694. \uD654\uBA74 \uC18D \uC548\uB0B4\uB97C \uB2E4\uC2DC \uD655\uC778\uD558\uACE0 \uC7AC\uB3C4\uC804\uD574 \uBCF4\uC138\uC694.",
             ),
         )
     }
@@ -260,5 +426,18 @@ class TeethCureViewModel(
         if (characters.isEmpty()) return -1L
         if (characters.any { it.characterId == currentTargetId }) return currentTargetId
         return characters.firstOrNull { it.isDefault }?.characterId ?: characters.first().characterId
+    private fun updateCreateError(message: String) {
+        _uiState.update { state ->
+            state.copy(
+                profileSelection = state.profileSelection.copy(
+                    isCreating = false,
+                    createErrorMessage = message,
+                ),
+            )
+        }
+    }
+
+    private companion object {
+        const val INSTRUCTION_PAGE_COUNT = 5
     }
 }

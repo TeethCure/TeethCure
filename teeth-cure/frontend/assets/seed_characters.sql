@@ -10,8 +10,8 @@
 -- 3. `is_default` is set to FALSE for all characters for now.
 -- 4. Update the base URLs below if the asset host changes.
 
-SET @characters_image_base_url = 'https://j14b208.p.ssafy.io/teeth-cure/characters';
-SET @characters_story_video_base_url = 'https://j14b208.p.ssafy.io/teeth-cure/characters';
+SET @characters_image_base_url = 'https://j14b208.p.ssafy.io/teeth-cure/characters/images';
+SET @characters_story_video_base_url = 'https://j14b208.p.ssafy.io/teeth-cure/characters/videos';
 
 INSERT INTO `characters` (
     `characters_id`,
