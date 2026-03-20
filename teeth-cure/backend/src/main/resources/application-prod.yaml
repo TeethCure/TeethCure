@@ -6,7 +6,7 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       pool-name: HikariPool-1
-      maximum-pool-size: 50
+      maximum-pool-size: 30
 
   jpa:
     hibernate:
