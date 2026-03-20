@@ -1192,33 +1192,29 @@ private fun BrushingScreen(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        "Elapsed: ${formatSec(elapsed)} / ${formatSec(total)}",
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "Purification ${brushing.purification}/3",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(20.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { elapsed / total.toFloat() },
+                            modifier = Modifier.fillMaxSize(),
                         )
                         Text(
-                            text = "L ${brushing.leftStrokes}/50  C ${brushing.centerStrokes}/50  R ${brushing.rightStrokes}/50",
+                            text = "${formatSec(elapsed)} / ${formatSec(total)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF4C5F72),
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF102033),
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 8.dp),
                         )
                     }
                 }
-                LinearProgressIndicator(
-                    progress = { elapsed / total.toFloat() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(14.dp)
-                        .clip(RoundedCornerShape(12.dp)),
-                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

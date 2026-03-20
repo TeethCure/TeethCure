@@ -47,8 +47,9 @@ class BrushingGuideView @JvmOverloads constructor(
     private val foamLayer: FrameLayout
     private val temporaryGermView: ImageView
     private val arrowImageView: ImageView
-    private val persistentGermViews = mutableMapOf<TargetArea, ImageView>()
+    private val persistentGermViews = mutableMapOf<TargetArea, List<ImageView>>()
     private val foamViews = mutableMapOf<TargetArea, View>()
+    private val visibleLandingCounts = mutableMapOf<TargetArea, Int>()
     private var sessionKey: String? = null
     private var cleaningMissionReported = false
     private var arrowPulseAnimator: ObjectAnimator? = null
@@ -115,6 +116,7 @@ class BrushingGuideView @JvmOverloads constructor(
         currentToothState = ToothState.CLOSED
         isGuidePresentationFinished = false
         cleaningMissionReported = false
+        visibleLandingCounts.clear()
         targetAreaStatusMap = BrushingGuideDefaults.createInitialStatusMap()
         temporaryGermView.animate().cancel()
         arrowImageView.animate().cancel()
@@ -187,7 +189,11 @@ class BrushingGuideView @JvmOverloads constructor(
             .start()
     }
 
-    fun showPersistentGerm(targetArea: TargetArea, step: GuideStep? = null) {
+    fun showPersistentGerm(
+        targetArea: TargetArea,
+        step: GuideStep? = null,
+        visibleLandingCount: Int? = null,
+    ) {
         val status = targetAreaStatusMap.getValue(targetArea)
         targetAreaStatusMap = targetAreaStatusMap.toMutableMap().apply {
             put(
@@ -199,7 +205,11 @@ class BrushingGuideView @JvmOverloads constructor(
             )
         }
         step?.let { updateAreaOverlayPosition(targetArea, it) }
-        persistentGermViews[targetArea]?.visibility = View.VISIBLE
+        val maxVisible = visibleLandingCount ?: Int.MAX_VALUE
+        visibleLandingCounts[targetArea] = maxVisible
+        persistentGermViews[targetArea]?.forEachIndexed { index, view ->
+            view.visibility = if (index < maxVisible) View.VISIBLE else View.INVISIBLE
+        }
         updateFoamOverlay(targetArea, status.foamProgress)
         updateOverlayVisibilityForToothState(currentToothState)
     }
@@ -207,29 +217,33 @@ class BrushingGuideView @JvmOverloads constructor(
     fun updateFoamOverlay(targetArea: TargetArea, progress: Float) {
         val clamped = progress.coerceIn(0f, BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD)
         val foamView = foamViews[targetArea] ?: return
-        val germView = persistentGermViews[targetArea] ?: return
+        val germViews = persistentGermViews[targetArea].orEmpty()
         foamView.visibility = if (clamped > 0f) View.VISIBLE else View.INVISIBLE
         foamView.alpha = 0.18f + (0.72f * clamped)
         foamView.scaleX = 0.65f + (0.55f * clamped)
         foamView.scaleY = 0.65f + (0.55f * clamped)
-        germView.alpha = (1f - clamped).coerceAtLeast(0.18f)
-        if (clamped >= BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD) {
-            germView.visibility = View.INVISIBLE
+        germViews.forEach { germView ->
+            germView.alpha = (1f - clamped).coerceAtLeast(0.18f)
+            if (clamped >= BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD) {
+                germView.visibility = View.INVISIBLE
+            }
         }
         updateOverlayVisibilityForToothState(currentToothState)
     }
 
     fun runRepeatedGermThrows(step: GuideStep, onComplete: () -> Unit) {
-        runThrowAt(step = step, index = 0, onFirstThrowComplete = {
-            showPersistentGerm(step.targetArea, step)
-        }, onComplete = onComplete)
+        runThrowAt(step = step, index = 0, onComplete = onComplete)
     }
 
-    fun runSingleGermThrow(step: GuideStep, onComplete: () -> Unit) {
+    fun runSingleGermThrow(
+        step: GuideStep,
+        landingCenter: Pair<Float, Float>,
+        onComplete: () -> Unit,
+    ) {
         val startCenterX = characterImageView.x + (characterImageView.width / 2f)
         val startCenterY = characterImageView.y + (characterImageView.height * 0.72f)
-        val endCenterX = ratioToX(step.germTargetXRatio)
-        val endCenterY = ratioToY(step.germTargetYRatio)
+        val endCenterX = landingCenter.first
+        val endCenterY = landingCenter.second
 
         temporaryGermView.visibility = View.VISIBLE
         temporaryGermView.alpha = 1f
@@ -366,19 +380,22 @@ class BrushingGuideView @JvmOverloads constructor(
     private fun runThrowAt(
         step: GuideStep,
         index: Int,
-        onFirstThrowComplete: () -> Unit,
         onComplete: () -> Unit,
     ) {
         if (index >= step.germRepeatCount) {
             onComplete()
             return
         }
-        runSingleGermThrow(step) {
-            if (index == 0) {
-                onFirstThrowComplete()
-            }
+        val landingCenters = landingCentersForArea(step)
+        val landingCenter = landingCenters[index % landingCenters.size]
+        runSingleGermThrow(step, landingCenter) {
+            showPersistentGerm(
+                targetArea = step.targetArea,
+                step = step,
+                visibleLandingCount = minOf(index + 1, landingCenters.size),
+            )
             postDelayed(
-                { runThrowAt(step, index + 1, onFirstThrowComplete, onComplete) },
+                { runThrowAt(step, index + 1, onComplete) },
                 70L,
             )
         }
@@ -390,16 +407,22 @@ class BrushingGuideView @JvmOverloads constructor(
         persistentGermViews.clear()
         foamViews.clear()
 
-        BrushingGuideDefaults.areaVisualSpecs.forEach { (area, spec) ->
-            val germView = ImageView(context).apply {
-                setImageResource(R.drawable.germ)
-                visibility = View.INVISIBLE
-                alpha = 1f
-                scaleType = ImageView.ScaleType.FIT_CENTER
+        TargetArea.entries.forEach { area ->
+            val spec = BrushingGuideDefaults.areaVisualSpecs[area] ?: return@forEach
+            val landingCount = landingCentersForArea(area).size
+            val germViews = List(landingCount) {
+                ImageView(context).apply {
+                    setImageResource(R.drawable.germ)
+                    visibility = View.INVISIBLE
+                    alpha = 1f
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }
             }
-            persistentGermLayer.addView(germView)
-            persistentGermViews[area] = germView
-            placeViewByRatio(germView, spec.xRatio, spec.yRatio, spec.sizeRatio)
+            germViews.forEach { germView ->
+                persistentGermLayer.addView(germView)
+                placeViewByRatio(germView, spec.xRatio, spec.yRatio, spec.sizeRatio)
+            }
+            persistentGermViews[area] = germViews
 
             val foamView = View(context).apply {
                 visibility = View.INVISIBLE
@@ -434,13 +457,24 @@ class BrushingGuideView @JvmOverloads constructor(
         TargetArea.entries.forEach { area ->
             val status = targetAreaStatusMap.getValue(area)
             val isMatchingState = area.toToothState() == toothState
-            persistentGermViews[area]?.apply {
-                visibility = when {
-                    !isMatchingState -> View.INVISIBLE
-                    status.isPersistentGermVisible && !status.isCompleted -> View.VISIBLE
-                    else -> View.INVISIBLE
-                }
+            val visibleLandingCount = visibleLandingCounts[area] ?: 0
+            persistentGermViews[area]?.forEach { germView ->
+                germView.visibility = View.INVISIBLE
             }
+            persistentGermViews[area]
+                ?.take(visibleLandingCount)
+                ?.forEach { germView ->
+                    germView.visibility = when {
+                        !isMatchingState -> View.INVISIBLE
+                        status.isPersistentGermVisible && !status.isCompleted -> View.VISIBLE
+                        else -> View.INVISIBLE
+                    }
+                }
+            persistentGermViews[area]
+                ?.drop(visibleLandingCount)
+                ?.forEach { germView ->
+                    germView.visibility = View.INVISIBLE
+                }
             foamViews[area]?.apply {
                 visibility = when {
                     !isMatchingState -> View.INVISIBLE
@@ -452,51 +486,115 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     private fun updateAreaOverlayPosition(targetArea: TargetArea, step: GuideStep) {
-        val startCenterX = characterImageView.x + (characterImageView.width / 2f)
-        val startCenterY = characterImageView.y + (characterImageView.height * 0.72f)
-        val targetCenterX = ratioToX(step.germTargetXRatio)
-        val targetCenterY = ratioToY(step.germTargetYRatio)
-
-        val pushedTarget = pushPointAwayFromStart(
-            startX = startCenterX,
-            startY = startCenterY,
-            targetX = targetCenterX,
-            targetY = targetCenterY,
-            extraDistancePx = toothOverlayContainer.width * 0.08f,
-        )
-
         val spec = BrushingGuideDefaults.areaVisualSpecs[targetArea] ?: return
-        placeViewByCenter(
-            view = persistentGermViews[targetArea] ?: return,
-            centerX = pushedTarget.first,
-            centerY = pushedTarget.second,
-            sizeRatio = spec.sizeRatio,
-        )
+        val landingCenters = landingCentersForArea(step)
+        persistentGermViews[targetArea]
+            ?.zip(landingCenters)
+            ?.forEach { (germView, center) ->
+                placeViewByCenter(
+                    view = germView,
+                    centerX = center.first,
+                    centerY = center.second,
+                    sizeRatio = spec.sizeRatio,
+                )
+            }
+        val averageCenter = landingCenters.averageCenter()
         placeViewByCenter(
             view = foamViews[targetArea] ?: return,
-            centerX = pushedTarget.first,
-            centerY = pushedTarget.second,
-            sizeRatio = spec.sizeRatio * 1.2f,
+            centerX = averageCenter.first,
+            centerY = averageCenter.second,
+            sizeRatio = spec.sizeRatio * 1.7f,
         )
     }
 
-    private fun pushPointAwayFromStart(
-        startX: Float,
-        startY: Float,
-        targetX: Float,
-        targetY: Float,
-        extraDistancePx: Float,
-    ): Pair<Float, Float> {
-        val dx = targetX - startX
-        val dy = targetY - startY
-        val distance = kotlin.math.sqrt((dx * dx) + (dy * dy))
-        if (distance <= 0f) return targetX to targetY
+    private fun landingCentersForArea(step: GuideStep): List<Pair<Float, Float>> {
+        return landingCentersForArea(step.targetArea).map { (xRatio, yRatio) ->
+            ratioToX(xRatio) to ratioToY(yRatio)
+        }
+    }
 
-        val pushedX = targetX + (dx / distance) * extraDistancePx
-        val pushedY = targetY + (dy / distance) * extraDistancePx
-        val clampedX = pushedX.coerceIn(0f, toothOverlayContainer.width.toFloat())
-        val clampedY = pushedY.coerceIn(0f, toothOverlayContainer.height.toFloat())
-        return clampedX to clampedY
+    private fun landingCentersForArea(targetArea: TargetArea): List<Pair<Float, Float>> {
+        return when (targetArea) {
+            TargetArea.CLOSED_RIGHT -> listOf(
+                0.95f to 0.70f,
+                0.95f to 0.90f,
+                0.90f to 0.70f,
+                0.90f to 0.90f,
+                0.85f to 0.70f,
+                0.85f to 0.90f,
+                0.80f to 0.70f,
+                0.80f to 0.90f,
+                0.75f to 0.70f,
+                0.75f to 0.90f,
+                0.70f to 0.70f,
+                0.70f to 0.90f,
+                0.65f to 0.70f,
+                0.65f to 0.90f,
+                0.60f to 0.70f,
+                0.60f to 0.90f,
+            )
+            TargetArea.CLOSED_CENTER -> listOf(
+                0.60f to 0.70f,
+                0.60f to 0.90f,
+                0.55f to 0.70f,
+                0.55f to 0.90f,
+                0.50f to 0.70f,
+                0.50f to 0.90f,
+                0.45f to 0.70f,
+                0.45f to 0.90f,
+                0.40f to 0.70f,
+                0.40f to 0.90f,
+                0.35f to 0.70f,
+                0.35f to 0.90f,
+                0.30f to 0.70f,
+                0.30f to 0.90f,
+            )
+            TargetArea.CLOSED_LEFT -> listOf(
+                0.30f to 0.70f,
+                0.30f to 0.90f,
+                0.25f to 0.70f,
+                0.25f to 0.90f,
+                0.20f to 0.70f,
+                0.20f to 0.90f,
+                0.15f to 0.70f,
+                0.15f to 0.90f,
+                0.10f to 0.70f,
+                0.10f to 0.90f,
+            )
+            TargetArea.OPEN_LOWER_RIGHT_MOLAR -> listOf(
+                0.95f to 0.65f,
+                0.93f to 0.70f,
+                0.91f to 0.75f,
+                0.89f to 0.80f,
+                0.79f to 0.85f,
+                0.72f to 0.90f,
+            )
+            TargetArea.OPEN_LOWER_CENTER_INNER -> listOf(
+                0.62f to 0.90f,
+                0.50f to 0.90f,
+                0.38f to 0.90f,
+            )
+            TargetArea.OPEN_LOWER_LEFT_MOLAR -> listOf(
+                0.28f to 0.90f,
+                0.21f to 0.85f,
+                0.14f to 0.80f,
+            )
+            TargetArea.OPEN_UPPER_RIGHT_MOLAR -> listOf(
+                0.86f to 0.28f,
+                0.79f to 0.30f,
+                0.72f to 0.33f,
+            )
+            TargetArea.OPEN_UPPER_CENTER_INNER -> listOf(
+                0.62f to 0.30f,
+                0.50f to 0.28f,
+                0.38f to 0.30f,
+            )
+            TargetArea.OPEN_UPPER_LEFT_MOLAR -> listOf(
+                0.28f to 0.33f,
+                0.21f to 0.30f,
+                0.14f to 0.28f,
+            )
+        }
     }
 
     private fun startArrowPulse() {
@@ -565,6 +663,12 @@ private fun TargetArea.toToothState(): ToothState {
         TargetArea.OPEN_UPPER_LEFT_MOLAR,
         -> ToothState.OPEN
     }
+}
+
+private fun List<Pair<Float, Float>>.averageCenter(): Pair<Float, Float> {
+    if (isEmpty()) return 0f to 0f
+    return (sumOf { it.first.toDouble() } / size).toFloat() to
+        (sumOf { it.second.toDouble() } / size).toFloat()
 }
 
 enum class LegacyBrushZone {
