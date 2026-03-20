@@ -97,17 +97,35 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
 import androidx.compose.runtime.mutableIntStateOf
+//import com.teethcure.demo.filter.CharacterHatOverlay
+import com.teethcure.demo.filter.FilterDebugOverlay
+import com.teethcure.demo.guide.BrushingGuideDefaults
+import com.teethcure.demo.guide.BrushingGuideView
+import com.teethcure.demo.guide.CharacterUiModel
+import com.teethcure.demo.guide.LegacyBrushZone
 
 @Composable
 fun TeethCureApp(viewModel: TeethCureViewModel) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val isInitialLoading = uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
+    var hasMetMinimumSplashDuration by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.brushing.resultMessage) {
         uiState.brushing.resultMessage?.let { message ->
             snackbarHostState.showSnackbar(message)
             viewModel.resetResultMessage()
         }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(2000)
+        hasMetMinimumSplashDuration = true
+    }
+
+    if (isInitialLoading || !hasMetMinimumSplashDuration) {
+        SplashScreen()
+        return
     }
 
     Scaffold(
@@ -1050,11 +1068,18 @@ private fun BrushingScreen(
         }
         return
     }
-    val targetBitmap = rememberImageBitmap(target.imageUrl)
     var cameraGranted by rememberCameraPermissionState()
     var debugSkeleton by remember { mutableStateOf(SkeletonFrame.Empty) }
     var trackerStatus by remember { mutableStateOf("Initializing") }
+    var guideViewRef by remember { mutableStateOf<BrushingGuideView?>(null) }
     val context = LocalContext.current
+    val guideCharacter = remember(target.characterId, target.imageUrl) {
+        CharacterUiModel(
+            characterId = target.characterId.toString(),
+            remoteImageUrl = target.imageUrl.toGuideImageModel(),
+            fallbackDrawableResId = BrushingGuideDefaults.defaultCharacterFallback(),
+        )
+    }
 
     val tracker = remember(context) { MediaPipeHandMouthTracker(context) }
     var faceOverlay by remember { mutableStateOf(FaceOverlayState()) }
@@ -1065,6 +1090,9 @@ private fun BrushingScreen(
     var fps by remember {mutableIntStateOf(0)}
     var frameCount by remember {mutableIntStateOf(0)}
     var lastFpsTime by remember {mutableLongStateOf(System.currentTimeMillis())}
+    var lastLeftStrokeCount by remember { mutableIntStateOf(0) }
+    var lastCenterStrokeCount by remember { mutableIntStateOf(0) }
+    var lastRightStrokeCount by remember { mutableIntStateOf(0) }
 
     DisposableEffect(brushing.active, tracker) {
         if (brushing.active) {
@@ -1099,6 +1127,47 @@ private fun BrushingScreen(
         }
     }
 
+    LaunchedEffect(brushing.sessionId, guideViewRef) {
+        if (brushing.active) {
+            guideViewRef?.startGuide(newSessionKey = brushing.sessionId.toString())
+        } else {
+            guideViewRef?.resetGuide()
+        }
+        lastLeftStrokeCount = brushing.leftStrokes
+        lastCenterStrokeCount = brushing.centerStrokes
+        lastRightStrokeCount = brushing.rightStrokes
+    }
+
+    LaunchedEffect(brushing.leftStrokes, guideViewRef) {
+        val delta = brushing.leftStrokes - lastLeftStrokeCount
+        repeat(delta.coerceAtLeast(0)) {
+            guideViewRef
+                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.LEFT)
+                ?.let { area -> guideViewRef?.onBrushDetected(area, isValidMotion = true) }
+        }
+        lastLeftStrokeCount = brushing.leftStrokes
+    }
+
+    LaunchedEffect(brushing.centerStrokes, guideViewRef) {
+        val delta = brushing.centerStrokes - lastCenterStrokeCount
+        repeat(delta.coerceAtLeast(0)) {
+            guideViewRef
+                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.CENTER)
+                ?.let { area -> guideViewRef?.onBrushDetected(area, isValidMotion = true) }
+        }
+        lastCenterStrokeCount = brushing.centerStrokes
+    }
+
+    LaunchedEffect(brushing.rightStrokes, guideViewRef) {
+        val delta = brushing.rightStrokes - lastRightStrokeCount
+        repeat(delta.coerceAtLeast(0)) {
+            guideViewRef
+                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.RIGHT)
+                ?.let { area -> guideViewRef?.onBrushDetected(area, isValidMotion = true) }
+        }
+        lastRightStrokeCount = brushing.rightStrokes
+    }
+
     val elapsed = brushing.elapsedSec
     val total = GameCatalog.SESSION_DURATION_SEC
 
@@ -1106,67 +1175,87 @@ private fun BrushingScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .weight(1.2f)
+                .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFFD8EBFF)),
         ) {
-            Text(
-                "Elapsed: ${formatSec(elapsed)} / ${formatSec(total)}",
-                fontWeight = FontWeight.Bold,
-            )
-            LinearProgressIndicator(
-                progress = { elapsed / total.toFloat() },
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(14.dp)
-                    .clip(RoundedCornerShape(12.dp)),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(220.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFFD8EBFF)),
-                contentAlignment = Alignment.Center,
+                    .fillMaxSize()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (targetBitmap != null) {
-                    Image(
-                        bitmap = targetBitmap,
-                        contentDescription = target.name,
-                        modifier = Modifier.fillMaxSize(),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Elapsed: ${formatSec(elapsed)} / ${formatSec(total)}",
+                        fontWeight = FontWeight.Bold,
                     )
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "Purification ${brushing.purification}/3",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "L ${brushing.leftStrokes}/50  C ${brushing.centerStrokes}/50  R ${brushing.rightStrokes}/50",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF4C5F72),
+                        )
+                    }
                 }
-                FoamOverlay(
-                    leftProgress = brushing.leftStrokes / 50f,
-                    centerProgress = brushing.centerStrokes / 50f,
-                    rightProgress = brushing.rightStrokes / 50f,
+                LinearProgressIndicator(
+                    progress = { elapsed / total.toFloat() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(12.dp)),
                 )
-            }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFFD8EBFF)),
+                ) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { context ->
+                            BrushingGuideView(context).apply {
+                                guideViewRef = this
+                                bindCharacter(guideCharacter)
+                                onGuidePresentationFinished = {}
+                                onCleaningMissionFinished = {}
+                            }
+                        },
+                        update = { guideView ->
+                            guideViewRef = guideView
+                            guideView.bindCharacter(guideCharacter)
+                            if (brushing.active) {
+                                guideView.startGuide(newSessionKey = brushing.sessionId.toString())
+                            } else {
+                                guideView.resetGuide()
+                            }
+                        },
+                    )
 
-            Text("Purification: ${brushing.purification}/3")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ZonePill("L ${brushing.leftStrokes}/50", brushing.leftDone)
-                ZonePill("C ${brushing.centerStrokes}/50", brushing.centerDone)
-                ZonePill("R ${brushing.rightStrokes}/50", brushing.rightDone)
-            }
-
-            Text(
-                text = "MediaPipe status: $trackerStatus",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF4C5F72),
-            )
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (!brushing.active) {
-                    Button(onClick = { viewModel.startSession() }) {
-                        Text("Restart")
+                    if (!brushing.active) {
+                        Button(
+                            onClick = { viewModel.startSession() },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(12.dp),
+                        ) {
+                            Text("Restart")
+                        }
                     }
                 }
             }
@@ -1174,7 +1263,7 @@ private fun BrushingScreen(
 
         Box(
             modifier = Modifier
-                .weight(0.8f)
+                .weight(1f)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(Color(0xFF102033)),
@@ -1221,6 +1310,16 @@ private fun BrushingScreen(
                     text = "face: ${faceOverlay.isDetected} x=${faceOverlay.centerX} y=${faceOverlay.centerY} w=${faceOverlay.faceWidth} r=${faceOverlay.rotation}",
                     color = Color.White,
                 )
+                Text(
+                    text = "MediaPipe status: $trackerStatus",
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(16.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
                 // 화면 좌측 상단에 실시간 성능 수치 띄우기
                 Text(
                     text = "FPS: $fps \nFrame Time: ${frameProcessingTime}ms",
@@ -1233,36 +1332,16 @@ private fun BrushingScreen(
                         .padding(8.dp)
                 )
 
-                val filterBitmap = rememberImageBitmap("characters_filter/AquaFilter.png")
-                if (filterBitmap != null && faceOverlay.isDetected) {
-                    BoxWithConstraints(Modifier.fillMaxSize()) {
-                        val scope = this
-                        val aspect = filterBitmap.width.toFloat() / filterBitmap.height.toFloat()
+                //CharacterHatOverlay(
+                //    faceOverlay = faceOverlay,
+                //    characterId = target.id,
+                //    modifier    = Modifier.fillMaxSize(),
+                //)
 
-                        val filterWidth = maxWidth * faceOverlay.filterWidthFraction
-                        val filterHeight = filterWidth / aspect
+                // region DEBUG
+                FilterDebugOverlay(realFaceOverlay = faceOverlay, currentCharacterId = target.characterId.toString())
+                // endregion DEBUG
 
-                        Image(
-                            bitmap = filterBitmap,
-                            contentDescription = "Face filter",
-                            modifier = Modifier
-                                .size(width = filterWidth, height = filterHeight)
-                                .graphicsLayer {
-                                    // 트래커에서 보정된 centerX, centerY 사용
-                                    translationX =
-                                        (maxWidth.toPx() * faceOverlay.centerX) - (size.width / 2f)
-                                    translationY =
-                                        (maxHeight.toPx() * faceOverlay.centerY) - size.height + (size.height * 0.1f)
-
-                                    // 트래커에서 이미 90도 보정을 마쳤으므로 그대로 사용
-                                    rotationZ = faceOverlay.rotation
-                                    transformOrigin =
-                                        androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                                },
-                            contentScale = ContentScale.FillBounds,
-                        )
-                    }
-                }
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Camera permission required.", color = Color.White)
@@ -1351,6 +1430,15 @@ private fun formatSec(sec: Int): String {
     val m = sec / 60
     val s = sec % 60
     return String.format(Locale.US, "%02d:%02d", m, s)
+}
+
+private fun String.toGuideImageModel(): String? {
+    val trimmed = trim()
+    if (trimmed.isEmpty()) return null
+    return when {
+        trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
+        else -> "file:///android_asset/$trimmed"
+    }
 }
 
 private fun birthDateToEpochMillis(birthDate: String): Long {

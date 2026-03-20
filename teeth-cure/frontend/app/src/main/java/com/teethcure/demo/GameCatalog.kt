@@ -20,6 +20,20 @@ object GameCatalog {
     const val STROKES_PER_ZONE = 50
     const val SESSION_DURATION_SEC = 120
 
+    private val unveilRegionOrder = listOf(1L, 2L, 3L, 4L)
+    // DB seed 기준 다음 언락 순서.
+    // Region 1: 5 스파키스 -> 3 민티스 -> 2 버블티스 -> 1 아쿠아티스 -> 6 써니티스 -> 4 소다티스
+    // Region 2: 9 피치티스 -> 7 베리티스 -> 10 슈가티스 -> 11 태피티스 -> 8 체리티스
+    // Region 3: 13 글리머티스 -> 12 크리스탈티스 -> 14 솔티스 -> 15 샤이닝티스
+    // Region 4: 18 룰리티스 -> 19 멜로디스 -> 16 듀이티스 -> 20 밀키티스 -> 17 가드티스
+    // Region 5는 현재 다음 언락 가이드 순서에서 제외.
+    private val unveilCharacterIdsInOrder = listOf(
+        5L, 3L, 2L, 1L, 6L, 4L,
+        9L, 7L, 10L, 11L, 8L,
+        13L, 12L, 14L, 15L,
+        18L, 19L, 16L, 20L, 17L,
+    )
+
     val regions = listOf(
         RegionInfo(
             id = 1L,
@@ -54,4 +68,35 @@ object GameCatalog {
     )
 
     fun regionById(regionId: Long): RegionInfo? = regions.firstOrNull { it.id == regionId }
+
+    fun nextUnveilCharacter(
+        characters: List<CharacterInfo>,
+        unlockedCharacterIds: Set<Long>,
+    ): CharacterInfo? {
+        val orderedCharacters = charactersByUnveilOrder(characters)
+        return orderedCharacters.firstOrNull { it.characterId !in unlockedCharacterIds }
+    }
+
+    fun charactersByUnveilOrder(characters: List<CharacterInfo>): List<CharacterInfo> {
+        val ordered = buildList {
+            val byId = characters.associateBy { it.characterId }
+
+            unveilCharacterIdsInOrder.forEach { characterId ->
+                byId[characterId]?.let(::add)
+            }
+
+            characters
+                .filterNot { candidate -> any { it.characterId == candidate.characterId } }
+                .sortedWith(
+                    compareBy<CharacterInfo> { character ->
+                        unveilRegionOrder.indexOf(character.regionId).let { index ->
+                            if (index == -1) Int.MAX_VALUE else index
+                        }
+                    }.thenBy { it.regionId }.thenBy { it.characterId },
+                )
+                .forEach(::add)
+        }
+
+        return ordered
+    }
 }

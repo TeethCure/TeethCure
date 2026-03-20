@@ -26,6 +26,7 @@ enum class AuthMode {
 
 data class BrushingState(
     val targetCharacterId: Long,
+    val sessionId: Long = 0L,
     val leftStrokes: Int = 0,
     val centerStrokes: Int = 0,
     val rightStrokes: Int = 0,
@@ -597,6 +598,7 @@ class TeethCureViewModel(
                 selectedTab = AppTab.Brushing,
                 brushing = BrushingState(
                     targetCharacterId = state.brushing.targetCharacterId,
+                    sessionId = System.currentTimeMillis(),
                     active = true,
                 ),
             )
@@ -663,7 +665,7 @@ class TeethCureViewModel(
     }
 
     private fun nextLockedCharacter(characters: List<CharacterInfo>, unlocked: Set<Long>): Long? {
-        return characters.firstOrNull { it.characterId !in unlocked }?.characterId
+        return GameCatalog.nextUnveilCharacter(characters, unlocked)?.characterId
     }
 
     private fun currentExpectedZone(brushing: BrushingState): MouthZone {
@@ -679,8 +681,14 @@ class TeethCureViewModel(
         currentTargetId: Long,
     ): Long {
         if (characters.isEmpty()) return -1L
-        if (characters.any { it.characterId == currentTargetId }) return currentTargetId
-        return characters.firstOrNull { it.isDefault }?.characterId ?: characters.first().characterId
+        val currentCharacter = characters.firstOrNull { it.characterId == currentTargetId }
+        if (currentCharacter != null) return currentTargetId
+        return GameCatalog.nextUnveilCharacter(
+            characters = characters,
+            unlockedCharacterIds = _uiState.value.unlockedCharacterIds,
+        )?.characterId
+            ?: characters.firstOrNull { it.isDefault }?.characterId
+            ?: characters.first().characterId
     }
 
     private fun updateCreateError(message: String) {
