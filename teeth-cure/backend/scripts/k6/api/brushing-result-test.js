@@ -63,7 +63,7 @@ export default function (users) {
   const url = `${CONFIG.BASE_URL}/api/brushing/result`;
   const payload = JSON.stringify({
     profileId: randomProfileId.toString(),
-    characterId: "4",
+    characterId: "6",
     durationSec: "180",
     purificationPercent: "100"
   });
