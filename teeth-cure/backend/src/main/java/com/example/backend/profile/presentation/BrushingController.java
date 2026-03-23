@@ -5,6 +5,7 @@ import static com.example.backend.profile.presentation.dto.BrushingDtos.Brushing
 import static com.example.backend.profile.presentation.dto.BrushingDtos.BrushingLogListResponse;
 
 import com.example.backend.profile.application.BrushingService;
+import com.example.backend.profile.presentation.dto.BrushingDtos.BrushingSessionResponse;
 import com.example.backend.profile.presentation.dto.BrushingDtos.lastBrushingTime;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @Controller
 @RequiredArgsConstructor
@@ -22,6 +24,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class BrushingController {
 
     private final BrushingService brushingService;
+
+    @GetMapping("/ready")
+    public ResponseEntity<BrushingSessionResponse> getBrushingSession(
+            @RequestParam @Valid Long profileId
+    ) {
+        return ResponseEntity.ok(brushingService.createBrushingSession(profileId));
+    }
 
     //해당 프로필의 마지막 양치 시간 조회
     @GetMapping("/status/{profileId}")
