@@ -5,6 +5,22 @@
     android:layout_height="match_parent"
     android:background="#D8EBFF">
 
+    <FrameLayout
+        android:id="@+id/toothBackOverlayContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <FrameLayout
+            android:id="@+id/backPersistentGermLayer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <FrameLayout
+            android:id="@+id/backFoamLayer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </FrameLayout>
+
     <ImageView
         android:id="@+id/toothImageView"
         android:layout_width="match_parent"
