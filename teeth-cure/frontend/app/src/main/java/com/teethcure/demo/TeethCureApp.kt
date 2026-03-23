@@ -61,7 +61,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -85,6 +84,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -98,8 +98,8 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
 import androidx.compose.runtime.mutableIntStateOf
-//import com.teethcure.demo.filter.CharacterHatOverlay
-import com.teethcure.demo.filter.FilterDebugOverlay
+import com.teethcure.demo.filter.PngFilterOverlay
+import com.teethcure.demo.filter.config.FilterAnimConfigs
 import com.teethcure.demo.guide.BrushingGuideDefaults
 import com.teethcure.demo.guide.BrushingGuideView
 import com.teethcure.demo.guide.CharacterUiModel
@@ -1249,8 +1249,6 @@ private fun BrushingScreen(
         return
     }
     var cameraGranted by rememberCameraPermissionState()
-    var debugSkeleton by remember { mutableStateOf(SkeletonFrame.Empty) }
-    var trackerStatus by remember { mutableStateOf("Initializing") }
     var guideViewRef by remember { mutableStateOf<BrushingGuideView?>(null) }
     val context = LocalContext.current
     val guideCharacter = remember(target.characterId, target.imageUrl) {
@@ -1266,10 +1264,6 @@ private fun BrushingScreen(
     val faceTracker = remember(context) { MediaPipeFaceTracker(context) }
 
 
-    var frameProcessingTime by remember {  mutableLongStateOf(0L) }
-    var fps by remember {mutableIntStateOf(0)}
-    var frameCount by remember {mutableIntStateOf(0)}
-    var lastFpsTime by remember {mutableLongStateOf(System.currentTimeMillis())}
     var lastLeftStrokeCount by remember { mutableIntStateOf(0) }
     var lastCenterStrokeCount by remember { mutableIntStateOf(0) }
     var lastRightStrokeCount by remember { mutableIntStateOf(0) }
@@ -1278,23 +1272,18 @@ private fun BrushingScreen(
         if (brushing.active) {
             tracker.start(
                 onStrokeDetected = { zone -> viewModel.applyStroke(zone) },
-                onSkeletonDetected = { frame -> debugSkeleton = frame },
-                onStatusChanged = { status -> trackerStatus = status },
             )
             // MediaPipe FaceLandmarker를 초기화하고, 얼굴 좌표를 받을 콜백을 등록
             faceTracker.start(
                 onFaceDetected = { state -> faceOverlay = state },
-                onStatusChanged = { status -> trackerStatus = status },
             )
         } else {
             tracker.stop()
-            debugSkeleton = SkeletonFrame.Empty
             faceTracker.stop()
             faceOverlay = FaceOverlayState()
         }
         onDispose {
             tracker.stop()
-            debugSkeleton = SkeletonFrame.Empty
             faceTracker.stop()
             faceOverlay = FaceOverlayState()
         }
@@ -1448,75 +1437,52 @@ private fun BrushingScreen(
                 CameraPreview(
                     modifier = Modifier.fillMaxSize(),
                     onFrame = { imageProxy ->
-                        // 프레임 처리 시작 시간 기록
-                        val startTime = System.nanoTime()
-
                         try {
-                            tracker.processFrame(imageProxy, isFrontCamera = true)
                             faceTracker.processFrame(imageProxy, isFrontCamera = true)
+                            tracker.processFrame(imageProxy, isFrontCamera = true)
                         } finally {
                             imageProxy.close()
                         }
-
-                        // 프레임 처리 완료 시간 계산
-                        val endTime = System.nanoTime()
-                        val durationMs = (endTime - startTime) / 1_000_000L
-
-                        // 1초마다 FPS 갱신
-                        frameCount++
-                        val now = System.currentTimeMillis()
-                        if (now - lastFpsTime >= 1000L){
-                            fps = frameCount
-                            frameCount = 0
-                            lastFpsTime = now
-                        }
-
-                        // 상태 업데이트
-                        frameProcessingTime = durationMs
-
-                        android.util.Log.e("Performance", "UI Frame Process: ${durationMs}ms | FPS: $fps")
                     }
                 )
-                SkeletonOverlay(
-                    frame = debugSkeleton,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                val filterId = FilterAnimConfigs.getConfigByDbId(target.characterId)?.characterId
+                if (filterId != null) {
+                    PngFilterOverlay(
+                        faceOverlay = faceOverlay,
+                        characterId = filterId,
+                        modifier    = Modifier.fillMaxSize(),
+                    )
+                }
 
-                Text(
-                    text = "face: ${faceOverlay.isDetected} x=${faceOverlay.centerX} y=${faceOverlay.centerY} w=${faceOverlay.faceWidth} r=${faceOverlay.rotation}",
-                    color = Color.White,
-                )
-                Text(
-                    text = "MediaPipe status: $trackerStatus",
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(16.dp)
-                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-                // 화면 좌측 상단에 실시간 성능 수치 띄우기
-                Text(
-                    text = "FPS: $fps \nFrame Time: ${frameProcessingTime}ms",
-                    color = Color(0xFFFF5252), // 눈에 띄는 빨간색
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(16.dp)
-                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                        .padding(8.dp)
-                )
 
-                //CharacterHatOverlay(
-                //    faceOverlay = faceOverlay,
-                //    characterId = target.id,
-                //    modifier    = Modifier.fillMaxSize(),
-                //)
-
-                // region DEBUG
-                FilterDebugOverlay(realFaceOverlay = faceOverlay, currentCharacterId = target.characterId.toString())
-                // endregion DEBUG
+                if (!faceOverlay.isDetected) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = "😊",
+                                fontSize = 64.sp,
+                            )
+                            Text(
+                                text = "카메라에 얼굴을 비춰주세요",
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .background(
+                                        Color.Black.copy(alpha = 0.5f),
+                                        RoundedCornerShape(12.dp),
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
 
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
