@@ -2,8 +2,6 @@ import http from 'k6/http';
 import {check, sleep} from 'k6';
 import {CONFIG} from '../common/config.js';
 
-// 💡 포트폴리오용 '배포 단절' 캡처를 위한 옵션
-// 부하는 100명으로 가볍게 유지하고, 서버가 죽었다가 살아나는 과정을 다 담기 위해 4분으로 넉넉히 설정합니다.
 export const options = {
   vus: 100,
   duration: '4m',
@@ -57,7 +55,6 @@ export default function (users) {
   const randomProfileId = randomUser.profileIds[Math.floor(
       Math.random() * randomUser.profileIds.length)];
 
-  // 💡 GET 요청 URL 구성 (Path Variable 적용)
   const url = `${CONFIG.BASE_URL}/api/brushing/status/${randomProfileId}`;
 
   const params = {
@@ -66,7 +63,6 @@ export default function (users) {
     },
   };
 
-  // 💡 GET 메서드로 호출 (payload 없음)
   const res = http.get(url, params);
 
   // 에러 발생 시 디버깅용 출력 (서버 재시작 시 여기서 에러가 쏟아질 예정입니다!)
