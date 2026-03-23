@@ -248,7 +248,7 @@ class BrushingGuideView @JvmOverloads constructor(
         temporaryGermView.visibility = View.VISIBLE
         temporaryGermView.alpha = 1f
         temporaryGermView.animate().cancel()
-        placeViewByPx(temporaryGermView, startCenterX, startCenterY, 0.08f)
+        placeViewByPx(temporaryGermView, startCenterX, startCenterY, 0.1f)
         temporaryGermView.scaleX = 0.8f
         temporaryGermView.scaleY = 0.8f
         val halfWidth = temporaryGermView.layoutParams.width / 2f
@@ -516,66 +516,71 @@ class BrushingGuideView @JvmOverloads constructor(
     private fun landingCentersForArea(targetArea: TargetArea): List<Pair<Float, Float>> {
         return when (targetArea) {
             TargetArea.CLOSED_RIGHT -> listOf(
-                0.95f to 0.70f,
+                0.95f to 0.66f,
                 0.95f to 0.90f,
-                0.90f to 0.70f,
+                0.90f to 0.66f,
                 0.90f to 0.90f,
-                0.85f to 0.70f,
+                0.85f to 0.66f,
                 0.85f to 0.90f,
-                0.80f to 0.70f,
+                0.80f to 0.66f,
                 0.80f to 0.90f,
-                0.75f to 0.70f,
+                0.75f to 0.66f,
                 0.75f to 0.90f,
-                0.70f to 0.70f,
-                0.70f to 0.90f,
-                0.65f to 0.70f,
-                0.65f to 0.90f,
-                0.60f to 0.70f,
-                0.60f to 0.90f,
             )
             TargetArea.CLOSED_CENTER -> listOf(
-                0.60f to 0.70f,
+                0.60f to 0.66f,
                 0.60f to 0.90f,
-                0.55f to 0.70f,
+                0.55f to 0.66f,
                 0.55f to 0.90f,
-                0.50f to 0.70f,
+                0.50f to 0.66f,
                 0.50f to 0.90f,
-                0.45f to 0.70f,
+                0.45f to 0.66f,
                 0.45f to 0.90f,
-                0.40f to 0.70f,
+                0.40f to 0.66f,
                 0.40f to 0.90f,
-                0.35f to 0.70f,
-                0.35f to 0.90f,
-                0.30f to 0.70f,
-                0.30f to 0.90f,
             )
             TargetArea.CLOSED_LEFT -> listOf(
-                0.30f to 0.70f,
+                0.35f to 0.66f,
+                0.35f to 0.90f,
+                0.30f to 0.66f,
                 0.30f to 0.90f,
-                0.25f to 0.70f,
+                0.25f to 0.66f,
                 0.25f to 0.90f,
-                0.20f to 0.70f,
+                0.20f to 0.66f,
                 0.20f to 0.90f,
-                0.15f to 0.70f,
+                0.15f to 0.66f,
                 0.15f to 0.90f,
-                0.10f to 0.70f,
+                0.10f to 0.66f,
                 0.10f to 0.90f,
             )
             TargetArea.OPEN_LOWER_RIGHT_MOLAR -> listOf(
-                0.95f to 0.65f,
-                0.93f to 0.70f,
-                0.91f to 0.75f,
-                0.89f to 0.80f,
-                0.79f to 0.85f,
-                0.72f to 0.90f,
+                0.82f to 0.65f,
+                0.87f to 0.65f,
+                0.81f to 0.70f,
+                0.86f to 0.70f,
+                0.80f to 0.75f,
+                0.85f to 0.75f,
+                0.79f to 0.80f,
+                0.84f to 0.80f,
+                0.78f to 0.85f,
+                0.83f to 0.85f,
+                0.77f to 0.90f,
+                0.82f to 0.90f,
             )
             TargetArea.OPEN_LOWER_CENTER_INNER -> listOf(
-                0.62f to 0.90f,
-                0.50f to 0.90f,
-                0.38f to 0.90f,
+                0.70f to 0.85f,
+                0.65f to 0.85f,
+                0.60f to 0.85f,
+                0.55f to 0.85f,
+                0.50f to 0.85f,
+                0.45f to 0.85f,
+                0.40f to 0.85f,
+                0.35f to 0.85f,
+                0.30f to 0.85f,
+                0.25f to 0.85f,
             )
             TargetArea.OPEN_LOWER_LEFT_MOLAR -> listOf(
-                0.28f to 0.90f,
+                0.30f to 0.90f,
                 0.21f to 0.85f,
                 0.14f to 0.80f,
             )

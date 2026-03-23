@@ -67,15 +67,15 @@ object BrushingGuideDefaults {
 
     val areaVisualSpecs: Map<TargetArea, TargetAreaVisualSpec> = mapOf(
         // Placeholder ratio values. Fine-tune these against the real tooth artwork.
-        TargetArea.CLOSED_RIGHT to TargetAreaVisualSpec(0.76f, 0.55f, 0.10f),
-        TargetArea.CLOSED_CENTER to TargetAreaVisualSpec(0.50f, 0.57f, 0.10f),
-        TargetArea.CLOSED_LEFT to TargetAreaVisualSpec(0.24f, 0.55f, 0.10f),
-        TargetArea.OPEN_LOWER_RIGHT_MOLAR to TargetAreaVisualSpec(0.78f, 0.71f, 0.11f),
-        TargetArea.OPEN_LOWER_CENTER_INNER to TargetAreaVisualSpec(0.50f, 0.72f, 0.10f),
-        TargetArea.OPEN_LOWER_LEFT_MOLAR to TargetAreaVisualSpec(0.22f, 0.71f, 0.11f),
-        TargetArea.OPEN_UPPER_RIGHT_MOLAR to TargetAreaVisualSpec(0.78f, 0.31f, 0.11f),
-        TargetArea.OPEN_UPPER_CENTER_INNER to TargetAreaVisualSpec(0.50f, 0.30f, 0.10f),
-        TargetArea.OPEN_UPPER_LEFT_MOLAR to TargetAreaVisualSpec(0.22f, 0.31f, 0.11f),
+        TargetArea.CLOSED_RIGHT to TargetAreaVisualSpec(0.76f, 0.55f, 0.2f),
+        TargetArea.CLOSED_CENTER to TargetAreaVisualSpec(0.50f, 0.57f, 0.2f),
+        TargetArea.CLOSED_LEFT to TargetAreaVisualSpec(0.24f, 0.55f, 0.2f),
+        TargetArea.OPEN_LOWER_RIGHT_MOLAR to TargetAreaVisualSpec(0.78f, 0.71f, 0.2f),
+        TargetArea.OPEN_LOWER_CENTER_INNER to TargetAreaVisualSpec(0.50f, 0.72f, 0.2f),
+        TargetArea.OPEN_LOWER_LEFT_MOLAR to TargetAreaVisualSpec(0.22f, 0.71f, 0.2f),
+        TargetArea.OPEN_UPPER_RIGHT_MOLAR to TargetAreaVisualSpec(0.78f, 0.31f, 0.2f),
+        TargetArea.OPEN_UPPER_CENTER_INNER to TargetAreaVisualSpec(0.50f, 0.30f, 0.2f),
+        TargetArea.OPEN_UPPER_LEFT_MOLAR to TargetAreaVisualSpec(0.22f, 0.31f, 0.2f),
     )
 
     val sampleSteps: List<GuideStep> = listOf(
