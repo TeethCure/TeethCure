@@ -200,12 +200,11 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             onStartBrushing = viewModel::startSession,
                             onOpenWorldMap = { viewModel.selectTab(AppTab.WorldMap) },
                             onOpenCollection = { viewModel.selectTab(AppTab.Collection) },
-                            onOpenMyPage = { viewModel.selectTab(AppTab.MyPage) },
-                            onOpenInstructions = viewModel::openInstructions,
                             onOpenMyPage = {
                                 myPageDestination = MyPageDestination.Overview
                                 viewModel.selectTab(AppTab.MyPage)
                             },
+                            onOpenInstructions = viewModel::openInstructions,
                         )
 
                         AppTab.MyPage -> if (myPageDestination == MyPageDestination.Gallery) {
@@ -224,6 +223,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
 
                         AppTab.WorldMap -> WorldMapScreen(
                             uiState = uiState,
+                            onBack = { viewModel.selectTab(AppTab.Main) },
                         )
 
                         AppTab.Brushing -> BrushingScreen(viewModel = viewModel, uiState = uiState)
@@ -1104,6 +1104,7 @@ private fun ProfileSelectionScreen(
 @Composable
 private fun WorldMapScreen(
     uiState: AppUiState,
+    onBack: () -> Unit,
 ) {
     val characters = uiState.characterCatalog.characters
     val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
@@ -1177,6 +1178,16 @@ private fun WorldMapScreen(
                 .fillMaxSize()
                 .padding(horizontal = 12.dp, vertical = 20.dp),
         ) {
+            TextButton(
+                onClick = onBack,
+            ) {
+                Text(
+                    text = "< 뒤로가기",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "TeethTeeth Kingdom",
                 style = MaterialTheme.typography.headlineSmall,
