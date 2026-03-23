@@ -25,7 +25,7 @@ public class CharacterService {
 
     //해당 프로필이 보유한 캐릭터 ID 목록 조회
     @Transactional(readOnly = true)
-    public List<Integer> getProfileCharacters(Long profileId) {
+    public List<Long> getProfileCharacters(Long profileId) {
         //프로필 ID 검사
         profileRepository.getByProfileId(profileId);
 
@@ -38,7 +38,7 @@ public class CharacterService {
 
     //캐릭터 상세 조회
     @Transactional(readOnly = true)
-    public Character getCharacterInfo(Long profileId, int characterId) {
+    public Character getCharacterInfo(Long profileId, Long characterId) {
         profileRepository.getByProfileId(profileId);
 
         //해당 캐릭터 획득 여부 확인
@@ -55,7 +55,7 @@ public class CharacterService {
 
     //메인 캐릭터 등록
     @Transactional
-    public void changeMainCharacter(Long profileId, int characterId) {
+    public void changeMainCharacter(Long profileId, Long characterId) {
         profileRepository.getByProfileId(profileId);
 
         ProfileCharacter pc =
@@ -74,12 +74,12 @@ public class CharacterService {
 
     //구출하지 않은 캐릭터 ID 목록 조회
     @Transactional(readOnly = true)
-    public List<Integer> getUnlockableCharacters(Long profileId) {
+    public List<Long> getUnlockableCharacters(Long profileId) {
         profileRepository.getByProfileId(profileId);
 
         List<ProfileCharacter> owned = profileCharacterRepository.findByProfile_profileId(
                 profileId);
-        Set<Integer> ownedIds = new HashSet<>();
+        Set<Long> ownedIds = new HashSet<>();
         for (ProfileCharacter pc : owned) {
             ownedIds.add(pc.getCharacter().getCharacterId());
         }
@@ -104,7 +104,7 @@ public class CharacterService {
 
     //새 캐릭터 추가
     @Transactional
-    public ProfileCharacter unlockNewCharacter(Long profileId, int characterId) {
+    public ProfileCharacter unlockNewCharacter(Long profileId, Long characterId) {
         Profile profile = profileRepository.getByProfileId(profileId);
 
         ProfileCharacter pc =
