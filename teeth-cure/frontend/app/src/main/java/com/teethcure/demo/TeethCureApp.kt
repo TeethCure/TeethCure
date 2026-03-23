@@ -44,17 +44,19 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -202,6 +204,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                 myPageDestination = MyPageDestination.Overview
                                 viewModel.selectTab(AppTab.MyPage)
                             },
+                            onOpenInstructions = viewModel::openInstructions,
                         )
 
                         AppTab.MyPage -> if (myPageDestination == MyPageDestination.Gallery) {
@@ -220,10 +223,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
 
                         AppTab.WorldMap -> WorldMapScreen(
                             uiState = uiState,
-                            onStartBrushing = viewModel::startSession,
-                            onChangeProfile = viewModel::resetSelectedProfile,
-                            onOpenInstructions = viewModel::openInstructions,
-                            onRetryCharacters = viewModel::loadCharacters,
+                            onBack = { viewModel.selectTab(AppTab.Main) },
                         )
 
                         AppTab.Brushing -> BrushingScreen(viewModel = viewModel, uiState = uiState)
@@ -239,6 +239,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainScreen(
     uiState: AppUiState,
@@ -246,6 +247,7 @@ private fun MainScreen(
     onOpenWorldMap: () -> Unit,
     onOpenCollection: () -> Unit,
     onOpenMyPage: () -> Unit,
+    onOpenInstructions: () -> Unit,
 ) {
     val mainCharacter = uiState.mainCharacter
 
@@ -261,6 +263,25 @@ private fun MainScreen(
                 .fillMaxWidth()
                 .statusBarsPadding(),
         ) {
+            TooltipBox(
+                positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                tooltip = {
+                    PlainTooltip {
+                        Text("사용 시 유의사항")
+                    }
+                },
+                state = rememberTooltipState(),
+                modifier = Modifier.align(Alignment.TopStart),
+            ) {
+                Button(
+                    onClick = onOpenInstructions,
+                    modifier = Modifier.size(56.dp),
+                    shape = CircleShape,
+                ) {
+                    Text("i")
+                }
+            }
+
             Column(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1083,10 +1104,7 @@ private fun ProfileSelectionScreen(
 @Composable
 private fun WorldMapScreen(
     uiState: AppUiState,
-    onStartBrushing: () -> Unit,
-    onChangeProfile: () -> Unit,
-    onRetryCharacters: () -> Unit,
-    onOpenInstructions: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val characters = uiState.characterCatalog.characters
     val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
@@ -1101,141 +1119,91 @@ private fun WorldMapScreen(
         WorldPlacement(regionIndex = 3, widthFraction = 0.39f, xFraction = 0.56f, yFraction = 0.30f),
         WorldPlacement(regionIndex = 4, widthFraction = 0.40f, xFraction = 0.56f, yFraction = 0.60f),
     )
-    var showSettingsMenu by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(12.dp),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = uiState.selectedProfile?.name ?: "",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "현재 선택된 프로필",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF486277),
-                    )
-                }
-                Button(onClick = onChangeProfile) {
-                    Text("프로필 변경")
-                }
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (backgroundBitmap == null || toothBitmap == null || regionBitmaps.any { (_, bitmap) -> bitmap == null }) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Loading map...")
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "TeethKeeth Kingdom",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
+        } else {
+            Image(
+                bitmap = backgroundBitmap,
+                contentDescription = "World background",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
             )
-            Text(
-                text = "해금한 캐릭터가 많아질수록 월드맵이 선명해집니다.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFF3E5E7A),
-            )
-            Spacer(modifier = Modifier.height(12.dp))
 
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(2.dp, Color(0xFFB8D3EB), RoundedCornerShape(16.dp))
-                    .background(Color.White),
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 20.dp),
             ) {
-                if (backgroundBitmap == null || toothBitmap == null || regionBitmaps.any { (_, bitmap) -> bitmap == null }) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Loading map...")
-                    }
-                } else {
-                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                        val scope = this
-                        val grayMatrix = ColorMatrix().apply { setToSaturation(0f) }
+                val scope = this
+                val grayMatrix = ColorMatrix().apply { setToSaturation(0f) }
+                val verticalShift = scope.maxHeight * 0.08f
 
-                        Image(
-                            bitmap = backgroundBitmap,
-                            contentDescription = "World background",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
+                worldPlacements.forEach { placement ->
+                    val region = GameCatalog.regions[placement.regionIndex]
+                    val bitmap = regionBitmaps[placement.regionIndex].second!!
+                    val regionCharacters = characters.filter { it.regionId == region.id }
+                    val isRegionUnlocked = regionCharacters.isNotEmpty() &&
+                        regionCharacters.all { it.characterId in uiState.unlockedCharacterIds }
 
-                        worldPlacements.forEach { placement ->
-                            val region = GameCatalog.regions[placement.regionIndex]
-                            val bitmap = regionBitmaps[placement.regionIndex].second!!
-                            val regionCharacters = characters.filter { it.regionId == region.id }
-                            val isRegionUnlocked = regionCharacters.isNotEmpty() &&
-                                regionCharacters.all { it.characterId in uiState.unlockedCharacterIds }
-
-                            Image(
-                                bitmap = bitmap,
-                                contentDescription = region.name,
-                                modifier = Modifier
-                                    .fillMaxWidth(placement.widthFraction)
-                                    .offset(
-                                        x = scope.maxWidth * placement.xFraction,
-                                        y = scope.maxHeight * placement.yFraction,
-                                    ),
-                                colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
-                            )
-                        }
-
-                        Image(
-                            bitmap = toothBitmap,
-                            contentDescription = "Center tooth",
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .fillMaxWidth(0.11f),
-                        )
-                    }
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = region.name,
+                        modifier = Modifier
+                            .fillMaxWidth(placement.widthFraction)
+                            .offset(
+                                x = scope.maxWidth * placement.xFraction,
+                                y = (scope.maxHeight * placement.yFraction) + verticalShift,
+                            ),
+                        colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
+                    )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            Text("Progress: ${uiState.unlockedCharacterIds.size}/${characters.size}")
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(
-                onClick = onStartBrushing,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("양치 시작")
+                Image(
+                    bitmap = toothBitmap,
+                    contentDescription = "Center tooth",
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = verticalShift)
+                        .fillMaxWidth(0.11f),
+                )
             }
         }
 
-        Box(
+        Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(bottom = 12.dp),
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 20.dp),
         ) {
-            Button(
-                onClick = { showSettingsMenu = true },
-                shape = CircleShape,
-                modifier = Modifier.size(56.dp),
+            TextButton(
+                onClick = onBack,
             ) {
-                Text("⚙")
-            }
-
-            DropdownMenu(
-                expanded = showSettingsMenu,
-                onDismissRequest = { showSettingsMenu = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text("사용 시 유의사항 다시 보기") },
-                    onClick = {
-                        showSettingsMenu = false
-                        onOpenInstructions()
-                    },
+                Text(
+                    text = "< 뒤로가기",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
                 )
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "TeethTeeth Kingdom",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+            Text(
+                text = "월드맵 설명",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.92f),
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = "Progress: ${uiState.unlockedCharacterIds.size}/${characters.size}",
+                color = Color.White,
+            )
         }
     }
 }
