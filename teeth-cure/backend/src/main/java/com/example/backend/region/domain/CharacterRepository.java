@@ -13,12 +13,12 @@ public interface CharacterRepository extends JpaRepository<Character, Long> {
 
     List<Character> findByRegion_RegionId(Long regionId);
 
-    default Character getByCharacterId(int characterId) {
+    default Character getByCharacterId(Long characterId) {
         return findByCharacterId(characterId).orElseThrow(
                 () -> new GlobalException(CharacterExceptionCode.CHARACTER_NOT_FOUND));
     }
 
-    Optional<Character> findByCharacterId(int characterId);
+    Optional<Character> findByCharacterId(Long characterId);
 
     default Character getByIsDefaultTrue() {
         return findByIsDefaultTrue().orElseThrow(

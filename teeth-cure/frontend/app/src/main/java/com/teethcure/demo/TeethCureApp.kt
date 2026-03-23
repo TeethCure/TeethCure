@@ -26,9 +26,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -42,26 +44,25 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -85,9 +86,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -97,8 +100,8 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
 import androidx.compose.runtime.mutableIntStateOf
-//import com.teethcure.demo.filter.CharacterHatOverlay
-import com.teethcure.demo.filter.FilterDebugOverlay
+import com.teethcure.demo.filter.PngFilterOverlay
+import com.teethcure.demo.filter.config.FilterAnimConfigs
 import com.teethcure.demo.guide.BrushingGuideDefaults
 import com.teethcure.demo.guide.BrushingGuideView
 import com.teethcure.demo.guide.CharacterUiModel
@@ -110,11 +113,19 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val isInitialLoading = uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
     var hasMetMinimumSplashDuration by remember { mutableStateOf(false) }
+    var myPageDestination by rememberSaveable { mutableStateOf(MyPageDestination.Overview) }
 
     LaunchedEffect(uiState.brushing.resultMessage) {
         uiState.brushing.resultMessage?.let { message ->
             snackbarHostState.showSnackbar(message)
             viewModel.resetResultMessage()
+        }
+    }
+
+    LaunchedEffect(uiState.mainCharacterUpdateMessage) {
+        uiState.mainCharacterUpdateMessage?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            viewModel.resetMainCharacterUpdateMessage()
         }
     }
 
@@ -130,26 +141,6 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            if (uiState.isLoggedIn &&
-                !uiState.needsProfileSelection &&
-                !uiState.isShowingInstructions &&
-                uiState.selectedTab != AppTab.Brushing
-            ) {
-                NavigationBar {
-                    AppTab.entries
-                        .filter { it != AppTab.Brushing }
-                        .forEach { tab ->
-                            NavigationBarItem(
-                                selected = tab == uiState.selectedTab,
-                                onClick = { viewModel.selectTab(tab) },
-                                icon = { Box(modifier = Modifier.size(0.dp)) },
-                                label = { Text(tab.label) },
-                            )
-                        }
-                }
-            }
-        },
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -204,19 +195,243 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
 
                 else -> {
                     when (uiState.selectedTab) {
-                        AppTab.WorldMap -> WorldMapScreen(
+                        AppTab.Main -> MainScreen(
                             uiState = uiState,
                             onStartBrushing = viewModel::startSession,
-                            onChangeProfile = viewModel::resetSelectedProfile,
+                            onOpenWorldMap = { viewModel.selectTab(AppTab.WorldMap) },
+                            onOpenCollection = { viewModel.selectTab(AppTab.Collection) },
+                            onOpenMyPage = {
+                                myPageDestination = MyPageDestination.Overview
+                                viewModel.selectTab(AppTab.MyPage)
+                            },
                             onOpenInstructions = viewModel::openInstructions,
-                            onRetryCharacters = viewModel::loadCharacters,
+                        )
+
+                        AppTab.MyPage -> if (myPageDestination == MyPageDestination.Gallery) {
+                            GalleryPlaceholderScreen(
+                                onBack = { myPageDestination = MyPageDestination.Overview },
+                            )
+                        } else {
+                            MyPageScreen(
+                                profileName = uiState.selectedProfile?.name.orEmpty(),
+                                birthDate = uiState.selectedProfile?.birthDate,
+                                onBack = { viewModel.selectTab(AppTab.Main) },
+                                onChangeProfile = viewModel::resetSelectedProfile,
+                                onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
+                            )
+                        }
+
+                        AppTab.WorldMap -> WorldMapScreen(
+                            uiState = uiState,
+                            onBack = { viewModel.selectTab(AppTab.Main) },
                         )
 
                         AppTab.Brushing -> BrushingScreen(viewModel = viewModel, uiState = uiState)
-                        AppTab.Collection -> CollectionScreen(uiState = uiState, onRetryCharacters = viewModel::loadCharacters)
+                        AppTab.Collection -> CollectionScreen(
+                            uiState = uiState,
+                            onRetryCharacters = viewModel::loadCharacters,
+                            onSelectCharacter = viewModel::selectMainCharacter,
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MainScreen(
+    uiState: AppUiState,
+    onStartBrushing: () -> Unit,
+    onOpenWorldMap: () -> Unit,
+    onOpenCollection: () -> Unit,
+    onOpenMyPage: () -> Unit,
+    onOpenInstructions: () -> Unit,
+) {
+    val mainCharacter = uiState.mainCharacter
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding(),
+        ) {
+            TooltipBox(
+                positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                tooltip = {
+                    PlainTooltip {
+                        Text("사용 시 유의사항")
+                    }
+                },
+                state = rememberTooltipState(),
+                modifier = Modifier.align(Alignment.TopStart),
+            ) {
+                Button(
+                    onClick = onOpenInstructions,
+                    modifier = Modifier.size(56.dp),
+                    shape = CircleShape,
+                ) {
+                    Text("i")
+                }
+            }
+
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = uiState.selectedProfile?.name ?: "",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF16324F),
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "현재 선택한 메인 캐릭터",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFF5C7792),
+                )
+            }
+
+            Button(
+                onClick = onOpenMyPage,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(56.dp),
+                shape = CircleShape,
+            ) {
+                Text("MY")
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 260.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Color(0xFFFFFFFF)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (mainCharacter != null) {
+                    AsyncImage(
+                        model = mainCharacter.imageUrl.toImageModel(),
+                        contentDescription = mainCharacter.name,
+                        modifier = Modifier
+                            .fillMaxWidth(0.75f)
+                            .aspectRatio(1f),
+                        contentScale = ContentScale.Fit,
+                    )
+                } else {
+                    Text(
+                        text = "캐릭터를 불러오는 중이에요",
+                        color = Color(0xFF5C7792),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = mainCharacter?.name ?: "Sparkyis",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF16324F),
+            )
+            if (uiState.isUpdatingMainCharacter) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "메인 캐릭터를 저장하고 있어요...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFF5C7792),
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Button(
+                onClick = onStartBrushing,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp),
+                shape = RoundedCornerShape(24.dp),
+            ) {
+                Text(
+                    text = "양치하기",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Button(
+                    onClick = onOpenWorldMap,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp),
+                    shape = RoundedCornerShape(18.dp),
+                ) {
+                    Text("월드맵")
+                }
+                Button(
+                    onClick = onOpenCollection,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp),
+                    shape = RoundedCornerShape(18.dp),
+                ) {
+                    Text("캐릭터 변경")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyPagePlaceholderScreen(
+    onBack: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp)
+            .statusBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Start,
+        ) {
+            TextButton(onClick = onBack) {
+                Text("뒤로")
+            }
+        }
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "마이페이지",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF16324F),
+            )
         }
     }
 }
@@ -889,10 +1104,7 @@ private fun ProfileSelectionScreen(
 @Composable
 private fun WorldMapScreen(
     uiState: AppUiState,
-    onStartBrushing: () -> Unit,
-    onChangeProfile: () -> Unit,
-    onRetryCharacters: () -> Unit,
-    onOpenInstructions: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val characters = uiState.characterCatalog.characters
     val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
@@ -907,141 +1119,91 @@ private fun WorldMapScreen(
         WorldPlacement(regionIndex = 3, widthFraction = 0.39f, xFraction = 0.56f, yFraction = 0.30f),
         WorldPlacement(regionIndex = 4, widthFraction = 0.40f, xFraction = 0.56f, yFraction = 0.60f),
     )
-    var showSettingsMenu by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(12.dp),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = uiState.selectedProfile?.name ?: "",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "현재 선택된 프로필",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF486277),
-                    )
-                }
-                Button(onClick = onChangeProfile) {
-                    Text("프로필 변경")
-                }
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (backgroundBitmap == null || toothBitmap == null || regionBitmaps.any { (_, bitmap) -> bitmap == null }) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Loading map...")
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "TeethKeeth Kingdom",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
+        } else {
+            Image(
+                bitmap = backgroundBitmap,
+                contentDescription = "World background",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
             )
-            Text(
-                text = "해금한 캐릭터가 많아질수록 월드맵이 선명해집니다.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFF3E5E7A),
-            )
-            Spacer(modifier = Modifier.height(12.dp))
 
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(2.dp, Color(0xFFB8D3EB), RoundedCornerShape(16.dp))
-                    .background(Color.White),
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 20.dp),
             ) {
-                if (backgroundBitmap == null || toothBitmap == null || regionBitmaps.any { (_, bitmap) -> bitmap == null }) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Loading map...")
-                    }
-                } else {
-                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                        val scope = this
-                        val grayMatrix = ColorMatrix().apply { setToSaturation(0f) }
+                val scope = this
+                val grayMatrix = ColorMatrix().apply { setToSaturation(0f) }
+                val verticalShift = scope.maxHeight * 0.08f
 
-                        Image(
-                            bitmap = backgroundBitmap,
-                            contentDescription = "World background",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
+                worldPlacements.forEach { placement ->
+                    val region = GameCatalog.regions[placement.regionIndex]
+                    val bitmap = regionBitmaps[placement.regionIndex].second!!
+                    val regionCharacters = characters.filter { it.regionId == region.id }
+                    val isRegionUnlocked = regionCharacters.isNotEmpty() &&
+                        regionCharacters.all { it.characterId in uiState.unlockedCharacterIds }
 
-                        worldPlacements.forEach { placement ->
-                            val region = GameCatalog.regions[placement.regionIndex]
-                            val bitmap = regionBitmaps[placement.regionIndex].second!!
-                            val regionCharacters = characters.filter { it.regionId == region.id }
-                            val isRegionUnlocked = regionCharacters.isNotEmpty() &&
-                                regionCharacters.all { it.characterId in uiState.unlockedCharacterIds }
-
-                            Image(
-                                bitmap = bitmap,
-                                contentDescription = region.name,
-                                modifier = Modifier
-                                    .fillMaxWidth(placement.widthFraction)
-                                    .offset(
-                                        x = scope.maxWidth * placement.xFraction,
-                                        y = scope.maxHeight * placement.yFraction,
-                                    ),
-                                colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
-                            )
-                        }
-
-                        Image(
-                            bitmap = toothBitmap,
-                            contentDescription = "Center tooth",
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .fillMaxWidth(0.11f),
-                        )
-                    }
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = region.name,
+                        modifier = Modifier
+                            .fillMaxWidth(placement.widthFraction)
+                            .offset(
+                                x = scope.maxWidth * placement.xFraction,
+                                y = (scope.maxHeight * placement.yFraction) + verticalShift,
+                            ),
+                        colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
+                    )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            Text("Progress: ${uiState.unlockedCharacterIds.size}/${characters.size}")
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(
-                onClick = onStartBrushing,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("양치 시작")
+                Image(
+                    bitmap = toothBitmap,
+                    contentDescription = "Center tooth",
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = verticalShift)
+                        .fillMaxWidth(0.11f),
+                )
             }
         }
 
-        Box(
+        Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(bottom = 12.dp),
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 20.dp),
         ) {
-            Button(
-                onClick = { showSettingsMenu = true },
-                shape = CircleShape,
-                modifier = Modifier.size(56.dp),
+            TextButton(
+                onClick = onBack,
             ) {
-                Text("⚙")
-            }
-
-            DropdownMenu(
-                expanded = showSettingsMenu,
-                onDismissRequest = { showSettingsMenu = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text("사용 시 유의사항 다시 보기") },
-                    onClick = {
-                        showSettingsMenu = false
-                        onOpenInstructions()
-                    },
+                Text(
+                    text = "< 뒤로가기",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
                 )
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "TeethTeeth Kingdom",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+            Text(
+                text = "월드맵 설명",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.92f),
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = "Progress: ${uiState.unlockedCharacterIds.size}/${characters.size}",
+                color = Color.White,
+            )
         }
     }
 }
@@ -1069,8 +1231,6 @@ private fun BrushingScreen(
         return
     }
     var cameraGranted by rememberCameraPermissionState()
-    var debugSkeleton by remember { mutableStateOf(SkeletonFrame.Empty) }
-    var trackerStatus by remember { mutableStateOf("Initializing") }
     var guideViewRef by remember { mutableStateOf<BrushingGuideView?>(null) }
     val context = LocalContext.current
     val guideCharacter = remember(target.characterId, target.imageUrl) {
@@ -1086,10 +1246,6 @@ private fun BrushingScreen(
     val faceTracker = remember(context) { MediaPipeFaceTracker(context) }
 
 
-    var frameProcessingTime by remember {  mutableLongStateOf(0L) }
-    var fps by remember {mutableIntStateOf(0)}
-    var frameCount by remember {mutableIntStateOf(0)}
-    var lastFpsTime by remember {mutableLongStateOf(System.currentTimeMillis())}
     var lastLeftStrokeCount by remember { mutableIntStateOf(0) }
     var lastCenterStrokeCount by remember { mutableIntStateOf(0) }
     var lastRightStrokeCount by remember { mutableIntStateOf(0) }
@@ -1098,23 +1254,18 @@ private fun BrushingScreen(
         if (brushing.active) {
             tracker.start(
                 onStrokeDetected = { zone -> viewModel.applyStroke(zone) },
-                onSkeletonDetected = { frame -> debugSkeleton = frame },
-                onStatusChanged = { status -> trackerStatus = status },
             )
             // MediaPipe FaceLandmarker를 초기화하고, 얼굴 좌표를 받을 콜백을 등록
             faceTracker.start(
                 onFaceDetected = { state -> faceOverlay = state },
-                onStatusChanged = { status -> trackerStatus = status },
             )
         } else {
             tracker.stop()
-            debugSkeleton = SkeletonFrame.Empty
             faceTracker.stop()
             faceOverlay = FaceOverlayState()
         }
         onDispose {
             tracker.stop()
-            debugSkeleton = SkeletonFrame.Empty
             faceTracker.stop()
             faceOverlay = FaceOverlayState()
         }
@@ -1268,75 +1419,52 @@ private fun BrushingScreen(
                 CameraPreview(
                     modifier = Modifier.fillMaxSize(),
                     onFrame = { imageProxy ->
-                        // 프레임 처리 시작 시간 기록
-                        val startTime = System.nanoTime()
-
                         try {
-                            tracker.processFrame(imageProxy, isFrontCamera = true)
                             faceTracker.processFrame(imageProxy, isFrontCamera = true)
+                            tracker.processFrame(imageProxy, isFrontCamera = true)
                         } finally {
                             imageProxy.close()
                         }
-
-                        // 프레임 처리 완료 시간 계산
-                        val endTime = System.nanoTime()
-                        val durationMs = (endTime - startTime) / 1_000_000L
-
-                        // 1초마다 FPS 갱신
-                        frameCount++
-                        val now = System.currentTimeMillis()
-                        if (now - lastFpsTime >= 1000L){
-                            fps = frameCount
-                            frameCount = 0
-                            lastFpsTime = now
-                        }
-
-                        // 상태 업데이트
-                        frameProcessingTime = durationMs
-
-                        android.util.Log.e("Performance", "UI Frame Process: ${durationMs}ms | FPS: $fps")
                     }
                 )
-                SkeletonOverlay(
-                    frame = debugSkeleton,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                val filterId = FilterAnimConfigs.getConfigByDbId(target.characterId)?.characterId
+                if (filterId != null) {
+                    PngFilterOverlay(
+                        faceOverlay = faceOverlay,
+                        characterId = filterId,
+                        modifier    = Modifier.fillMaxSize(),
+                    )
+                }
 
-                Text(
-                    text = "face: ${faceOverlay.isDetected} x=${faceOverlay.centerX} y=${faceOverlay.centerY} w=${faceOverlay.faceWidth} r=${faceOverlay.rotation}",
-                    color = Color.White,
-                )
-                Text(
-                    text = "MediaPipe status: $trackerStatus",
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(16.dp)
-                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-                // 화면 좌측 상단에 실시간 성능 수치 띄우기
-                Text(
-                    text = "FPS: $fps \nFrame Time: ${frameProcessingTime}ms",
-                    color = Color(0xFFFF5252), // 눈에 띄는 빨간색
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(16.dp)
-                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                        .padding(8.dp)
-                )
 
-                //CharacterHatOverlay(
-                //    faceOverlay = faceOverlay,
-                //    characterId = target.id,
-                //    modifier    = Modifier.fillMaxSize(),
-                //)
-
-                // region DEBUG
-                FilterDebugOverlay(realFaceOverlay = faceOverlay, currentCharacterId = target.characterId.toString())
-                // endregion DEBUG
+                if (!faceOverlay.isDetected) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = "😊",
+                                fontSize = 64.sp,
+                            )
+                            Text(
+                                text = "카메라에 얼굴을 비춰주세요",
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .background(
+                                        Color.Black.copy(alpha = 0.5f),
+                                        RoundedCornerShape(12.dp),
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
 
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1431,6 +1559,14 @@ private fun formatSec(sec: Int): String {
 private fun String.toGuideImageModel(): String? {
     val trimmed = trim()
     if (trimmed.isEmpty()) return null
+    return when {
+        trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
+        else -> "file:///android_asset/$trimmed"
+    }
+}
+
+private fun String.toImageModel(): String {
+    val trimmed = trim()
     return when {
         trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
         else -> "file:///android_asset/$trimmed"
@@ -1574,6 +1710,7 @@ private fun CameraPreview(
 private fun CollectionScreen(
     uiState: AppUiState,
     onRetryCharacters: () -> Unit,
+    onSelectCharacter: (Long) -> Unit,
 ) {
     val characters = uiState.characterCatalog.characters
 
@@ -1613,11 +1750,17 @@ private fun CollectionScreen(
                     items(characters, key = { it.characterId }) { character ->
                         val bitmap = rememberImageBitmap(character.imageUrl)
                         val unlocked = character.characterId in uiState.unlockedCharacterIds
+                        val isSelected = character.characterId == uiState.selectedMainCharacterId
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(0.8f)
-                                .clickable(enabled = unlocked) {},
+                                .border(
+                                    width = if (isSelected) 2.dp else 0.dp,
+                                    color = if (isSelected) Color(0xFF1C6DD0) else Color.Transparent,
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                .clickable(enabled = unlocked) { onSelectCharacter(character.characterId) },
                         ) {
                             Column(
                                 modifier = Modifier
@@ -1645,10 +1788,15 @@ private fun CollectionScreen(
                                     }
                                 }
                                 Text(
-                                    text = if (unlocked) character.name else "Locked",
+                                    text = when {
+                                        !unlocked -> "Locked"
+                                        isSelected -> "${character.name}\n선택됨"
+                                        else -> character.name
+                                    },
                                     textAlign = TextAlign.Center,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
+                                    color = if (isSelected) Color(0xFF1C6DD0) else Color.Unspecified,
                                 )
                             }
                         }

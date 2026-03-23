@@ -23,7 +23,7 @@ public class Character extends SoftDeletedDomain {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "characters_id")
-    private int characterId;
+    private Long characterId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "regions_id", nullable = false)

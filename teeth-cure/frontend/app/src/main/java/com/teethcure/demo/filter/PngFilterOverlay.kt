@@ -88,25 +88,33 @@ fun PngFilterOverlay(
     Canvas(modifier = modifier.fillMaxSize()) {
         if (!faceOverlay.isDetected) return@Canvas
 
-        // ── 좌표 계산 ──────────────────────────────────────
-        //
+        // ── FILL_CENTER 좌표 보정 ──────────────────────────
+        // PreviewView는 카메라 이미지를 FILL_CENTER로 표시 (비율 유지, 넘치는 부분 자름)
+        // MediaPipe 좌표는 원본 이미지 기준 normalized → canvas 픽셀로 올바르게 변환 필요
+        val imgW = faceOverlay.imageWidth.toFloat()
+        val imgH = faceOverlay.imageHeight.toFloat()
+        val scaleFactor = maxOf(size.width / imgW, size.height / imgH)
+        val scaledImgW  = imgW * scaleFactor
+        val scaledImgH  = imgH * scaleFactor
+        val offsetX     = (size.width  - scaledImgW) / 2f
+        val offsetY     = (size.height - scaledImgH) / 2f
+
         // anchorX/Y = 이마 위 앵커 포인트 (픽셀)
-        val anchorX = faceOverlay.centerX       * size.width
-        val anchorY = faceOverlay.filterAnchorY * size.height
+        val anchorX = faceOverlay.centerX       * scaledImgW + offsetX
+        val anchorY = faceOverlay.filterAnchorY * scaledImgH + offsetY
 
         // 이미지를 화면 너비의 filterWidthFraction 비율로 맞춤
-        // ex) filterWidthFraction=0.63 → 화면 너비의 63%로 PNG를 그림
-        val targetImgW = size.width * faceOverlay.filterWidthFraction
+        // ex) filterWidthFraction=0.63 → 카메라 이미지 너비의 63%로 PNG를 그림
+        val targetImgW = scaledImgW * faceOverlay.filterWidthFraction
         val imgScale   = targetImgW / bitmap.width.toFloat()
 
         // 실제 화면에 그려질 이미지 크기
         val drawnW = bitmap.width  * imgScale
         val drawnH = bitmap.height * imgScale
 
-        // 이미지 하단 중앙을 앵커에 맞춤
-        // PNG 파일의 실제 그림이 상단 절반에 있으므로 0.55 오프셋으로 보정
+        // 이미지 내 콘텐츠 위치에 따른 수직 앵커 비율 (캐릭터별 개별 설정)
         // → 값이 크면 모자가 위로, 작으면 아래로 (0.5 = 이미지 중앙이 앵커)
-        val verticalAnchorRatio = 0.75f
+        val verticalAnchorRatio = config.anchorYRatio
         val drawLeft = anchorX - drawnW / 2f
         val drawTop  = anchorY - drawnH * verticalAnchorRatio + bob.offsetY
 

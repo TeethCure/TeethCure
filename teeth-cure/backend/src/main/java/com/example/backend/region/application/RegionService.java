@@ -87,7 +87,7 @@ public class RegionService {
 
         List<ProfileCharacter> profileCharacters =
                 profileCharacterRepository.findByProfile_profileId(profileId);
-        Set<Integer> ownedInRegion = new HashSet<>();
+        Set<Long> ownedInRegion = new HashSet<>();
         for (ProfileCharacter pc : profileCharacters) {
             if (pc.getCharacter().getRegion().getRegionId().equals(regionId)) {
                 ownedInRegion.add(pc.getCharacter().getCharacterId());
@@ -95,7 +95,7 @@ public class RegionService {
         }
 
         List<Character> regionCharacters = characterRepository.findByRegion_RegionId(regionId);
-        List<Integer> unlockableIds = regionCharacters.stream()
+        List<Long> unlockableIds = regionCharacters.stream()
                 .map(Character::getCharacterId)
                 .filter(id -> !ownedInRegion.contains(id))
                 .collect(Collectors.toList());

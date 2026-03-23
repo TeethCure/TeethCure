@@ -17,7 +17,7 @@ public class CharacterDtos {
     }
 
     public record CharacterListResponse(
-            List<Integer> characterId
+            List<Long> characterId
     ) {
 
     }
@@ -27,7 +27,7 @@ public class CharacterDtos {
 
             Long profileId,
 
-            int characterId,
+            Long characterId,
 
             boolean isSelected
     ) {
