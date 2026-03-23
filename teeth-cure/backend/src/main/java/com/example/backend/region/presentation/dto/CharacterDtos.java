@@ -6,9 +6,9 @@ import java.util.List;
 public class CharacterDtos {
 
     /**
-     * 도감 전체 조회 단일 아이템
+     * 도감 조회: 보유 캐릭터 단일 아이템 (id, 이름, 메인 이미지)
      */
-    public record OwnedCharacterItem(
+    public record CharacterCatalogItem(
             int characterId,
             String characterName,
             String characterMainImageUrl
@@ -17,7 +17,7 @@ public class CharacterDtos {
     }
 
     public record CharacterCollectionListResponse(
-            List<OwnedCharacterItem> characters
+            List<CharacterCatalogItem> characters
     ) {
 
     }
@@ -30,7 +30,7 @@ public class CharacterDtos {
             boolean isSelected,
             int characterId,
             String characterName,
-            String RegionName,
+            Long regionId,
             String characterStoryVideoUrl,
             String characterMainImageUrl,
             String characterDescription

@@ -8,9 +8,9 @@ import com.example.backend.profile.domain.ProfileCharacterRepository;
 import com.example.backend.profile.domain.ProfileRepository;
 import com.example.backend.region.domain.Character;
 import com.example.backend.region.domain.CharacterRepository;
+import com.example.backend.region.presentation.dto.CharacterDtos.CharacterCatalogItem;
 import com.example.backend.region.presentation.dto.CharacterDtos.CharacterCollectionListResponse;
 import com.example.backend.region.presentation.dto.CharacterDtos.CharacterDetailResponse;
-import com.example.backend.region.presentation.dto.CharacterDtos.OwnedCharacterItem;
 import com.example.backend.region.presentation.dto.CharacterDtos.UnlockableCharacterResponse;
 import java.util.HashSet;
 import java.util.List;
@@ -30,23 +30,20 @@ public class CharacterService {
     private final CharacterRepository characterRepository;
 
     /**
-     * 해당 프로필이 보유한 캐릭터 목록
+     * 도감 조회: 프로필이 보유한 캐릭터 목록 조회
      */
     @Transactional(readOnly = true)
     public CharacterCollectionListResponse getProfileCharacters(Long profileId) {
         profileRepository.getByProfileId(profileId);
 
-        List<ProfileCharacter> profileList = profileCharacterRepository.findByProfile_profileId(
-                profileId);
-        List<OwnedCharacterItem> items = profileList.stream()
-                .map(pc -> {
-                    Character c = pc.getCharacter();
-                    return new OwnedCharacterItem(
-                            c.getCharacterId(),
-                            c.getCharacterName(),
-                            c.getCharacterMainImageUrl()
-                    );
-                })
+        List<Character> rows =
+                profileCharacterRepository.findListItemByProfileId(profileId);
+        List<CharacterCatalogItem> items = rows.stream()
+                .map(p -> new CharacterCatalogItem(
+                        p.getCharacterId(),
+                        p.getCharacterName(),
+                        p.getCharacterMainImageUrl()
+                ))
                 .toList();
         return new CharacterCollectionListResponse(items);
     }
@@ -72,7 +69,7 @@ public class CharacterService {
                 pc.isSelected(),
                 character.getCharacterId(),
                 character.getCharacterName(),
-                character.getRegion().getRegionName(),
+                character.getRegion().getRegionId(),
                 character.getCharacterStoryVideoUrl(),
                 character.getCharacterMainImageUrl(),
                 character.getCharacterDescription()
