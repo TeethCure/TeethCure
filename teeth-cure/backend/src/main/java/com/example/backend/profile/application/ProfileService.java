@@ -41,7 +41,7 @@ public class ProfileService {
 
         Profile profile = new Profile(account, profileName, birthDate);
         profileRepository.save(profile);
-        characterService.unlockNewCharacter(profile.getProfileId());
+        characterService.unlockDefaultCharacter(profile.getProfileId());
         return profile;
     }
 
