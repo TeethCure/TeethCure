@@ -91,7 +91,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import java.time.Instant
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -112,7 +111,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val isInitialLoading = uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
     var hasMetMinimumSplashDuration by remember { mutableStateOf(false) }
-    var isGalleryOpen by rememberSaveable { mutableStateOf(false) }
+    var myPageDestination by rememberSaveable { mutableStateOf(MyPageDestination.Overview) }
 
     LaunchedEffect(uiState.brushing.resultMessage) {
         uiState.brushing.resultMessage?.let { message ->
@@ -200,14 +199,14 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             onOpenWorldMap = { viewModel.selectTab(AppTab.WorldMap) },
                             onOpenCollection = { viewModel.selectTab(AppTab.Collection) },
                             onOpenMyPage = {
-                                isGalleryOpen = false
+                                myPageDestination = MyPageDestination.Overview
                                 viewModel.selectTab(AppTab.MyPage)
                             },
                         )
 
-                        AppTab.MyPage -> if (isGalleryOpen) {
+                        AppTab.MyPage -> if (myPageDestination == MyPageDestination.Gallery) {
                             GalleryPlaceholderScreen(
-                                onBack = { isGalleryOpen = false },
+                                onBack = { myPageDestination = MyPageDestination.Overview },
                             )
                         } else {
                             MyPageScreen(
@@ -215,7 +214,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                 birthDate = uiState.selectedProfile?.birthDate,
                                 onBack = { viewModel.selectTab(AppTab.Main) },
                                 onChangeProfile = viewModel::resetSelectedProfile,
-                                onOpenGallery = { isGalleryOpen = true },
+                                onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
                             )
                         }
 
@@ -414,330 +413,6 @@ private fun MyPagePlaceholderScreen(
             )
         }
     }
-}
-
-private data class CalendarDayUiModel(
-    val dayOfMonth: Int?,
-    val hasPhoto: Boolean,
-)
-
-@Composable
-private fun MyPageScreen(
-    profileName: String,
-    birthDate: String?,
-    onBack: () -> Unit,
-    onChangeProfile: () -> Unit,
-    onOpenGallery: () -> Unit,
-) {
-    val currentMonth = remember { YearMonth.now() }
-    val calendarDays = remember(currentMonth) { buildCalendarDays(currentMonth) }
-    val pageBackground = Color(0xFFF4F1FB)
-    val cardColor = Color(0xFFFFFEFF)
-    val primaryTextColor = Color(0xFF1F2544)
-    val secondaryTextColor = Color(0xFF6E7590)
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(pageBackground)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-    ) {
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .border(1.dp, Color(0xFFE1DEF0), CircleShape)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "←",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = primaryTextColor,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(18.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(102.dp)
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .border(1.dp, Color(0xFFE1DEF0), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = profileName.takeIf { it.isNotBlank() } ?: "PROFILE",
-                    color = primaryTextColor,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = profileName.ifBlank { "이름 없음" },
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = primaryTextColor,
-                )
-                Text(
-                    text = formatBirthDateLabel(birthDate),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = secondaryTextColor,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    MyPageActionButton(
-                        modifier = Modifier.weight(1f),
-                        label = "프로필 변경",
-                        containerColor = Color(0xFFFFE6E2),
-                        contentColor = Color(0xFFC84E4E),
-                        borderColor = Color(0xFFFFC7BF),
-                        onClick = onChangeProfile,
-                    )
-                    MyPageActionButton(
-                        modifier = Modifier.weight(1f),
-                        label = "갤러리",
-                        containerColor = Color(0xFFE4F3FF),
-                        contentColor = Color(0xFF2D7FB8),
-                        borderColor = Color(0xFFC4E3F8),
-                        onClick = onOpenGallery,
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(22.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(32.dp))
-                .background(cardColor)
-                .padding(horizontal = 10.dp, vertical = 20.dp),
-        ) {
-            Text(
-                text = "${currentMonth.year}.${currentMonth.monthValue.toString().padStart(2, '0')}",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = primaryTextColor,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            CalendarGrid(days = calendarDays)
-        }
-    }
-}
-
-@Composable
-private fun MyPageActionButton(
-    modifier: Modifier = Modifier,
-    label: String,
-    containerColor: Color,
-    contentColor: Color,
-    borderColor: Color,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = modifier
-            .height(52.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(containerColor)
-            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = contentColor,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
-@Composable
-private fun GalleryPlaceholderScreen(
-    onBack: () -> Unit,
-) {
-    val pageBackground = Color(0xFFF4F1FB)
-    val primaryTextColor = Color(0xFF1F2544)
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(pageBackground)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(Color.White)
-                .border(1.dp, Color(0xFFE1DEF0), CircleShape)
-                .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "←",
-                style = MaterialTheme.typography.titleLarge,
-                color = primaryTextColor,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(32.dp))
-                .background(Color.White)
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = "갤러리",
-                style = MaterialTheme.typography.headlineMedium,
-                color = primaryTextColor,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "추후 저장한 양치 사진이 이곳에 표시됩니다.",
-                color = Color(0xFF6E7590),
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-@Composable
-private fun CalendarGrid(days: List<CalendarDayUiModel>) {
-    val dayLabels = listOf("일", "월", "화", "수", "목", "금", "토")
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            dayLabels.forEach { dayLabel ->
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = dayLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF66708B),
-                    )
-                }
-            }
-        }
-        days.chunked(7).forEach { week ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                week.forEach { day ->
-                    CalendarDayCell(
-                        day = day,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CalendarDayCell(
-    day: CalendarDayUiModel,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .aspectRatio(0.72f)
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (day.dayOfMonth == null) Color.Transparent else Color(0xFFF1F3F8))
-            .border(
-                width = if (day.dayOfMonth == null) 0.dp else 1.dp,
-                color = if (day.dayOfMonth == null) Color.Transparent else Color(0xFFD7DCEA),
-                shape = RoundedCornerShape(20.dp),
-            ),
-    ) {
-        day.dayOfMonth?.let { dayNumber ->
-            if (day.hasPhoto) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0xFFD7E6F7)),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .padding(6.dp)
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .border(1.dp, Color(0xFFE1E6F0), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = dayNumber.toString(),
-                    color = Color(0xFF20243A),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-    }
-}
-
-private fun formatBirthDateLabel(birthDate: String?): String {
-    if (birthDate.isNullOrBlank()) return "생년월일 정보 없음"
-    return "생년월일 ${birthDate.replace('-', '.')}"
-}
-
-private fun buildCalendarDays(month: YearMonth): List<CalendarDayUiModel> {
-    val firstDayOffset = month.atDay(1).dayOfWeek.value % 7
-    val totalDays = month.lengthOfMonth()
-    val days = mutableListOf<CalendarDayUiModel>()
-
-    repeat(firstDayOffset) {
-        days += CalendarDayUiModel(dayOfMonth = null, hasPhoto = false)
-    }
-
-    for (day in 1..totalDays) {
-        days += CalendarDayUiModel(dayOfMonth = day, hasPhoto = false)
-    }
-
-    while (days.size % 7 != 0) {
-        days += CalendarDayUiModel(dayOfMonth = null, hasPhoto = false)
-    }
-
-    return days
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
