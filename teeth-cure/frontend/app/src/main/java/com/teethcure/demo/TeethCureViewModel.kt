@@ -246,11 +246,21 @@ class TeethCureViewModel(
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { characterRepository.fetchCharacters() }
-                .onSuccess { characters ->
+            runCatching {
+                val characters = characterRepository.fetchCharacters()
+                val unlockedCharacterIds = _uiState.value.selectedProfile
+                    ?.let { profile -> characterRepository.fetchUnlockedCharacterIds(profile.id) }
+                    ?: setOf(GameCatalog.DEFAULT_MAIN_CHARACTER_ID)
+                characters to unlockedCharacterIds
+            }
+                .onSuccess { (characters, unlockedCharacterIds) ->
                     _uiState.update { state ->
+                        val resolvedUnlockedCharacterIds = (unlockedCharacterIds + GameCatalog.DEFAULT_MAIN_CHARACTER_ID)
+                            .filter { unlockedId -> characters.any { it.characterId == unlockedId } }
+                            .toSet()
                         val resolvedMainCharacterId = resolveMainCharacterId(
                             characters = characters,
+                            unlockedCharacterIds = resolvedUnlockedCharacterIds,
                             currentMainCharacterId = state.selectedMainCharacterId,
                             selectedProfile = state.selectedProfile,
                         )
@@ -259,6 +269,7 @@ class TeethCureViewModel(
                                 isLoading = false,
                                 characters = characters,
                             ),
+                            unlockedCharacterIds = resolvedUnlockedCharacterIds,
                             selectedMainCharacterId = resolvedMainCharacterId,
                             brushing = state.brushing.copy(
                                 targetCharacterId = resolveBrushingCharacterId(
@@ -497,6 +508,7 @@ class TeethCureViewModel(
             )
         }
 
+        loadCharacters()
         syncSelectedCharacterForProfile(profile)
     }
 
@@ -590,6 +602,7 @@ class TeethCureViewModel(
                             ),
                         )
                     }
+                    loadCharacters()
                     syncSelectedCharacterForProfile(createdProfile)
                 }
                 .onFailure { throwable ->
@@ -772,20 +785,29 @@ class TeethCureViewModel(
 
     private fun resolveMainCharacterId(
         characters: List<CharacterInfo>,
+        unlockedCharacterIds: Set<Long>,
         currentMainCharacterId: Long,
         selectedProfile: ProfileSummary?,
     ): Long {
         if (characters.isEmpty()) return -1L
-        if (characters.any { it.characterId == currentMainCharacterId }) return currentMainCharacterId
+        if (currentMainCharacterId in unlockedCharacterIds &&
+            characters.any { it.characterId == currentMainCharacterId }
+        ) {
+            return currentMainCharacterId
+        }
 
         val savedCharacterId = selectedProfile
             ?.let { selectedCharacterRepository.getSelectedCharacterId(it.id) }
-            ?.takeIf { savedId -> characters.any { it.characterId == savedId } }
+            ?.takeIf { savedId ->
+                savedId in unlockedCharacterIds && characters.any { it.characterId == savedId }
+            }
         if (savedCharacterId != null) return savedCharacterId
 
-        return characters.firstOrNull { it.characterId == DEFAULT_MAIN_CHARACTER_ID }?.characterId
-            ?: characters.firstOrNull { it.isDefault }?.characterId
-            ?: characters.first().characterId
+        return characters.firstOrNull { it.characterId == GameCatalog.DEFAULT_MAIN_CHARACTER_ID }?.characterId
+            ?.takeIf { it in unlockedCharacterIds }
+            ?: characters.firstOrNull { it.isDefault && it.characterId in unlockedCharacterIds }?.characterId
+            ?: characters.firstOrNull { it.characterId in unlockedCharacterIds }?.characterId
+            ?: -1L
     }
 
     private fun resolveBrushingCharacterId(
@@ -803,6 +825,7 @@ class TeethCureViewModel(
             state.copy(
                 selectedMainCharacterId = resolveMainCharacterId(
                     characters = state.characterCatalog.characters,
+                    unlockedCharacterIds = state.unlockedCharacterIds,
                     currentMainCharacterId = state.selectedMainCharacterId,
                     selectedProfile = profile,
                 ),
@@ -823,6 +846,5 @@ class TeethCureViewModel(
 
     private companion object {
         const val INSTRUCTION_PAGE_COUNT = 5
-        const val DEFAULT_MAIN_CHARACTER_ID = 5L
     }
 }

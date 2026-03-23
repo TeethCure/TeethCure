@@ -16,34 +16,26 @@ class CharacterRepository(
 
     fun fetchCharacters(): List<CharacterInfo> {
         return runCatching {
-            val endpoint = URL("${baseUrl.trimEnd('/')}/api/characters")
-            val connection = (endpoint.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 5_000
-                readTimeout = 5_000
-                setRequestProperty("Accept", "application/json")
-                accessToken
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { setRequestProperty("Authorization", "Bearer $it") }
-            }
-
-            try {
-                val statusCode = connection.responseCode
-                val bodyStream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
-                val responseBody = bodyStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-
-                if (statusCode !in 200..299) {
-                    throw IllegalStateException("캐릭터 목록을 불러오지 못했습니다. (HTTP $statusCode)")
-                }
-
-                parseCharacters(responseBody)
-                    .sortedWith(compareBy<CharacterInfo> { it.regionId }.thenBy { it.characterId })
-                    .ifEmpty { mockCharacters() }
-            } finally {
-                connection.disconnect()
-            }
+            val responseBody = get("/api/characters")
+            parseCharacters(responseBody)
+                .sortedWith(compareBy<CharacterInfo> { it.regionId }.thenBy { it.characterId })
+                .ifEmpty { mockCharacters() }
         }.getOrElse {
             mockCharacters()
+        }
+    }
+
+    fun fetchUnlockedCharacterIds(profileId: Long): Set<Long> {
+        val fallback = setOf(GameCatalog.DEFAULT_MAIN_CHARACTER_ID)
+        if (profileId <= 0L) return fallback
+
+        return runCatching {
+            val responseBody = get("/api/collections/$profileId")
+            parseCharacters(responseBody)
+                .mapTo(linkedSetOf()) { it.characterId }
+                .ifEmpty { fallback }
+        }.getOrElse {
+            fallback
         }
     }
 
@@ -76,8 +68,35 @@ class CharacterRepository(
 
             val statusCode = connection.responseCode
             if (statusCode !in 200..299) {
-                throw IllegalStateException("메인 캐릭터를 저장하지 못했습니다. (HTTP $statusCode)")
+                throw IllegalStateException("Character selection failed. (HTTP $statusCode)")
             }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun get(path: String): String {
+        val endpoint = URL("${baseUrl.trimEnd('/')}$path")
+        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            setRequestProperty("Accept", "application/json")
+            accessToken
+                ?.takeIf { it.isNotBlank() }
+                ?.let { setRequestProperty("Authorization", "Bearer $it") }
+        }
+
+        try {
+            val statusCode = connection.responseCode
+            val bodyStream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+            val responseBody = bodyStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+
+            if (statusCode !in 200..299) {
+                throw IllegalStateException("Character request failed. (HTTP $statusCode)")
+            }
+
+            return responseBody
         } finally {
             connection.disconnect()
         }
@@ -102,12 +121,13 @@ class CharacterRepository(
     }
 
     private fun parseCharacter(item: JSONObject): CharacterInfo? {
-        val characterId = item.optLongAny("characters_id", "charactersId", "id")
+        val characterId = item.optLongAny("characters_id", "charactersId", "characterId", "id")
         val regionId = item.optLongAny("regions_id", "regionsId", "regionId")
-        val name = item.optStringAny("characters_name", "charactersName", "name")
+        val name = item.optStringAny("characters_name", "charactersName", "characterName", "name")
         val imageUrl = item.optStringAny(
             "characters_main_image_url",
             "charactersMainImageUrl",
+            "characterMainImageUrl",
             "mainImageUrl",
             "imageUrl",
         )
