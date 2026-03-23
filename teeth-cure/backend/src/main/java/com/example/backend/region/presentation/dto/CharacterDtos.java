@@ -9,7 +9,8 @@ public class CharacterDtos {
      * 도감 조회: 보유 캐릭터 단일 아이템 (id, 이름, 메인 이미지)
      */
     public record CharacterCatalogItem(
-            int characterId,
+            Long characterId,
+            Long regionId,
             String characterName,
             String characterMainImageUrl
     ) {
@@ -39,22 +40,11 @@ public class CharacterDtos {
     }
 
     /**
-     * 미보유 캐릭터 조회 응답
-     */
-    public record UnlockableCharacterResponse(
-            int characterId,
-            String characterName,
-            String characterMainImageUrl
-    ) {
-
-    }
-
-    /**
      * 메인 캐릭터 변경 요청
      */
     public record MainCharacterSelectRequest(
             @NotNull Long profileId,
-            @NotNull Integer characterId
+            @NotNull Long characterId
     ) {
 
     }

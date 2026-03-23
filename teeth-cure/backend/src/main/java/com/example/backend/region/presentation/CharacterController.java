@@ -4,10 +4,8 @@ import com.example.backend.region.application.CharacterService;
 import com.example.backend.region.presentation.dto.CharacterDtos.CharacterCollectionListResponse;
 import com.example.backend.region.presentation.dto.CharacterDtos.CharacterDetailResponse;
 import com.example.backend.region.presentation.dto.CharacterDtos.MainCharacterSelectRequest;
-import com.example.backend.region.presentation.dto.CharacterDtos.UnlockableCharacterResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -55,17 +53,5 @@ public class CharacterController {
     ) {
         characterService.changeMainCharacter(request.profileId(), request.characterId());
         return ResponseEntity.noContent().build();
-    }
-
-    /**
-     * 미보유 캐릭터 1개 랜덤 조회
-     */
-    @GetMapping("/{profileId}/unlockable")
-    public ResponseEntity<UnlockableCharacterResponse> getUnlockableCharacter(
-            @PathVariable Long profileId
-    ) {
-        return characterService.getUnlockableCharacter(profileId)
-                .map(ResponseEntity::ok)
-                .orElseGet(() -> new ResponseEntity<>(HttpStatus.NO_CONTENT));
     }
 }

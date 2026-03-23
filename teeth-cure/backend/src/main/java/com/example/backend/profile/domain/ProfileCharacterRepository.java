@@ -28,11 +28,14 @@ public interface ProfileCharacterRepository extends JpaRepository<ProfileCharact
 
     List<ProfileCharacter> findByProfile_profileId(Long profileId);
 
-    long countByProfile_profileId(Long profileId);
-
     ProfileCharacter findByProfile_profileIdAndIsSelectedTrue(Long profileId);
 
     ProfileCharacter findByProfile_profileIdAndCharacter_characterId(Long profileId,
             Long characterId);
+
+    List<ProfileCharacter> findByProfile_profileIdAndCharacter_Region_RegionId(
+            Long profileId,
+            Long regionId
+    );
 }
 

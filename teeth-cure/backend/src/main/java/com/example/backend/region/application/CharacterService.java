@@ -8,13 +8,12 @@ import com.example.backend.profile.domain.ProfileCharacterRepository;
 import com.example.backend.profile.domain.ProfileRepository;
 import com.example.backend.region.domain.Character;
 import com.example.backend.region.domain.CharacterRepository;
+import com.example.backend.region.domain.RegionRepository;
 import com.example.backend.region.presentation.dto.CharacterDtos.CharacterCatalogItem;
 import com.example.backend.region.presentation.dto.CharacterDtos.CharacterCollectionListResponse;
 import com.example.backend.region.presentation.dto.CharacterDtos.CharacterDetailResponse;
-import com.example.backend.region.presentation.dto.CharacterDtos.UnlockableCharacterResponse;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +27,7 @@ public class CharacterService {
     private final ProfileRepository profileRepository;
     private final ProfileCharacterRepository profileCharacterRepository;
     private final CharacterRepository characterRepository;
+    private final RegionRepository regionRepository;
 
     /**
      * 도감 조회: 프로필이 보유한 캐릭터 목록 조회
@@ -41,6 +41,7 @@ public class CharacterService {
         List<CharacterCatalogItem> items = rows.stream()
                 .map(p -> new CharacterCatalogItem(
                         p.getCharacterId(),
+                        p.getRegion().getRegionId(),
                         p.getCharacterName(),
                         p.getCharacterMainImageUrl()
                 ))
@@ -52,7 +53,7 @@ public class CharacterService {
      * 캐릭터 상세 조회
      */
     @Transactional(readOnly = true)
-    public CharacterDetailResponse getCharacterInfo(Long profileId, int characterId) {
+    public CharacterDetailResponse getCharacterInfo(Long profileId, Long characterId) {
         profileRepository.getByProfileId(profileId);
 
         ProfileCharacter pc =
@@ -102,33 +103,33 @@ public class CharacterService {
      * 미보유 캐릭터 1개 랜덤 조회
      */
     @Transactional(readOnly = true)
-    public Optional<UnlockableCharacterResponse> getUnlockableCharacter(Long profileId) {
-        profileRepository.getByProfileId(profileId);
+    public Character getUnlockableCharacter(Long profileId) {
+        Profile profile = profileRepository.getByProfileId(profileId);
+        Long currentRegionId = profile.getCurrentRegion().getRegionId();
 
-        List<ProfileCharacter> owned = profileCharacterRepository.findByProfile_profileId(
-                profileId);
+        // currentRegion에 속한 보유/전체 캐릭터 반환
+        List<ProfileCharacter> owned = profileCharacterRepository
+                .findByProfile_profileIdAndCharacter_Region_RegionId(
+                        profileId, currentRegionId);
         Set<Long> ownedIds = new HashSet<>();
         for (ProfileCharacter profileCharacter : owned) {
             ownedIds.add(profileCharacter.getCharacter().getCharacterId());
         }
 
-        List<Character> allCharacters = characterRepository.findAll();
+        List<Character> allCharacters = characterRepository.findByRegion_RegionId(
+                currentRegionId);
 
         List<Character> unlockable = allCharacters.stream()
                 .filter(c -> !ownedIds.contains(c.getCharacterId()))
                 .toList();
 
         if (unlockable.isEmpty()) {
-            return Optional.empty();
+            return null;
         }
 
         int index = ThreadLocalRandom.current().nextInt(unlockable.size());
         Character chosen = unlockable.get(index);
-        return Optional.of(new UnlockableCharacterResponse(
-                chosen.getCharacterId(),
-                chosen.getCharacterName(),
-                chosen.getCharacterMainImageUrl()
-        ));
+        return chosen;
     }
 
     /**
@@ -147,8 +148,9 @@ public class CharacterService {
      * 새 캐릭터 추가
      */
     @Transactional
-    public ProfileCharacter unlockNewCharacter(Long profileId, int characterId) {
+    public void unlockNewCharacter(Long profileId, Long characterId) {
         Profile profile = profileRepository.getByProfileId(profileId);
+        Long currentRegionId = profile.getCurrentRegion().getRegionId();
 
         ProfileCharacter existing =
                 profileCharacterRepository.findByProfile_profileIdAndCharacter_characterId(
@@ -161,5 +163,17 @@ public class CharacterService {
 
         ProfileCharacter newCharacter = new ProfileCharacter(profile, character);
         profileCharacterRepository.save(newCharacter);
+
+        //현재 위치한 지역의 캐릭터를 모두 구했을 경우 프로필의 지역을 다음 지역으로 변경
+        List<ProfileCharacter> owned = profileCharacterRepository
+                .findByProfile_profileIdAndCharacter_Region_RegionId(
+                        profileId, currentRegionId);
+
+        List<Character> allCharacters = characterRepository.findByRegion_RegionId(
+                currentRegionId);
+
+        if (owned.size() == allCharacters.size()) {
+            profile.updateCurrentRegion(regionRepository.getByRegionId(currentRegionId + 1L));
+        }
     }
 }
