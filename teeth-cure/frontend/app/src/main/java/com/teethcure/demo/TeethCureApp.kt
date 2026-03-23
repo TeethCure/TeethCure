@@ -111,6 +111,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val isInitialLoading = uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
     var hasMetMinimumSplashDuration by remember { mutableStateOf(false) }
+    var myPageDestination by rememberSaveable { mutableStateOf(MyPageDestination.Overview) }
 
     LaunchedEffect(uiState.brushing.resultMessage) {
         uiState.brushing.resultMessage?.let { message ->
@@ -197,12 +198,25 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             onStartBrushing = viewModel::startSession,
                             onOpenWorldMap = { viewModel.selectTab(AppTab.WorldMap) },
                             onOpenCollection = { viewModel.selectTab(AppTab.Collection) },
-                            onOpenMyPage = { viewModel.selectTab(AppTab.MyPage) },
+                            onOpenMyPage = {
+                                myPageDestination = MyPageDestination.Overview
+                                viewModel.selectTab(AppTab.MyPage)
+                            },
                         )
 
-                        AppTab.MyPage -> MyPagePlaceholderScreen(
-                            onBack = { viewModel.selectTab(AppTab.Main) },
-                        )
+                        AppTab.MyPage -> if (myPageDestination == MyPageDestination.Gallery) {
+                            GalleryPlaceholderScreen(
+                                onBack = { myPageDestination = MyPageDestination.Overview },
+                            )
+                        } else {
+                            MyPageScreen(
+                                profileName = uiState.selectedProfile?.name.orEmpty(),
+                                birthDate = uiState.selectedProfile?.birthDate,
+                                onBack = { viewModel.selectTab(AppTab.Main) },
+                                onChangeProfile = viewModel::resetSelectedProfile,
+                                onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
+                            )
+                        }
 
                         AppTab.WorldMap -> WorldMapScreen(
                             uiState = uiState,
