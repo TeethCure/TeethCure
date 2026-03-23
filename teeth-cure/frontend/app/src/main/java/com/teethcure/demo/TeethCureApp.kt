@@ -2,12 +2,16 @@
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import com.teethcure.demo.photo.BrushingPhotoCapture
+import com.teethcure.demo.photo.BrushingPhotoRepository
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
@@ -79,6 +83,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -207,18 +213,27 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             onOpenInstructions = viewModel::openInstructions,
                         )
 
-                        AppTab.MyPage -> if (myPageDestination == MyPageDestination.Gallery) {
-                            GalleryPlaceholderScreen(
-                                onBack = { myPageDestination = MyPageDestination.Overview },
-                            )
-                        } else {
-                            MyPageScreen(
-                                profileName = uiState.selectedProfile?.name.orEmpty(),
-                                birthDate = uiState.selectedProfile?.birthDate,
-                                onBack = { viewModel.selectTab(AppTab.Main) },
-                                onChangeProfile = viewModel::resetSelectedProfile,
-                                onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
-                            )
+                        AppTab.MyPage -> {
+                            val ctx = LocalContext.current
+                            val photoRepository = remember(ctx) { BrushingPhotoRepository(ctx) }
+                            val datesWithPhotos = remember(myPageDestination) { photoRepository.getDatesWithPhotos() }
+                            if (myPageDestination == MyPageDestination.Gallery) {
+                                val allPhotos = remember(myPageDestination) { photoRepository.getAllPhotos() }
+                                GalleryScreen(
+                                    onBack = { myPageDestination = MyPageDestination.Overview },
+                                    photos = allPhotos,
+                                )
+                            } else {
+                                MyPageScreen(
+                                    profileName = uiState.selectedProfile?.name.orEmpty(),
+                                    birthDate = uiState.selectedProfile?.birthDate,
+                                    onBack = { viewModel.selectTab(AppTab.Main) },
+                                    onChangeProfile = viewModel::resetSelectedProfile,
+                                    onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
+                                    datesWithPhotos = datesWithPhotos,
+                                    getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
+                                )
+                            }
                         }
 
                         AppTab.WorldMap -> WorldMapScreen(
@@ -1245,6 +1260,11 @@ private fun BrushingScreen(
     var faceOverlay by remember { mutableStateOf(FaceOverlayState()) }
     val faceTracker = remember(context) { MediaPipeFaceTracker(context) }
 
+    val photoCapture = remember(context) { BrushingPhotoCapture(context) }
+    var photoTakenThisSession by remember(brushing.sessionId) { mutableStateOf(false) }
+    var cameraPreviewBounds by remember { mutableStateOf(android.graphics.Rect()) }
+    val activity = context as? android.app.Activity
+
 
     var lastLeftStrokeCount by remember { mutableIntStateOf(0) }
     var lastCenterStrokeCount by remember { mutableIntStateOf(0) }
@@ -1275,6 +1295,24 @@ private fun BrushingScreen(
         while (brushing.active) {
             delay(1000L)
             viewModel.tickSession()
+        }
+    }
+
+    // 세션 50% 시점(60초)에 얼굴이 감지된 경우 화면(필터 포함) 사진 1장 자동 촬영
+    val photoTriggerSec = GameCatalog.SESSION_DURATION_SEC / 2
+    LaunchedEffect(brushing.elapsedSec) {
+        if (brushing.active
+            && brushing.elapsedSec == photoTriggerSec
+            && faceOverlay.isDetected
+            && !photoTakenThisSession
+            && activity != null
+            && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+        ) {
+            photoCapture.captureScreen(
+                window = activity.window,
+                bounds = cameraPreviewBounds,
+                onSuccess = { photoTakenThisSession = true },
+            )
         }
     }
 
@@ -1413,7 +1451,15 @@ private fun BrushingScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF102033)),
+                .background(Color(0xFF102033))
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInWindow()
+                    val size = coords.size
+                    cameraPreviewBounds = android.graphics.Rect(
+                        pos.x.toInt(), pos.y.toInt(),
+                        (pos.x + size.width).toInt(), (pos.y + size.height).toInt(),
+                    )
+                },
         ) {
             if (cameraGranted) {
                 CameraPreview(
@@ -1425,7 +1471,8 @@ private fun BrushingScreen(
                         } finally {
                             imageProxy.close()
                         }
-                    }
+                    },
+                    onImageCaptureReady = {},
                 )
                 val filterId = FilterAnimConfigs.getConfigByDbId(target.characterId)?.characterId
                 if (filterId != null) {
@@ -1654,6 +1701,7 @@ private fun FoamOverlay(
 private fun CameraPreview(
     modifier: Modifier = Modifier,
     onFrame: (ImageProxy) -> Unit,
+    onImageCaptureReady: (ImageCapture) -> Unit = {},
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
@@ -1666,7 +1714,9 @@ private fun CameraPreview(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp)),
         factory = { ctx ->
-            val previewView = PreviewView(ctx)
+            val previewView = PreviewView(ctx).apply {
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE  // TextureView 사용 → PixelCopy 캡처 가능
+            }
             val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
             cameraProviderFuture.addListener(
                 {
@@ -1676,16 +1726,16 @@ private fun CameraPreview(
 
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .setTargetResolution(android.util.Size(480, 640)) // 해상도를 낮춰 속도를 개선
+                        .setTargetResolution(android.util.Size(480, 640))
                         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                         .build()
                     analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
-                        runCatching {
-                            onFrame(imageProxy)
-                        }.onFailure {
-                            imageProxy.close()
-                        }
+                        runCatching { onFrame(imageProxy) }.onFailure { imageProxy.close() }
                     }
+
+                    val imageCapture = ImageCapture.Builder()
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                        .build()
 
                     runCatching {
                         cameraProvider.unbindAll()
@@ -1694,7 +1744,9 @@ private fun CameraPreview(
                             CameraSelector.DEFAULT_FRONT_CAMERA,
                             preview,
                             analysis,
+                            imageCapture,
                         )
+                        onImageCaptureReady(imageCapture)
                     }
                 },
                 ContextCompat.getMainExecutor(ctx),
