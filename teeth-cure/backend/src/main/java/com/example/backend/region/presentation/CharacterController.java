@@ -28,7 +28,7 @@ public class CharacterController {
     @GetMapping("/{profileId}")
     public ResponseEntity<CharacterListResponse> getProfileCharacters(
             @PathVariable Long profileId) {
-        List<Integer> response = characterService.getProfileCharacters(profileId);
+        List<Long> response = characterService.getProfileCharacters(profileId);
         return ResponseEntity.ok(new CharacterListResponse(response));
     }
 
@@ -36,7 +36,7 @@ public class CharacterController {
     @GetMapping("/{profileId}/{characterId}")
     public ResponseEntity<CharacterInfoResponse> getCharacterInfo(
             @PathVariable("profileId") Long profileId,
-            @PathVariable("characterId") int characterId
+            @PathVariable("characterId") Long characterId
     ) {
         Character character = characterService.getCharacterInfo(profileId, characterId);
         CharacterInfoResponse response = new CharacterInfoResponse(
@@ -52,7 +52,7 @@ public class CharacterController {
     @PutMapping("/{profileId}/{characterId}/select")
     public ResponseEntity<Void> changeMainCharacter(
             @PathVariable("profileId") Long profileId,
-            @PathVariable("characterId") int characterId
+            @PathVariable("characterId") Long characterId
     ) {
         characterService.changeMainCharacter(profileId, characterId);
         return ResponseEntity.noContent().build();
@@ -63,7 +63,7 @@ public class CharacterController {
     public ResponseEntity<CharacterListResponse> getUnlockableCharacters(
             @PathVariable Long profileId
     ) {
-        List<Integer> ids = characterService.getUnlockableCharacters(profileId);
+        List<Long> ids = characterService.getUnlockableCharacters(profileId);
         return ResponseEntity.ok(new CharacterListResponse(ids));
     }
 
@@ -72,7 +72,7 @@ public class CharacterController {
     @PostMapping("/{profileId}/{characterId}/unlock")
     public ResponseEntity<profileCharacterResponse> unlockCharacter(
             @PathVariable("profileId") Long profileId,
-            @PathVariable("characterId") int characterId
+            @PathVariable("characterId") Long characterId
     ) {
         ProfileCharacter character = characterService.unlockNewCharacter(
                 profileId,

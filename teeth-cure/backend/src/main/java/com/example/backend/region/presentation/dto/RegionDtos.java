@@ -41,7 +41,7 @@ public class RegionDtos {
     public record RegionUnlockableCharactersResponse(
             Long regionId,
             String regionName,
-            List<Integer> characterIds
+            List<Long> characterIds
     ) {
 
     }
