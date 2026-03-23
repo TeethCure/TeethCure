@@ -26,9 +26,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -47,8 +49,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -118,6 +119,13 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
         }
     }
 
+    LaunchedEffect(uiState.mainCharacterUpdateMessage) {
+        uiState.mainCharacterUpdateMessage?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            viewModel.resetMainCharacterUpdateMessage()
+        }
+    }
+
     LaunchedEffect(Unit) {
         delay(2000)
         hasMetMinimumSplashDuration = true
@@ -130,26 +138,6 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            if (uiState.isLoggedIn &&
-                !uiState.needsProfileSelection &&
-                !uiState.isShowingInstructions &&
-                uiState.selectedTab != AppTab.Brushing
-            ) {
-                NavigationBar {
-                    AppTab.entries
-                        .filter { it != AppTab.Brushing }
-                        .forEach { tab ->
-                            NavigationBarItem(
-                                selected = tab == uiState.selectedTab,
-                                onClick = { viewModel.selectTab(tab) },
-                                icon = { Box(modifier = Modifier.size(0.dp)) },
-                                label = { Text(tab.label) },
-                            )
-                        }
-                }
-            }
-        },
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -204,6 +192,18 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
 
                 else -> {
                     when (uiState.selectedTab) {
+                        AppTab.Main -> MainScreen(
+                            uiState = uiState,
+                            onStartBrushing = viewModel::startSession,
+                            onOpenWorldMap = { viewModel.selectTab(AppTab.WorldMap) },
+                            onOpenCollection = { viewModel.selectTab(AppTab.Collection) },
+                            onOpenMyPage = { viewModel.selectTab(AppTab.MyPage) },
+                        )
+
+                        AppTab.MyPage -> MyPagePlaceholderScreen(
+                            onBack = { viewModel.selectTab(AppTab.Main) },
+                        )
+
                         AppTab.WorldMap -> WorldMapScreen(
                             uiState = uiState,
                             onStartBrushing = viewModel::startSession,
@@ -213,10 +213,190 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                         )
 
                         AppTab.Brushing -> BrushingScreen(viewModel = viewModel, uiState = uiState)
-                        AppTab.Collection -> CollectionScreen(uiState = uiState, onRetryCharacters = viewModel::loadCharacters)
+                        AppTab.Collection -> CollectionScreen(
+                            uiState = uiState,
+                            onRetryCharacters = viewModel::loadCharacters,
+                            onSelectCharacter = viewModel::selectMainCharacter,
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MainScreen(
+    uiState: AppUiState,
+    onStartBrushing: () -> Unit,
+    onOpenWorldMap: () -> Unit,
+    onOpenCollection: () -> Unit,
+    onOpenMyPage: () -> Unit,
+) {
+    val mainCharacter = uiState.mainCharacter
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding(),
+        ) {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = uiState.selectedProfile?.name ?: "",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF16324F),
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "현재 선택한 메인 캐릭터",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFF5C7792),
+                )
+            }
+
+            Button(
+                onClick = onOpenMyPage,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(56.dp),
+                shape = CircleShape,
+            ) {
+                Text("MY")
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 260.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Color(0xFFFFFFFF)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (mainCharacter != null) {
+                    AsyncImage(
+                        model = mainCharacter.imageUrl.toImageModel(),
+                        contentDescription = mainCharacter.name,
+                        modifier = Modifier
+                            .fillMaxWidth(0.75f)
+                            .aspectRatio(1f),
+                        contentScale = ContentScale.Fit,
+                    )
+                } else {
+                    Text(
+                        text = "캐릭터를 불러오는 중이에요",
+                        color = Color(0xFF5C7792),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = mainCharacter?.name ?: "Sparkyis",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF16324F),
+            )
+            if (uiState.isUpdatingMainCharacter) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "메인 캐릭터를 저장하고 있어요...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFF5C7792),
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Button(
+                onClick = onStartBrushing,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp),
+                shape = RoundedCornerShape(24.dp),
+            ) {
+                Text(
+                    text = "양치하기",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Button(
+                    onClick = onOpenWorldMap,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp),
+                    shape = RoundedCornerShape(18.dp),
+                ) {
+                    Text("월드맵")
+                }
+                Button(
+                    onClick = onOpenCollection,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp),
+                    shape = RoundedCornerShape(18.dp),
+                ) {
+                    Text("캐릭터 변경")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyPagePlaceholderScreen(
+    onBack: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp)
+            .statusBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Start,
+        ) {
+            TextButton(onClick = onBack) {
+                Text("뒤로")
+            }
+        }
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "마이페이지",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF16324F),
+            )
         }
     }
 }
@@ -1403,6 +1583,14 @@ private fun String.toGuideImageModel(): String? {
     }
 }
 
+private fun String.toImageModel(): String {
+    val trimmed = trim()
+    return when {
+        trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
+        else -> "file:///android_asset/$trimmed"
+    }
+}
+
 private fun birthDateToEpochMillis(birthDate: String): Long {
     return LocalDate.parse(birthDate, DateTimeFormatter.ISO_LOCAL_DATE)
         .atStartOfDay()
@@ -1540,6 +1728,7 @@ private fun CameraPreview(
 private fun CollectionScreen(
     uiState: AppUiState,
     onRetryCharacters: () -> Unit,
+    onSelectCharacter: (Long) -> Unit,
 ) {
     val characters = uiState.characterCatalog.characters
 
@@ -1579,11 +1768,17 @@ private fun CollectionScreen(
                     items(characters, key = { it.characterId }) { character ->
                         val bitmap = rememberImageBitmap(character.imageUrl)
                         val unlocked = character.characterId in uiState.unlockedCharacterIds
+                        val isSelected = character.characterId == uiState.selectedMainCharacterId
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(0.8f)
-                                .clickable(enabled = unlocked) {},
+                                .border(
+                                    width = if (isSelected) 2.dp else 0.dp,
+                                    color = if (isSelected) Color(0xFF1C6DD0) else Color.Transparent,
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                .clickable(enabled = unlocked) { onSelectCharacter(character.characterId) },
                         ) {
                             Column(
                                 modifier = Modifier
@@ -1611,10 +1806,15 @@ private fun CollectionScreen(
                                     }
                                 }
                                 Text(
-                                    text = if (unlocked) character.name else "Locked",
+                                    text = when {
+                                        !unlocked -> "Locked"
+                                        isSelected -> "${character.name}\n선택됨"
+                                        else -> character.name
+                                    },
                                     textAlign = TextAlign.Center,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
+                                    color = if (isSelected) Color(0xFF1C6DD0) else Color.Unspecified,
                                 )
                             }
                         }
