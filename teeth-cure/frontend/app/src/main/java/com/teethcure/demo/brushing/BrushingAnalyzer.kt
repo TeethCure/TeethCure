@@ -42,10 +42,9 @@ class BrushingAnalyzer {
 
         // ── 손 랜드마크 ──
         // handPoints: [0(wrist), 1(index_mcp), 2(index_pip), 3(middle_mcp), 4(ring_mcp), 5(pinky_mcp), 6(index_tip)]
-        val wrist     = frame.handPoints[0]
-        val indexPip  = frame.handPoints[2]
+        val wrist     = frame.handPoints[0]        val indexPip  = frame.handPoints[2]
         val middleMcp = frame.handPoints[3]
-        val indexTip  = frame.handPoints[6]
+        val indexTip  = frame.handPoints[5]
 
         val handX = (wrist.x + middleMcp.x) / 2f
         val handY = (wrist.y + middleMcp.y) / 2f
