@@ -34,6 +34,11 @@ data class FilterAnimConfig(
     val bobAmplitude: Float = 10f,
     val bobDurationMs: Int = 1200,
     val bobRotationDeg: Float = 3f,
+
+    // PNG 이미지 내에서 콘텐츠 위치 보정
+    // 0.5 = 이미지 중앙이 앵커, 0.75 = 이미지 상단 75% 지점이 앵커 (기본값)
+    // 캐릭터가 이미지 하단에 있으면 값 낮춤, 상단에 있으면 값 높임
+    val anchorYRatio: Float = 0.75f,
 )
 
 // ── 25개 캐릭터 설정 ──────────────────────────────────
@@ -60,6 +65,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 10f,
             bobDurationMs          = 1200,
             bobRotationDeg         = 3f,
+            anchorYRatio           = 0.65f,
         ),
 
         // bubbleeth — 거품 구름 아치 + 파란 비눗방울
@@ -77,6 +83,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 11f,
             bobDurationMs          = 1150,
             bobRotationDeg         = 3f,
+            anchorYRatio           = 0.55f,
         ),
 
         // minteeth — 초록 잎 날개 + 소용돌이
@@ -94,6 +101,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 10f,
             bobDurationMs          = 1300,
             bobRotationDeg         = 3f,
+            anchorYRatio           = 0.50f,
         ),
 
         // soda — 구름 + 눈송이 머리띠
@@ -111,6 +119,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 8f,
             bobDurationMs          = 1400,
             bobRotationDeg         = 2f,
+            anchorYRatio           = 0.60f,
         ),
 
         // sparkeeth — 거품 구름 + 파란 비눗방울
@@ -128,6 +137,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 10f,
             bobDurationMs          = 1200,
             bobRotationDeg         = 3f,
+            anchorYRatio           = 0.60f,
         ),
 
         // sunnyteeth — 주황 구슬 왕관 + 번개
@@ -145,6 +155,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 13f,
             bobDurationMs          = 950,
             bobRotationDeg         = 5f,
+            anchorYRatio           = 0.55f,
         ),
 
         // ══ Sweet Refreshing Fruit Garden ════════════
@@ -164,6 +175,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 9f,
             bobDurationMs          = 1300,
             bobRotationDeg         = 3f,
+            anchorYRatio           = 0.55f,
         ),
 
         // cherryteeth — 체리 머리띠 + 흰 날개
@@ -181,6 +193,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 11f,
             bobDurationMs          = 1100,
             bobRotationDeg         = 3f,
+            anchorYRatio           = 0.75f,
         ),
 
         // peachyeeth — 핑크 리본 + 흰 꽃
@@ -198,6 +211,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 8f,
             bobDurationMs          = 1350,
             bobRotationDeg         = 2f,
+            anchorYRatio           = 0.40f,
         ),
 
         // sugarteeth — 핑크 사탕 + 꽃
@@ -215,6 +229,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 11f,
             bobDurationMs          = 1100,
             bobRotationDeg         = 3f,
+            anchorYRatio           = 0.45f,
         ),
 
         // taffyteeth — 황금 고양이귀 머리띠
@@ -232,6 +247,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 10f,
             bobDurationMs          = 1200,
             bobRotationDeg         = 3f,
+            anchorYRatio           = 0.55f,
         ),
 
         // ══ Sparkling Crystal Cave ════════════════════
@@ -251,6 +267,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 6f,
             bobDurationMs          = 1600,
             bobRotationDeg         = 2f,
+            anchorYRatio           = 0.60f,
         ),
 
         // glimmereeth — 황금+분홍 결정 왕관
@@ -268,6 +285,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 12f,
             bobDurationMs          = 1100,
             bobRotationDeg         = 4f,
+            anchorYRatio           = 0.55f,
         ),
 
         // coolteeth — 다이아몬드/소금 결정 왕관
@@ -285,6 +303,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 6f,
             bobDurationMs          = 1500,
             bobRotationDeg         = 2f,
+            anchorYRatio           = 0.65f,
         ),
 
         // shiningteeth — 얼음 결정 왕관 + 노란 반짝이
@@ -302,6 +321,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 9f,
             bobDurationMs          = 1200,
             bobRotationDeg         = 3f,
+            anchorYRatio           = 0.60f,
         ),
 
         // ══ Clouds Of Slight Night ════════════════════
@@ -321,6 +341,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 9f,
             bobDurationMs          = 1250,
             bobRotationDeg         = 3f,
+            anchorYRatio           = 0.55f,
         ),
 
         // guardteeth — 기사 투구 + 파란 깃털
@@ -338,6 +359,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 7f,
             bobDurationMs          = 1500,
             bobRotationDeg         = 2f,
+            anchorYRatio           = 0.65f,
         ),
 
         // lullyeeth — 구름+양 + 달 슬리퍼 모자
@@ -355,6 +377,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 7f,
             bobDurationMs          = 1600,
             bobRotationDeg         = 2f,
+            anchorYRatio           = 0.60f,
         ),
 
         // melodyeeth — 핑크 곱슬머리 + 리본 + 고양이귀
@@ -372,6 +395,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 10f,
             bobDurationMs          = 1150,
             bobRotationDeg         = 3f,
+            anchorYRatio           = 0.55f,
         ),
 
         // milkyteeth — 꽃 + 토끼귀 머리띠
@@ -389,6 +413,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 8f,
             bobDurationMs          = 1350,
             bobRotationDeg         = 2f,
+            anchorYRatio           = 0.50f,
         ),
 
         // ══ High Tech Dental City ═════════════════════
@@ -408,6 +433,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 8f,
             bobDurationMs          = 1400,
             bobRotationDeg         = 2f,
+            anchorYRatio           = 0.60f,
         ),
 
         // cocoteeth — 타마린드 뿌리 + 초록 잎
@@ -425,6 +451,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 8f,
             bobDurationMs          = 1400,
             bobRotationDeg         = 2f,
+            anchorYRatio           = 0.55f,
         ),
 
         // gloweeth — 초록 식물 + 꽃
@@ -442,6 +469,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 10f,
             bobDurationMs          = 1300,
             bobRotationDeg         = 3f,
+            anchorYRatio           = 0.60f,
         ),
 
         // flossyeeth — 치약 + 파란 귀 머리띠
@@ -459,6 +487,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 10f,
             bobDurationMs          = 1200,
             bobRotationDeg         = 3f,
+            anchorYRatio           = 0.55f,
         ),
 
         // viviteeth — 빨간 사과 링 + 초록 잎
@@ -476,6 +505,7 @@ object FilterAnimConfigs {
             bobAmplitude           = 10f,
             bobDurationMs          = 1200,
             bobRotationDeg         = 3f,
+            anchorYRatio           = 0.80f,
         ),
     )
 
@@ -485,4 +515,34 @@ object FilterAnimConfigs {
 
     /** GameCatalog.characters[n].id 를 그대로 넘기면 됨 */
     fun getConfig(characterId: String): FilterAnimConfig? = map[characterId]
+
+    // DB의 Long characterId → 필터 string ID 매핑
+    // (GameCatalog 주석의 언락 순서 기준)
+    private val dbIdToFilterId: Map<Long, String> = mapOf(
+        1L  to "aqua",
+        2L  to "bubbleeth",
+        3L  to "minteeth",
+        4L  to "soda",
+        5L  to "sparkeeth",
+        6L  to "sunnyteeth",
+        7L  to "berryteeth",
+        8L  to "cherryteeth",
+        9L  to "peachyeeth",
+        10L to "sugarteeth",
+        11L to "taffyteeth",
+        12L to "crystalteeth",
+        13L to "glimmereeth",
+        14L to "coolteeth",
+        15L to "shiningteeth",
+        16L to "dewyteeth",
+        17L to "guardteeth",
+        18L to "lullyeeth",
+        19L to "melodyeeth",
+        20L to "milkyteeth",
+        // Region 5 ID는 확인 후 추가
+    )
+
+    /** DB Long ID로 필터 config 조회 */
+    fun getConfigByDbId(dbId: Long): FilterAnimConfig? =
+        dbIdToFilterId[dbId]?.let { getConfig(it) }
 }
