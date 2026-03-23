@@ -68,6 +68,7 @@ data class AppUiState(
     val selectedTab: AppTab = AppTab.Main,
     val unlockedCharacterIds: Set<Long> = emptySet(),
     val selectedMainCharacterId: Long = -1L,
+    val isUpdatingMainCharacter: Boolean = false,
     val brushing: BrushingState = BrushingState(targetCharacterId = -1L),
     val profileSelection: ProfileSelectionState = ProfileSelectionState(),
     val characterCatalog: CharacterCatalogState = CharacterCatalogState(),
@@ -86,6 +87,7 @@ data class AppUiState(
     val signupErrorMessage: String? = null,
     val signupSuccessMessage: String? = null,
     val accessToken: String? = null,
+    val mainCharacterUpdateMessage: String? = null,
 ) {
     val mainCharacter: CharacterInfo?
         get() = characterCatalog.characters.firstOrNull { it.characterId == selectedMainCharacterId }
@@ -687,6 +689,10 @@ class TeethCureViewModel(
         _uiState.update { it.copy(brushing = it.brushing.copy(resultMessage = null)) }
     }
 
+    fun resetMainCharacterUpdateMessage() {
+        _uiState.update { it.copy(mainCharacterUpdateMessage = null) }
+    }
+
     private fun onSuccess(state: AppUiState, brushing: BrushingState): AppUiState {
         val unlocked = state.unlockedCharacterIds + brushing.targetCharacterId
         return state.copy(
@@ -714,12 +720,15 @@ class TeethCureViewModel(
         val state = _uiState.value
         val profile = state.selectedProfile ?: return
         val character = state.characterCatalog.characters.firstOrNull { it.characterId == characterId } ?: return
-        if (character.characterId !in state.unlockedCharacterIds) return
+        val previousCharacterId = state.selectedMainCharacterId
+        if (character.characterId !in state.unlockedCharacterIds || previousCharacterId == characterId) return
 
         _uiState.update {
             it.copy(
                 selectedMainCharacterId = characterId,
                 selectedTab = AppTab.Main,
+                isUpdatingMainCharacter = true,
+                mainCharacterUpdateMessage = null,
             )
         }
         selectedCharacterRepository.saveSelectedCharacterId(profile.id, characterId)
@@ -731,6 +740,25 @@ class TeethCureViewModel(
                     characterId = characterId,
                 )
             }
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            isUpdatingMainCharacter = false,
+                            mainCharacterUpdateMessage = "메인 캐릭터가 변경되었어요.",
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    selectedCharacterRepository.saveSelectedCharacterId(profile.id, previousCharacterId)
+                    _uiState.update {
+                        it.copy(
+                            selectedMainCharacterId = previousCharacterId,
+                            isUpdatingMainCharacter = false,
+                            mainCharacterUpdateMessage = throwable.message
+                                ?: "메인 캐릭터 변경에 실패했어요. 다시 시도해 주세요.",
+                        )
+                    }
+                }
         }
     }
 
@@ -755,7 +783,7 @@ class TeethCureViewModel(
             ?.takeIf { savedId -> characters.any { it.characterId == savedId } }
         if (savedCharacterId != null) return savedCharacterId
 
-        return characters.firstOrNull { it.name.equals(DEFAULT_MAIN_CHARACTER_NAME, ignoreCase = true) }?.characterId
+        return characters.firstOrNull { it.characterId == DEFAULT_MAIN_CHARACTER_ID }?.characterId
             ?: characters.firstOrNull { it.isDefault }?.characterId
             ?: characters.first().characterId
     }
@@ -795,6 +823,6 @@ class TeethCureViewModel(
 
     private companion object {
         const val INSTRUCTION_PAGE_COUNT = 5
-        const val DEFAULT_MAIN_CHARACTER_NAME = "Sparkyis"
+        const val DEFAULT_MAIN_CHARACTER_ID = 5L
     }
 }

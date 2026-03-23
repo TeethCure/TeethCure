@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -115,6 +116,13 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
         uiState.brushing.resultMessage?.let { message ->
             snackbarHostState.showSnackbar(message)
             viewModel.resetResultMessage()
+        }
+    }
+
+    LaunchedEffect(uiState.mainCharacterUpdateMessage) {
+        uiState.mainCharacterUpdateMessage?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            viewModel.resetMainCharacterUpdateMessage()
         }
     }
 
@@ -226,7 +234,6 @@ private fun MainScreen(
     onOpenMyPage: () -> Unit,
 ) {
     val mainCharacter = uiState.mainCharacter
-    val characterBitmap = mainCharacter?.imageUrl?.let { rememberImageBitmap(it) }
 
     Column(
         modifier = Modifier
@@ -281,9 +288,9 @@ private fun MainScreen(
                     .background(Color(0xFFFFFFFF)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (characterBitmap != null && mainCharacter != null) {
-                    Image(
-                        bitmap = characterBitmap,
+                if (mainCharacter != null) {
+                    AsyncImage(
+                        model = mainCharacter.imageUrl.toImageModel(),
                         contentDescription = mainCharacter.name,
                         modifier = Modifier
                             .fillMaxWidth(0.75f)
@@ -305,6 +312,14 @@ private fun MainScreen(
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF16324F),
             )
+            if (uiState.isUpdatingMainCharacter) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "메인 캐릭터를 저장하고 있어요...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFF5C7792),
+                )
+            }
         }
 
         Column(
@@ -1596,6 +1611,14 @@ private fun formatSec(sec: Int): String {
 private fun String.toGuideImageModel(): String? {
     val trimmed = trim()
     if (trimmed.isEmpty()) return null
+    return when {
+        trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
+        else -> "file:///android_asset/$trimmed"
+    }
+}
+
+private fun String.toImageModel(): String {
+    val trimmed = trim()
     return when {
         trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
         else -> "file:///android_asset/$trimmed"
