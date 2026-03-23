@@ -47,6 +47,42 @@ class CharacterRepository(
         }
     }
 
+    fun selectCharacter(
+        profileId: Long,
+        characterId: Long,
+    ) {
+        val endpoint = URL("${baseUrl.trimEnd('/')}/api/collections/select")
+        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "PUT"
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            doOutput = true
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            accessToken
+                ?.takeIf { it.isNotBlank() }
+                ?.let { setRequestProperty("Authorization", "Bearer $it") }
+        }
+
+        val payload = JSONObject()
+            .put("profileId", profileId)
+            .put("characterId", characterId)
+            .toString()
+
+        try {
+            connection.outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                writer.write(payload)
+            }
+
+            val statusCode = connection.responseCode
+            if (statusCode !in 200..299) {
+                throw IllegalStateException("메인 캐릭터를 저장하지 못했습니다. (HTTP $statusCode)")
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun parseCharacters(rawJson: String): List<CharacterInfo> {
         val trimmed = rawJson.trim()
         if (trimmed.isEmpty()) return emptyList()
