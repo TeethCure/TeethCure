@@ -33,6 +33,13 @@ public class ProfileDtos {
 
     }
 
+    public record TutorialCompleteRequest(
+            @NotNull(message = "프로필 ID는 필수 입력값입니다.")
+            Long profileId
+    ) {
+
+    }
+
     //단일 프로필 응답
     public record ProfileResponse(
             Long profileId,
@@ -44,9 +51,16 @@ public class ProfileDtos {
 
     }
 
+    public record ProfileItem(
+            Long profileId,
+            String profileName
+    ) {
+
+    }
+
     //프로필 목록 응답
     public record ProfileListResponse(
-            List<ProfileResponse> profiles
+            List<ProfileItem> profiles
     ) {
 
     }
