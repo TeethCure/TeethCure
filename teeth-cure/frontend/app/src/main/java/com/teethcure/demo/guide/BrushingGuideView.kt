@@ -452,14 +452,18 @@ class BrushingGuideView @JvmOverloads constructor(
 
     private fun germLayerForArea(targetArea: TargetArea): FrameLayout {
         return when (targetArea) {
-            TargetArea.OPEN_LOWER_CENTER_INNER -> backPersistentGermLayer
+            TargetArea.OPEN_LOWER_CENTER_INNER,
+            TargetArea.OPEN_UPPER_CENTER_INNER,
+            -> backPersistentGermLayer
             else -> persistentGermLayer
         }
     }
 
     private fun foamLayerForArea(targetArea: TargetArea): FrameLayout {
         return when (targetArea) {
-            TargetArea.OPEN_LOWER_CENTER_INNER -> backFoamLayer
+            TargetArea.OPEN_LOWER_CENTER_INNER,
+            TargetArea.OPEN_UPPER_CENTER_INNER,
+            -> backFoamLayer
             else -> foamLayer
         }
     }
@@ -649,7 +653,7 @@ class BrushingGuideView @JvmOverloads constructor(
                 0.15f to 0.45f,
                 0.14f to 0.40f,
                 0.21f to 0.40f,
-                0.21f to 0.40f,
+                0.21f to 0.35f,
             )
         }
     }
