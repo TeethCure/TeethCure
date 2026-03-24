@@ -111,6 +111,7 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
 import androidx.compose.runtime.mutableIntStateOf
+import com.teethcure.demo.brushing.BrushingAnalyzer
 import com.teethcure.demo.filter.PngFilterOverlay
 import com.teethcure.demo.filter.config.FilterAnimConfigs
 import com.teethcure.demo.guide.BrushingGuideDefaults
@@ -1242,6 +1243,13 @@ private fun BrushingScreen(
     uiState: AppUiState,
 ) {
     val brushing = uiState.brushing
+
+    // BrushingAnalyzer를 연결하고 onStrokeDetected 대신 onSkeletonDetected 사용
+    val analyzer = remember { BrushingAnalyzer() }
+    var currentIsFist by remember {mutableStateOf(false)}
+    var currentZone by remember {mutableStateOf(MouthZone.LEFT)}
+    var debugSkeleton by remember {mutableStateOf(SkeletonFrame.Empty)}
+
     val target = uiState.targetCharacter ?: run {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -1279,18 +1287,29 @@ private fun BrushingScreen(
     DisposableEffect(brushing.active, tracker) {
         if (brushing.active) {
             tracker.start(
-                onStrokeDetected = { zone -> viewModel.applyStroke(zone) },
+                onStrokeDetected = { zone ->
+                    viewModel.applyStroke(zone)
+                },
+                onSkeletonDetected = { frame ->
+                    debugSkeleton = frame
+                    val zone = analyzer.analyzeFrame(frame, System.currentTimeMillis())
+                    currentIsFist = analyzer.lastIsFist
+                    currentZone = analyzer.lastZone
+                    if (zone != null) viewModel.applyStroke(zone)
+                },
             )
             // MediaPipe FaceLandmarker를 초기화하고, 얼굴 좌표를 받을 콜백을 등록
             faceTracker.start(
                 onFaceDetected = { state -> faceOverlay = state },
             )
         } else {
+            analyzer.reset()
             tracker.stop()
             faceTracker.stop()
             faceOverlay = FaceOverlayState()
         }
         onDispose {
+            analyzer.reset()
             tracker.stop()
             faceTracker.stop()
             faceOverlay = FaceOverlayState()
@@ -1408,6 +1427,17 @@ private fun BrushingScreen(
                                 .align(Alignment.CenterEnd)
                                 .padding(end = 8.dp),
                         )
+                        // 카메라 Box 안에 디버그 텍스트 추가
+                        Text(
+                            text = "isFist: $currentIsFist\nZone: $currentZone",
+                            color = Color(0xFF00FF99),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(16.dp)
+                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                .padding(8.dp)
+                        )
                     }
                 }
                 Box(
@@ -1480,6 +1510,26 @@ private fun BrushingScreen(
                     },
                     onImageCaptureReady = {},
                 )
+
+                // 1. 손 랜드마크 점 표시 ← 추가
+                SkeletonOverlay(
+                    frame = debugSkeleton,
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                // 2. isFist + stroke count 디버그 텍스트 ← 추가
+                Text(
+                    text = "isFist: $currentIsFist\n" +
+                            "Strokes: L${brushing.leftStrokes} / C${brushing.centerStrokes} / R${brushing.rightStrokes}",
+                    color = Color(0xFF00FF99),
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(16.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        .padding(8.dp)
+                )
+
                 val filterId = FilterAnimConfigs.getConfigByDbId(target.characterId)?.characterId
                 if (filterId != null) {
                     PngFilterOverlay(
