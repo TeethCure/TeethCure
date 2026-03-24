@@ -35,16 +35,14 @@ data class BrushingState(
     val targetCharacterId: Long,
     val sessionId: Long = 0L,
     val leftStrokes: Int = 0,
-    val centerStrokes: Int = 0,
     val rightStrokes: Int = 0,
     val elapsedSec: Int = 0,
     val active: Boolean = false,
 ) {
     val leftDone: Boolean get() = leftStrokes >= GameCatalog.STROKES_PER_ZONE
-    val centerDone: Boolean get() = centerStrokes >= GameCatalog.STROKES_PER_ZONE
     val rightDone: Boolean get() = rightStrokes >= GameCatalog.STROKES_PER_ZONE
-    val purification: Int get() = listOf(leftDone, centerDone, rightDone).count { it }
-    val complete: Boolean get() = purification == 3
+    val purification: Int get() = listOf(leftDone, rightDone).count { it }
+    val complete: Boolean get() = purification == 2
 }
 
 data class ProfileSelectionState(
@@ -681,9 +679,28 @@ class TeethCureViewModel(
             val next = brushing.copy(
                 elapsedSec = (brushing.elapsedSec + 1).coerceAtMost(GameCatalog.SESSION_DURATION_SEC),
             )
-            if (next.complete) return@update onSuccess(state, next)
-            if (next.elapsedSec >= GameCatalog.SESSION_DURATION_SEC) return@update onFailure(state, next)
+            if (next.elapsedSec >= GameCatalog.SESSION_DURATION_SEC) {
+                val newState = if (next.complete) onSuccess(state, next) else onFailure(state, next)
+                submitBrushingResult(state, next)
+                return@update newState
+            }
             state.copy(brushing = next)
+        }
+    }
+
+    private fun submitBrushingResult(state: AppUiState, brushing: BrushingState) {
+        val profileId = state.selectedProfile?.id ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                characterRepository.submitBrushingResult(
+                    profileId = profileId,
+                    characterId = brushing.targetCharacterId,
+                    durationSec = brushing.elapsedSec,
+                    purificationPercent = if (brushing.complete) 100 else 0,
+                )
+            } catch (_: Exception) {
+                // 전송 실패 시 무시
+            }
         }
     }
 
@@ -694,11 +711,11 @@ class TeethCureViewModel(
 
             val updated = when (zone) {
                 MouthZone.LEFT -> brushing.copy(leftStrokes = (brushing.leftStrokes + 1).coerceAtMost(50))
-                MouthZone.CENTER -> brushing.copy(centerStrokes = (brushing.centerStrokes + 1).coerceAtMost(50))
+                MouthZone.CENTER -> brushing
                 MouthZone.RIGHT -> brushing.copy(rightStrokes = (brushing.rightStrokes + 1).coerceAtMost(50))
             }
-
-            if (updated.complete) onSuccess(state, updated) else state.copy(brushing = updated)
+            // applyStroke 에서는 onSuccess를 호출하지 않음 - tickSession에서만 호출해 분기 시점 변경
+            state.copy(brushing = updated)
         }
     }
 

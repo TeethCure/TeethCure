@@ -1,5 +1,6 @@
 package com.teethcure.demo
 
+import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONArray
@@ -70,6 +71,61 @@ class CharacterRepository(
             if (statusCode !in 200..299) {
                 throw IllegalStateException("Character selection failed. (HTTP $statusCode)")
             }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    // 양치 결과 전송
+    data class BrushingResultResponse(
+        val succeed: Boolean,
+        val rewardAvailable: Boolean,
+        val lastBrushingAt: String,
+    )
+
+    fun submitBrushingResult(
+        profileId: Long,
+        characterId: Long,
+        durationSec: Int,
+        purificationPercent: Int,
+    ): BrushingResultResponse {
+        val endpoint = URL("${baseUrl.trimEnd('/')}/api/brushing/result")
+        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            doOutput = true
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            accessToken
+                ?.takeIf { it.isNotBlank() }
+                ?.let { setRequestProperty("Authorization", "Bearer $it") }
+        }
+
+        val payload = JSONObject()
+            .put("profileId", profileId.toString())
+            .put("characterId", characterId.toString())
+            .put("durationSec", durationSec.toString())
+            .put("purificationPercent", purificationPercent.toString())
+            .toString()
+
+        try {
+            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(payload) }
+
+            val statusCode = connection.responseCode
+            val bodyStream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+            val responseBody = bodyStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+
+            if (statusCode !in 200..299) {
+                throw IllegalStateException("양치 결과 전송에 실패했습니다. (HTTP $statusCode)")
+            }
+
+            val json = JSONObject(responseBody)
+            return BrushingResultResponse(
+                succeed = json.optBoolean("succeed", false),
+                rewardAvailable = json.optBoolean("RewardAvailable", false),
+                lastBrushingAt = json.optString("lastBrushingAt", ""),
+            )
         } finally {
             connection.disconnect()
         }

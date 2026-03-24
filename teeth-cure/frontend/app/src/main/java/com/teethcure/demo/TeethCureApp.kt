@@ -1,4 +1,4 @@
-﻿package com.teethcure.demo
+package com.teethcure.demo
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -1293,7 +1293,6 @@ private fun BrushingScreen(
 
 
     var lastLeftStrokeCount by remember { mutableIntStateOf(0) }
-    var lastCenterStrokeCount by remember { mutableIntStateOf(0) }
     var lastRightStrokeCount by remember { mutableIntStateOf(0) }
 
     DisposableEffect(brushing.active, tracker) {
@@ -1360,7 +1359,6 @@ private fun BrushingScreen(
             guideViewRef?.resetGuide()
         }
         lastLeftStrokeCount = brushing.leftStrokes
-        lastCenterStrokeCount = brushing.centerStrokes
         lastRightStrokeCount = brushing.rightStrokes
     }
 
@@ -1374,15 +1372,6 @@ private fun BrushingScreen(
         lastLeftStrokeCount = brushing.leftStrokes
     }
 
-    LaunchedEffect(brushing.centerStrokes, guideViewRef) {
-        val delta = brushing.centerStrokes - lastCenterStrokeCount
-        repeat(delta.coerceAtLeast(0)) {
-            guideViewRef
-                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.CENTER)
-                ?.let { area -> guideViewRef?.onBrushDetected(area, isValidMotion = true) }
-        }
-        lastCenterStrokeCount = brushing.centerStrokes
-    }
 
     LaunchedEffect(brushing.rightStrokes, guideViewRef) {
         val delta = brushing.rightStrokes - lastRightStrokeCount
@@ -1532,7 +1521,7 @@ private fun BrushingScreen(
                 // 2. isFist + stroke count 디버그 텍스트 ← 추가
                 Text(
                     text = "isFist: $currentIsFist\n" +
-                            "Strokes: L${brushing.leftStrokes} / C${brushing.centerStrokes} / R${brushing.rightStrokes}",
+                            "Strokes: L${brushing.leftStrokes} / R${brushing.rightStrokes}",
                     color = Color(0xFF00FF99),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
