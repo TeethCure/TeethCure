@@ -157,7 +157,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
         ) {
             when {
                 uiState.brushingResult is BrushingResult.Success -> {
-                    val result = uiState.brushingResult
+                    val result = uiState.brushingResult as BrushingResult.Success
                     val unlockedCharacter = uiState.characterCatalog.characters
                         .firstOrNull { it.characterId == result.unlockedCharacterId }
                     BrushingSuccessScreen(
@@ -2038,7 +2038,7 @@ private fun CollectionScreen(
                                         .fillMaxWidth()
                                         .weight(1f),
                                 ) {
-                                    val cardWidth = maxWidth * 0.29f
+                                    val cardWidth = this.maxWidth * 0.29f
                                     LazyRow(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         modifier = Modifier.fillMaxSize(),
