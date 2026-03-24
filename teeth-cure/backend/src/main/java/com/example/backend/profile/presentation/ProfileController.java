@@ -8,6 +8,8 @@ import static com.example.backend.profile.presentation.dto.ProfileDtos.ProfileUp
 import com.example.backend.auth.Auth;
 import com.example.backend.profile.application.ProfileService;
 import com.example.backend.profile.domain.Profile;
+import com.example.backend.profile.presentation.dto.ProfileDtos.ProfileItem;
+import com.example.backend.profile.presentation.dto.ProfileDtos.TutorialCompleteRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -35,13 +37,10 @@ public class ProfileController {
             @Auth Long accountId
     ) {
         List<Profile> profiles = profileService.getProfilesByAccountId(accountId);
-        List<ProfileResponse> responses = profiles.stream()
-                .map(p -> new ProfileResponse(
+        List<ProfileItem> responses = profiles.stream()
+                .map(p -> new ProfileItem(
                         p.getProfileId(),
-                        p.getProfileName(),
-                        p.getBirthDate(),
-                        p.getLastBrushingAt(),
-                        p.isTutorialDone()
+                        p.getProfileName()
                 ))
                 .collect(Collectors.toList());
 
@@ -95,9 +94,9 @@ public class ProfileController {
 
     @PutMapping("/{profileId}/tutorial")
     public ResponseEntity<Void> completeTutorial(
-            @PathVariable Long profileId
+            @RequestBody @Valid TutorialCompleteRequest request
     ) {
-        profileService.completeTutorial(profileId);
+        profileService.completeTutorial(request.profileId());
         return ResponseEntity.noContent().build();
     }
 }

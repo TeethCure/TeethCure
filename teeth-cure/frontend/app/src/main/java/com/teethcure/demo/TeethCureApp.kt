@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,9 +36,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +53,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -106,6 +111,7 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
 import androidx.compose.runtime.mutableIntStateOf
+import com.teethcure.demo.brushing.BrushingAnalyzer
 import com.teethcure.demo.filter.PngFilterOverlay
 import com.teethcure.demo.filter.config.FilterAnimConfigs
 import com.teethcure.demo.guide.BrushingGuideDefaults
@@ -245,6 +251,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                         AppTab.Collection -> CollectionScreen(
                             uiState = uiState,
                             onRetryCharacters = viewModel::loadCharacters,
+                            onBack = { viewModel.selectTab(AppTab.Main) },
                             onSelectCharacter = viewModel::selectMainCharacter,
                         )
                     }
@@ -1236,6 +1243,13 @@ private fun BrushingScreen(
     uiState: AppUiState,
 ) {
     val brushing = uiState.brushing
+
+    // BrushingAnalyzer를 연결하고 onStrokeDetected 대신 onSkeletonDetected 사용
+    val analyzer = remember { BrushingAnalyzer() }
+    var currentIsFist by remember {mutableStateOf(false)}
+    var currentZone by remember {mutableStateOf(MouthZone.LEFT)}
+    var debugSkeleton by remember {mutableStateOf(SkeletonFrame.Empty)}
+
     val target = uiState.targetCharacter ?: run {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -1283,18 +1297,29 @@ private fun BrushingScreen(
     DisposableEffect(brushing.active, tracker) {
         if (brushing.active) {
             tracker.start(
-                onStrokeDetected = { zone -> viewModel.applyStroke(zone) },
+                onStrokeDetected = { zone ->
+                    viewModel.applyStroke(zone)
+                },
+                onSkeletonDetected = { frame ->
+                    debugSkeleton = frame
+                    val zone = analyzer.analyzeFrame(frame, System.currentTimeMillis())
+                    currentIsFist = analyzer.lastIsFist
+                    currentZone = analyzer.lastZone
+                    if (zone != null) viewModel.applyStroke(zone)
+                },
             )
             // MediaPipe FaceLandmarker를 초기화하고, 얼굴 좌표를 받을 콜백을 등록
             faceTracker.start(
                 onFaceDetected = { state -> faceOverlay = state },
             )
         } else {
+            analyzer.reset()
             tracker.stop()
             faceTracker.stop()
             faceOverlay = FaceOverlayState()
         }
         onDispose {
+            analyzer.reset()
             tracker.stop()
             faceTracker.stop()
             faceOverlay = FaceOverlayState()
@@ -1412,6 +1437,17 @@ private fun BrushingScreen(
                                 .align(Alignment.CenterEnd)
                                 .padding(end = 8.dp),
                         )
+                        // 카메라 Box 안에 디버그 텍스트 추가
+                        Text(
+                            text = "isFist: $currentIsFist\nZone: $currentZone",
+                            color = Color(0xFF00FF99),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(16.dp)
+                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                .padding(8.dp)
+                        )
                     }
                 }
                 Box(
@@ -1492,6 +1528,26 @@ private fun BrushingScreen(
                     },
                     onImageCaptureReady = {},
                 )
+
+                // 1. 손 랜드마크 점 표시 ← 추가
+                SkeletonOverlay(
+                    frame = debugSkeleton,
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                // 2. isFist + stroke count 디버그 텍스트 ← 추가
+                Text(
+                    text = "isFist: $currentIsFist\n" +
+                            "Strokes: L${brushing.leftStrokes} / C${brushing.centerStrokes} / R${brushing.rightStrokes}",
+                    color = Color(0xFF00FF99),
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(16.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        .padding(8.dp)
+                )
+
                 val filterId = FilterAnimConfigs.getConfigByDbId(target.characterId)?.characterId
                 if (filterId != null) {
                     PngFilterOverlay(
@@ -1775,14 +1831,260 @@ private fun CameraPreview(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CollectionScreen(
     uiState: AppUiState,
     onRetryCharacters: () -> Unit,
+    onBack: () -> Unit,
     onSelectCharacter: (Long) -> Unit,
 ) {
     val characters = uiState.characterCatalog.characters
+    val unlockedCharacters = remember(characters, uiState.unlockedCharacterIds) {
+        GameCatalog.charactersByUnveilOrder(
+            characters.filter { it.characterId in uiState.unlockedCharacterIds },
+        )
+    }
+    val unlockedRegionIds = remember(unlockedCharacters) {
+        unlockedCharacters.mapTo(linkedSetOf()) { it.regionId }
+    }
+    val initialRegionId = remember(unlockedRegionIds) {
+        GameCatalog.regions.firstOrNull { it.id in unlockedRegionIds }?.id
+            ?: GameCatalog.regions.firstOrNull()?.id
+            ?: -1L
+    }
+    var selectedRegionId by rememberSaveable(uiState.selectedProfile?.id, unlockedRegionIds) {
+        mutableStateOf(initialRegionId)
+    }
+    val safeSelectedRegionId = selectedRegionId
+        .takeIf { it in unlockedRegionIds || unlockedRegionIds.isEmpty() }
+        ?: initialRegionId
+    val selectedRegion = GameCatalog.regionById(safeSelectedRegionId) ?: GameCatalog.regions.firstOrNull()
+    val selectedRegionCharacters = remember(selectedRegion?.id, unlockedCharacters) {
+        unlockedCharacters.filter { it.regionId == selectedRegion?.id }
+    }
+    var pendingSelectedCharacterId by rememberSaveable(uiState.selectedProfile?.id, unlockedCharacters) {
+        mutableStateOf(
+            uiState.selectedMainCharacterId.takeIf { it in uiState.unlockedCharacterIds }
+                ?: unlockedCharacters.firstOrNull()?.characterId
+                ?: -1L,
+        )
+    }
+    val previewCharacter = unlockedCharacters.firstOrNull { it.characterId == pendingSelectedCharacterId }
+        ?: uiState.mainCharacter?.takeIf { it.characterId in uiState.unlockedCharacterIds }
+        ?: selectedRegionCharacters.firstOrNull()
+    val hasPendingSelection = pendingSelectedCharacterId > 0L
+    var cameraGranted by rememberCameraPermissionState()
+    val context = LocalContext.current
+    var faceOverlay by remember { mutableStateOf(FaceOverlayState()) }
+    val faceTracker = remember(context) { MediaPipeFaceTracker(context) }
+
+    DisposableEffect(faceTracker) {
+        faceTracker.start(onFaceDetected = { state -> faceOverlay = state })
+        onDispose {
+            faceTracker.stop()
+            faceOverlay = FaceOverlayState()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xFFE2EEFF)),
+            ) {
+                Text(
+                    text = "←",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF102033),
+                )
+            }
+            Text(
+                text = "해금 진행률 ${unlockedCharacters.size}/${characters.size}",
+                style = MaterialTheme.typography.titleSmall,
+                color = Color(0xFF5C6B7A),
+            )
+            IconButton(
+                onClick = { onSelectCharacter(pendingSelectedCharacterId) },
+                enabled = hasPendingSelection,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(
+                        if (hasPendingSelection) Color(0xFF1C6DD0) else Color(0xFFD3DCE6),
+                    ),
+            ) {
+                Text(
+                    text = "✓",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+            }
+        }
+
+        when {
+            uiState.characterCatalog.isLoading -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            uiState.characterCatalog.errorMessage != null -> {
+                CatalogErrorState(
+                    message = uiState.characterCatalog.errorMessage,
+                    onRetry = onRetryCharacters,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            else -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xFFF4F8FF)),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1.05f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF102033)),
+                        ) {
+                            if (cameraGranted) {
+                                CameraPreview(
+                                    modifier = Modifier.fillMaxSize(),
+                                    onFrame = { imageProxy ->
+                                        try {
+                                            faceTracker.processFrame(imageProxy, isFrontCamera = true)
+                                        } finally {
+                                            imageProxy.close()
+                                        }
+                                    },
+                                )
+                                previewCharacter
+                                    ?.let { FilterAnimConfigs.getConfigByDbId(it.characterId) }
+                                    ?.let { config ->
+                                        PngFilterOverlay(
+                                            faceOverlay = faceOverlay,
+                                            characterId = config.characterId,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+
+                                if (!faceOverlay.isDetected) {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "카메라에 얼굴을 비춰주세요",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .background(
+                                                    Color.Black.copy(alpha = 0.45f),
+                                                    RoundedCornerShape(12.dp),
+                                                )
+                                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("Camera permission required.", color = Color.White)
+                                }
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(0.95f),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = selectedRegion?.name ?: "Region",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF102033),
+                            )
+
+                            if (selectedRegionCharacters.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(Color.White),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "해금한 캐릭터가 아직 없어요.",
+                                        color = Color(0xFF5C6B7A),
+                                    )
+                                }
+                            } else {
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                ) {
+                                    val cardWidth = maxWidth * 0.29f
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.fillMaxSize(),
+                                    ) {
+                                        lazyItems(items = selectedRegionCharacters, key = { it.characterId }) { character ->
+                                            CharacterCollectionCard(
+                                                character = character,
+                                                isSelected = character.characterId == pendingSelectedCharacterId,
+                                                cardWidth = cardWidth,
+                                                onClick = { pendingSelectedCharacterId = character.characterId },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                GameCatalog.regions.forEach { region ->
+                                    val isUnlocked = region.id in unlockedRegionIds
+                                    RegionIconButton(
+                                        region = region,
+                                        isUnlocked = isUnlocked,
+                                        isSelected = region.id == safeSelectedRegionId,
+                                        onClick = { selectedRegionId = region.id },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return
 
     Column(
         modifier = Modifier
@@ -1874,6 +2176,110 @@ private fun CollectionScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CharacterCollectionCard(
+    character: CharacterInfo,
+    isSelected: Boolean,
+    cardWidth: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
+    val bitmap = rememberImageBitmap(character.imageUrl)
+
+    Card(
+        modifier = Modifier
+            .width(cardWidth)
+            .fillMaxSize()
+            .border(
+                width = if (isSelected) 2.dp else 0.dp,
+                color = if (isSelected) Color(0xFF1C6DD0) else Color.Transparent,
+                shape = RoundedCornerShape(18.dp),
+            )
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = character.name,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                    )
+                } else {
+                    Text("...")
+                }
+            }
+
+            Text(
+                text = if (isSelected) "${character.name}\n선택됨" else character.name,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = if (isSelected) Color(0xFF1C6DD0) else Color(0xFF102033),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowScope.RegionIconButton(
+    region: RegionInfo,
+    isUnlocked: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    val bitmap = rememberImageBitmap(region.iconAssetPath)
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .weight(1f)
+            .clickable(enabled = isUnlocked, onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(if (isSelected) 68.dp else 60.dp)
+                .clip(CircleShape)
+                .background(if (isSelected) Color(0xFFE2EEFF) else Color.Transparent)
+                .padding(8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = region.name,
+                    modifier = Modifier.fillMaxSize(),
+                    colorFilter = if (isUnlocked) null else ColorFilter.colorMatrix(
+                        ColorMatrix().apply { setToSaturation(0f) },
+                    ),
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .height(3.dp)
+                .fillMaxWidth(0.7f)
+                .background(
+                    if (isSelected) Color(0xFF1C6DD0) else Color(0xFFD3DCE6),
+                    RoundedCornerShape(999.dp),
+                ),
+        )
     }
 }
 

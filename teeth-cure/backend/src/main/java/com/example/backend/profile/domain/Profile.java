@@ -78,4 +78,8 @@ public class Profile extends SoftDeletedDomain {
     public void updateTutorial() {
         this.isTutorialDone = true;
     }
+
+    public void updateCurrentRegion(Region region) {
+        this.currentRegion = region;
+    }
 }
