@@ -14,9 +14,7 @@ public interface ProfileCharacterRepository extends JpaRepository<ProfileCharact
      * 프로필이 보유한 캐릭터의 id, 이름, 메인 이미지 URL — {@code profile_characters}와 {@code characters} join 1회
      */
     @Query("""
-            select c.characterId as characterId,
-                   c.characterName as characterName,
-                   c.characterMainImageUrl as characterMainImageUrl
+            select c
             from ProfileCharacter pc
             join pc.character c
             where pc.profile.profileId = :profileId
