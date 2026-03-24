@@ -45,7 +45,7 @@ class BrushingAnalyzer {
         val wrist     = frame.handPoints[0]
         val indexPip  = frame.handPoints[2]
         val middleMcp = frame.handPoints[3]
-        val indexTip  = frame.handPoints[5]
+        val indexTip  = frame.handPoints[6]
 
         val handX = (wrist.x + middleMcp.x) / 2f
         val handY = (wrist.y + middleMcp.y) / 2f
