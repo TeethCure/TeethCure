@@ -3,12 +3,19 @@
     android:id="@+id/guideRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#D8EBFF">
+    android:background="@android:color/transparent">
 
     <FrameLayout
         android:id="@+id/toothBackOverlayContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent">
+
+        <View
+            android:id="@+id/lowerSalmonBandView"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:alpha="0.55"
+            android:background="#FA8072" />
 
         <ImageView
             android:id="@+id/characterImageView"
@@ -29,13 +36,26 @@
     </FrameLayout>
 
     <ImageView
-        android:id="@+id/toothImageView"
+        android:id="@+id/upperToothImageView"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="220dp"
         android:adjustViewBounds="true"
+        android:alpha="0.42"
         android:contentDescription="@null"
+        android:layout_gravity="top"
         android:scaleType="fitCenter"
-        android:src="@drawable/teeth_closed" />
+        android:src="@drawable/teeth_open_upper" />
+
+    <ImageView
+        android:id="@+id/lowerToothImageView"
+        android:layout_width="match_parent"
+        android:layout_height="250dp"
+        android:adjustViewBounds="true"
+        android:alpha="0.52"
+        android:contentDescription="@null"
+        android:layout_gravity="bottom"
+        android:scaleType="fitCenter"
+        android:src="@drawable/teeth_open_lower" />
 
     <FrameLayout
         android:id="@+id/toothOverlayContainer"

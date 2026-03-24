@@ -16,7 +16,10 @@ import android.widget.ImageView
 import androidx.core.view.doOnLayout
 import coil.load
 import com.teethcure.demo.R
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 class BrushingGuideView @JvmOverloads constructor(
     context: Context,
@@ -25,22 +28,20 @@ class BrushingGuideView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     companion object {
-        // Character size tuning points.
-        private const val CLOSED_CHARACTER_SIZE_RATIO = 0.50f
-        private const val OPEN_CHARACTER_SIZE_RATIO = 0.45f
+        private const val CLOSED_CHARACTER_SIZE_RATIO = 0.60f
+        private const val OPEN_CHARACTER_SIZE_RATIO = 0.56f
 
-        // Tooth artwork vertical offsets inside the guide view.
-        private const val CLOSED_TOOTH_TRANSLATION_DP = 80f
-        private const val OPEN_TOOTH_TRANSLATION_DP = 10f
-
-        // Arrow visibility tuning points.
-        private const val ARROW_SIZE_RATIO = 0.18f
+        private const val ARROW_SIZE_RATIO = 0.14f
         private const val ARROW_PULSE_MIN_SCALE = 0.92f
         private const val ARROW_PULSE_MAX_SCALE = 1.12f
         private const val ARROW_PULSE_DURATION_MS = 650L
+
+        private const val GERM_LAUNCH_RADIUS_RATIO = 0.20f
     }
 
-    private val toothImageView: ImageView
+    private val upperToothImageView: ImageView
+    private val lowerToothImageView: ImageView
+    private val lowerSalmonBandView: View
     private val toothBackOverlayContainer: FrameLayout
     private val toothOverlayContainer: FrameLayout
     private val characterImageView: ImageView
@@ -78,7 +79,9 @@ class BrushingGuideView @JvmOverloads constructor(
 
     init {
         LayoutInflater.from(context).inflate(R.layout.view_brushing_guide, this, true)
-        toothImageView = findViewById(R.id.toothImageView)
+        upperToothImageView = findViewById(R.id.upperToothImageView)
+        lowerToothImageView = findViewById(R.id.lowerToothImageView)
+        lowerSalmonBandView = findViewById(R.id.lowerSalmonBandView)
         toothBackOverlayContainer = findViewById(R.id.toothBackOverlayContainer)
         toothOverlayContainer = findViewById(R.id.toothOverlayContainer)
         characterImageView = findViewById(R.id.characterImageView)
@@ -89,16 +92,27 @@ class BrushingGuideView @JvmOverloads constructor(
         temporaryGermView = findViewById(R.id.temporaryGermView)
         arrowImageView = findViewById(R.id.arrowImageView)
 
-        toothImageView.setImageResource(R.drawable.teeth_closed)
-        updateToothArtworkPosition(ToothState.CLOSED)
+        lowerSalmonBandView.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadii = floatArrayOf(
+                dpToPxFloat(36f), dpToPxFloat(36f),
+                dpToPxFloat(36f), dpToPxFloat(36f),
+                0f, 0f, 0f, 0f,
+            )
+            setColor(Color.parseColor("#FA8072"))
+        }
+
         initialiseOverlayViews()
+        updateSceneForToothState(ToothState.CLOSED)
         updateCharacterPosition(ToothState.CLOSED)
         updateOverlayVisibilityForToothState(ToothState.CLOSED)
+        toothBackOverlayContainer.doOnLayout { updateLowerSalmonBand() }
+        lowerToothImageView.doOnLayout { updateLowerSalmonBand() }
     }
 
     fun bindCharacter(character: CharacterUiModel) {
         if (character.isSilhouette) {
-            characterImageView.setColorFilter(Color.BLACK)
+            characterImageView.setColorFilter(Color.argb(235, 14, 24, 44))
         } else {
             characterImageView.clearColorFilter()
         }
@@ -138,9 +152,8 @@ class BrushingGuideView @JvmOverloads constructor(
         arrowImageView.scaleY = 1f
         temporaryGermView.visibility = View.GONE
         temporaryGermView.alpha = 0f
-        toothImageView.setImageResource(R.drawable.teeth_closed)
-        updateToothArtworkPosition(ToothState.CLOSED)
         initialiseOverlayViews()
+        updateSceneForToothState(ToothState.CLOSED)
         updateCharacterPosition(ToothState.CLOSED)
         updateOverlayVisibilityForToothState(ToothState.CLOSED)
     }
@@ -186,8 +199,7 @@ class BrushingGuideView @JvmOverloads constructor(
 
     fun hideArrow(onHidden: (() -> Unit)? = null) {
         arrowPulseAnimator?.cancel()
-        arrowImageView.animate()
-            .cancel()
+        arrowImageView.animate().cancel()
         arrowImageView.animate()
             .alpha(0f)
             .setDuration(120L)
@@ -249,19 +261,21 @@ class BrushingGuideView @JvmOverloads constructor(
     fun runSingleGermThrow(
         step: GuideStep,
         landingCenter: Pair<Float, Float>,
+        launchIndex: Int,
+        totalLaunchCount: Int,
         onComplete: () -> Unit,
     ) {
-        val startCenterX = characterImageView.x + (characterImageView.width / 2f)
-        val startCenterY = characterImageView.y + (characterImageView.height * 0.72f)
+        val startCenter = germLaunchCenter(launchIndex, totalLaunchCount)
         val endCenterX = landingCenter.first
         val endCenterY = landingCenter.second
 
         temporaryGermView.visibility = View.VISIBLE
         temporaryGermView.alpha = 1f
         temporaryGermView.animate().cancel()
-        placeViewByPx(temporaryGermView, startCenterX, startCenterY, 0.2f)
-        temporaryGermView.scaleX = 0.8f
-        temporaryGermView.scaleY = 0.8f
+        placeViewByPx(temporaryGermView, startCenter.first, startCenter.second, 0.14f)
+        temporaryGermView.scaleX = 0.84f
+        temporaryGermView.scaleY = 0.84f
+        temporaryGermView.rotation = ((launchIndex * 37f) % 360f) - 180f
         val halfWidth = temporaryGermView.layoutParams.width / 2f
         val halfHeight = temporaryGermView.layoutParams.height / 2f
         val targetX = endCenterX - halfWidth
@@ -271,7 +285,7 @@ class BrushingGuideView @JvmOverloads constructor(
             .y(targetY)
             .scaleX(1f)
             .scaleY(1f)
-            .alpha(0.15f)
+            .alpha(0.18f)
             .setDuration(step.throwDurationMs)
             .setListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
@@ -329,13 +343,7 @@ class BrushingGuideView @JvmOverloads constructor(
     fun updateToothState(toothState: ToothState) {
         if (currentToothState == toothState) return
         currentToothState = toothState
-        toothImageView.setImageResource(
-            when (toothState) {
-                ToothState.CLOSED -> R.drawable.teeth_closed
-                ToothState.OPEN -> R.drawable.teeth_open
-            },
-        )
-        updateToothArtworkPosition(toothState)
+        updateSceneForToothState(toothState)
         updateCharacterPosition(toothState)
         updateOverlayVisibilityForToothState(toothState)
     }
@@ -400,7 +408,7 @@ class BrushingGuideView @JvmOverloads constructor(
             return
         }
         val landingCenter = landingCenters[index % landingCenters.size]
-        runSingleGermThrow(step, landingCenter) {
+        runSingleGermThrow(step, landingCenter, index, requiredThrowCount) {
             showPersistentGerm(
                 targetArea = step.targetArea,
                 step = step,
@@ -451,7 +459,7 @@ class BrushingGuideView @JvmOverloads constructor(
             }
             foamParent.addView(foamView)
             foamViews[area] = foamView
-            placeViewByRatio(foamView, spec.xRatio, spec.yRatio, spec.sizeRatio * 1.2f)
+            placeViewByRatio(foamView, spec.xRatio, spec.yRatio, spec.sizeRatio * 1.35f)
         }
     }
 
@@ -475,16 +483,39 @@ class BrushingGuideView @JvmOverloads constructor(
 
     private fun characterAnchorFor(toothState: ToothState): Pair<Float, Float> {
         return when (toothState) {
-            ToothState.CLOSED -> 0.5f to 0.28f
-            ToothState.OPEN -> 0.5f to 0.58f
+            ToothState.CLOSED -> 0.5f to 0.56f
+            ToothState.OPEN -> 0.5f to 0.52f
         }
     }
 
-    private fun updateToothArtworkPosition(toothState: ToothState) {
-        toothImageView.translationY = when (toothState) {
-            ToothState.CLOSED -> dpToPxFloat(CLOSED_TOOTH_TRANSLATION_DP)
-            ToothState.OPEN -> dpToPxFloat(OPEN_TOOTH_TRANSLATION_DP)
+    private fun updateSceneForToothState(toothState: ToothState) {
+        val upperTranslation = when (toothState) {
+            ToothState.CLOSED -> dpToPxFloat(-6f)
+            ToothState.OPEN -> dpToPxFloat(-12f)
         }
+        val lowerTranslation = when (toothState) {
+            ToothState.CLOSED -> dpToPxFloat(24f)
+            ToothState.OPEN -> dpToPxFloat(10f)
+        }
+        upperToothImageView.translationY = upperTranslation
+        lowerToothImageView.translationY = lowerTranslation
+        upperToothImageView.alpha = if (toothState == ToothState.OPEN) 0.46f else 0.38f
+        lowerToothImageView.alpha = if (toothState == ToothState.OPEN) 0.58f else 0.48f
+        updateLowerSalmonBand()
+    }
+
+    private fun updateLowerSalmonBand() {
+        if (toothBackOverlayContainer.height == 0 || lowerToothImageView.height == 0) {
+            toothBackOverlayContainer.doOnLayout { updateLowerSalmonBand() }
+            lowerToothImageView.doOnLayout { updateLowerSalmonBand() }
+            return
+        }
+        val top = lowerToothImageView.y.coerceAtLeast(0f)
+        lowerSalmonBandView.layoutParams = LayoutParams(
+            LayoutParams.MATCH_PARENT,
+            (toothBackOverlayContainer.height - top).roundToInt().coerceAtLeast(0),
+        )
+        lowerSalmonBandView.y = top
     }
 
     private fun updateOverlayVisibilityForToothState(toothState: ToothState) {
@@ -550,117 +581,80 @@ class BrushingGuideView @JvmOverloads constructor(
     private fun landingCentersForArea(targetArea: TargetArea): List<Pair<Float, Float>> {
         return when (targetArea) {
             TargetArea.CLOSED_RIGHT -> listOf(
-                0.95f to 0.66f,
-                0.95f to 0.90f,
-                0.90f to 0.66f,
-                0.90f to 0.90f,
-                0.85f to 0.66f,
-                0.85f to 0.90f,
-                0.80f to 0.66f,
-                0.80f to 0.90f,
-                0.75f to 0.66f,
-                0.75f to 0.90f,
+                0.90f to 0.57f,
+                0.85f to 0.60f,
+                0.80f to 0.63f,
+                0.75f to 0.60f,
+                0.84f to 0.66f,
             )
             TargetArea.CLOSED_CENTER -> listOf(
-                0.65f to 0.66f,
-                0.65f to 0.90f,
-                0.60f to 0.66f,
-                0.60f to 0.90f,
-                0.55f to 0.66f,
-                0.55f to 0.90f,
-                0.50f to 0.66f,
-                0.50f to 0.90f,
-                0.45f to 0.66f,
-                0.45f to 0.90f,
-                0.40f to 0.66f,
-                0.40f to 0.90f,
+                0.60f to 0.56f,
+                0.55f to 0.60f,
+                0.50f to 0.63f,
+                0.45f to 0.60f,
+                0.40f to 0.56f,
+                0.50f to 0.68f,
             )
             TargetArea.CLOSED_LEFT -> listOf(
-                0.35f to 0.66f,
-                0.35f to 0.90f,
-                0.30f to 0.66f,
-                0.30f to 0.90f,
-                0.25f to 0.66f,
-                0.25f to 0.90f,
-                0.20f to 0.66f,
-                0.20f to 0.90f,
-                0.15f to 0.66f,
-                0.15f to 0.90f,
-                0.10f to 0.66f,
-                0.10f to 0.90f,
-                0.05f to 0.66f,
-                0.05f to 0.90f,
+                0.25f to 0.60f,
+                0.20f to 0.63f,
+                0.15f to 0.60f,
+                0.10f to 0.57f,
+                0.16f to 0.66f,
             )
             TargetArea.OPEN_LOWER_RIGHT_MOLAR -> listOf(
-                0.83f to 0.60f,
-                0.88f to 0.60f,
-                0.82f to 0.65f,
-                0.87f to 0.65f,
-                0.81f to 0.70f,
-                0.86f to 0.70f,
-                0.80f to 0.75f,
-                0.85f to 0.75f,
-                0.79f to 0.80f,
-                0.84f to 0.80f,
+                0.86f to 0.72f,
+                0.82f to 0.76f,
+                0.78f to 0.80f,
+                0.74f to 0.84f,
+                0.82f to 0.86f,
             )
             TargetArea.OPEN_LOWER_CENTER_INNER -> listOf(
-                0.70f to 0.85f,
-                0.65f to 0.85f,
-                0.60f to 0.85f,
-                0.55f to 0.85f,
-                0.50f to 0.85f,
-                0.45f to 0.85f,
-                0.40f to 0.85f,
-                0.35f to 0.85f,
-                0.30f to 0.85f,
-                0.25f to 0.85f,
+                0.64f to 0.72f,
+                0.58f to 0.74f,
+                0.52f to 0.76f,
+                0.46f to 0.78f,
+                0.40f to 0.76f,
+                0.34f to 0.74f,
             )
             TargetArea.OPEN_LOWER_LEFT_MOLAR -> listOf(
-                0.24f to 0.80f,
-                0.19f to 0.80f,
-                0.23f to 0.75f,
-                0.18f to 0.75f,
-                0.22f to 0.70f,
-                0.17f to 0.70f,
-                0.21f to 0.65f,
-                0.16f to 0.65f,
-                0.20f to 0.60f,
-                0.15f to 0.60f,
+                0.26f to 0.84f,
+                0.22f to 0.80f,
+                0.18f to 0.76f,
+                0.14f to 0.72f,
+                0.18f to 0.86f,
             )
             TargetArea.OPEN_UPPER_RIGHT_MOLAR -> listOf(
-                0.86f to 0.50f,
-                0.79f to 0.50f,
-                0.86f to 0.45f,
-                0.79f to 0.45f,
-                0.81f to 0.40f,
-                0.74f to 0.40f,
-                0.72f to 0.35f,
-                0.80f to 0.35f,
+                0.86f to 0.30f,
+                0.82f to 0.26f,
+                0.78f to 0.22f,
+                0.74f to 0.18f,
+                0.82f to 0.16f,
             )
             TargetArea.OPEN_UPPER_CENTER_INNER -> listOf(
-                0.75f to 0.30f,
-                0.70f to 0.30f,
-                0.65f to 0.30f,
-                0.60f to 0.30f,
-                0.55f to 0.30f,
-                0.50f to 0.30f,
-                0.45f to 0.30f,
-                0.40f to 0.30f,
-                0.35f to 0.30f,
-                0.30f to 0.30f,
-                0.25f to 0.30f,
-                0.20f to 0.30f,
+                0.64f to 0.24f,
+                0.58f to 0.20f,
+                0.52f to 0.16f,
+                0.46f to 0.18f,
+                0.40f to 0.20f,
+                0.34f to 0.24f,
             )
             TargetArea.OPEN_UPPER_LEFT_MOLAR -> listOf(
-                0.09f to 0.50f,
-                0.15f to 0.50f,
-                0.09f to 0.45f,
-                0.15f to 0.45f,
-                0.14f to 0.40f,
-                0.21f to 0.40f,
-                0.21f to 0.35f,
+                0.26f to 0.18f,
+                0.22f to 0.22f,
+                0.18f to 0.26f,
+                0.14f to 0.30f,
+                0.18f to 0.14f,
             )
         }
+    }
+
+    private fun germLaunchCenter(launchIndex: Int, totalLaunchCount: Int): Pair<Float, Float> {
+        val characterCenterX = characterImageView.x + (characterImageView.width / 2f)
+        val characterCenterY = characterImageView.y + (characterImageView.height / 2f)
+        val radius = characterImageView.width * GERM_LAUNCH_RADIUS_RATIO
+        val angle = ((launchIndex.toFloat() / totalLaunchCount.coerceAtLeast(1)) * 2f * PI).toFloat() - (PI.toFloat() / 2f)
+        return (characterCenterX + cos(angle) * radius) to (characterCenterY + sin(angle) * radius)
     }
 
     private fun startArrowPulse() {
