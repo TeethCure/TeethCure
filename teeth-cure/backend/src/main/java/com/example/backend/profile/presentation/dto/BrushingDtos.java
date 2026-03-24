@@ -15,7 +15,7 @@ public class BrushingDtos {
 
             @NotNull(message = "캐릭터 ID는 필수 입력값입니다.")
             @Positive(message = "캐릭터 ID는 양수여야 합니다.")
-            Integer characterId,
+            Long characterId,
 
             @NotNull(message = "양치 시간(초)은 필수 입력값입니다.")
             @Positive(message = "양치 시간(초)는 양수여야 합니다.")
@@ -49,7 +49,7 @@ public class BrushingDtos {
     // 단일 브러싱 로그 응답
     public record BrushingLogResponse(
             Long brushingLogId,
-            Integer characterId,
+            Long characterId,
             boolean succeed,
             Integer durationSec,
             Integer purificationPercent,
