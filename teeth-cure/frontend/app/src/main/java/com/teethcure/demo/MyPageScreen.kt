@@ -15,21 +15,43 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import java.io.File
+import java.time.LocalDate
 import java.time.YearMonth
 
 enum class MyPageDestination {
@@ -39,7 +61,7 @@ enum class MyPageDestination {
 
 private data class CalendarDayUiModel(
     val dayOfMonth: Int?,
-    val hasPhoto: Boolean,
+    val photoFile: File?,
 )
 
 private data class MyPageColors(
@@ -48,12 +70,6 @@ private data class MyPageColors(
     val primaryText: Color,
     val secondaryText: Color,
     val subtleBorder: Color,
-    val profileButtonBackground: Color,
-    val profileButtonText: Color,
-    val profileButtonBorder: Color,
-    val galleryButtonBackground: Color,
-    val galleryButtonText: Color,
-    val galleryButtonBorder: Color,
     val calendarCell: Color,
     val calendarCellBorder: Color,
     val calendarPhotoPlaceholder: Color,
@@ -69,12 +85,6 @@ private fun rememberMyPageColors(): MyPageColors {
             primaryText = scheme.onSurface,
             secondaryText = scheme.onSurfaceVariant,
             subtleBorder = scheme.outline.copy(alpha = 0.22f),
-            profileButtonBackground = Color(0xFFFFE6E2),
-            profileButtonText = Color(0xFFC84E4E),
-            profileButtonBorder = Color(0xFFFFC7BF),
-            galleryButtonBackground = Color(0xFFE4F3FF),
-            galleryButtonText = Color(0xFF2D7FB8),
-            galleryButtonBorder = Color(0xFFC4E3F8),
             calendarCell = Color(0xFFF1F3F8),
             calendarCellBorder = Color(0xFFD7DCEA),
             calendarPhotoPlaceholder = Color(0xFFD7E6F7),
@@ -89,9 +99,13 @@ fun MyPageScreen(
     onBack: () -> Unit,
     onChangeProfile: () -> Unit,
     onOpenGallery: () -> Unit,
+    datesWithPhotos: Set<LocalDate> = emptySet(),
+    getPhotosForDate: (LocalDate) -> List<File> = { emptyList() },
 ) {
     val currentMonth = remember { YearMonth.now() }
-    val calendarDays = remember(currentMonth) { buildCalendarDays(currentMonth) }
+    val calendarDays = remember(currentMonth, datesWithPhotos) {
+        buildCalendarDays(currentMonth, datesWithPhotos, getPhotosForDate)
+    }
     val colors = rememberMyPageColors()
 
     Column(
@@ -102,10 +116,7 @@ fun MyPageScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        BackArrowButton(
-            onClick = onBack,
-            colors = colors,
-        )
+        BackArrowButton(onClick = onBack, colors = colors)
         Spacer(modifier = Modifier.height(18.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -151,17 +162,15 @@ fun MyPageScreen(
                     MyPageActionButton(
                         modifier = Modifier.weight(1f),
                         label = "프로필 변경",
-                        containerColor = colors.profileButtonBackground,
-                        contentColor = colors.profileButtonText,
-                        borderColor = colors.profileButtonBorder,
+                        icon = Icons.Rounded.Person,
+                        gradientColors = listOf(Color(0xFFFF8A80), Color(0xFFFF5252)),
                         onClick = onChangeProfile,
                     )
                     MyPageActionButton(
                         modifier = Modifier.weight(1f),
                         label = "갤러리",
-                        containerColor = colors.galleryButtonBackground,
-                        contentColor = colors.galleryButtonText,
-                        borderColor = colors.galleryButtonBorder,
+                        icon = Icons.Rounded.Star,
+                        gradientColors = listOf(Color(0xFF64B5F6), Color(0xFF1976D2)),
                         onClick = onOpenGallery,
                     )
                 }
@@ -173,7 +182,7 @@ fun MyPageScreen(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(32.dp))
                 .background(colors.card)
-                .padding(horizontal = 10.dp, vertical = 20.dp),
+                .padding(horizontal = 4.dp, vertical = 20.dp),
         ) {
             Text(
                 text = "${currentMonth.year}.${currentMonth.monthValue.toString().padStart(2, '0')}",
@@ -183,17 +192,15 @@ fun MyPageScreen(
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
             Spacer(modifier = Modifier.height(16.dp))
-            CalendarGrid(
-                days = calendarDays,
-                colors = colors,
-            )
+            CalendarGrid(days = calendarDays, colors = colors)
         }
     }
 }
 
 @Composable
-fun GalleryPlaceholderScreen(
+fun GalleryScreen(
     onBack: () -> Unit,
+    photos: List<File> = emptyList(),
 ) {
     val colors = rememberMyPageColors()
 
@@ -204,41 +211,115 @@ fun GalleryPlaceholderScreen(
             .statusBarsPadding()
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        BackArrowButton(
-            onClick = onBack,
-            colors = colors,
-        )
+        BackArrowButton(onClick = onBack, colors = colors)
         Spacer(modifier = Modifier.height(16.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(32.dp))
-                .background(colors.card)
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = "갤러리",
-                style = MaterialTheme.typography.headlineMedium,
-                color = colors.primaryText,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "추후 저장한 양치 사진이 이곳에 표시됩니다.",
-                color = colors.secondaryText,
-                textAlign = TextAlign.Center,
-            )
+        Text(
+            text = "갤러리",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = colors.primaryText,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (photos.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(colors.card)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(text = "📷", fontSize = 48.sp)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "아직 저장된 양치 사진이 없어요.\n열심히 양치하면 사진이 찍혀요!",
+                        color = colors.secondaryText,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
+        } else {
+            var selectedPhoto by remember { mutableStateOf<File?>(null) }
+
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(photos) { file ->
+                    GalleryPhotoItem(file = file, onClick = { selectedPhoto = file })
+                }
+            }
+
+            selectedPhoto?.let { photo ->
+                PhotoViewerDialog(
+                    file = photo,
+                    onDismiss = { selectedPhoto = null },
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun BackArrowButton(
-    onClick: () -> Unit,
-    colors: MyPageColors,
-) {
+private fun GalleryPhotoItem(file: File, onClick: () -> Unit) {
+    val context = LocalContext.current
+    AsyncImage(
+        model = ImageRequest.Builder(context).data(file).crossfade(true).build(),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+    )
+}
+
+@Composable
+private fun PhotoViewerDialog(file: File, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.92f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = ImageRequest.Builder(context).data(file).crossfade(true).build(),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+                    .clip(RoundedCornerShape(16.dp)),
+            )
+            // 닫기 버튼
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(20.dp)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.2f))
+                    .clickable(onClick = onDismiss),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = "✕", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackArrowButton(onClick: () -> Unit, colors: MyPageColors) {
     Box(
         modifier = Modifier
             .size(44.dp)
@@ -261,68 +342,54 @@ private fun BackArrowButton(
 private fun MyPageActionButton(
     modifier: Modifier = Modifier,
     label: String,
-    containerColor: Color,
-    contentColor: Color,
-    borderColor: Color,
+    icon: ImageVector,
+    gradientColors: List<Color>,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = modifier
-            .height(52.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(containerColor)
-            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
+            .height(62.dp)
+            .shadow(
+                elevation = 6.dp,
+                shape = RoundedCornerShape(20.dp),
+                spotColor = gradientColors.last().copy(alpha = 0.4f),
+            )
+            .clip(RoundedCornerShape(20.dp))
+            .background(Brush.verticalGradient(gradientColors))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            color = contentColor,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            Text(text = label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.3.sp)
+        }
     }
 }
 
 @Composable
-private fun CalendarGrid(
-    days: List<CalendarDayUiModel>,
-    colors: MyPageColors,
-) {
+private fun CalendarGrid(days: List<CalendarDayUiModel>, colors: MyPageColors) {
     val dayLabels = listOf("일", "월", "화", "수", "목", "금", "토")
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            dayLabels.forEach { dayLabel ->
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center,
-                ) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            dayLabels.forEach { label ->
+                Box(modifier = Modifier.weight(1f).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        text = dayLabel,
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = colors.secondaryText,
+                        fontSize = 11.sp,
                     )
                 }
             }
         }
         days.chunked(7).forEach { week ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 week.forEach { day ->
-                    CalendarDayCell(
-                        day = day,
-                        colors = colors,
-                        modifier = Modifier.weight(1f),
-                    )
+                    CalendarDayCell(day = day, colors = colors, modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -330,44 +397,56 @@ private fun CalendarGrid(
 }
 
 @Composable
-private fun CalendarDayCell(
-    day: CalendarDayUiModel,
-    colors: MyPageColors,
-    modifier: Modifier = Modifier,
-) {
+private fun CalendarDayCell(day: CalendarDayUiModel, colors: MyPageColors, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     Box(
-        modifier = modifier
-            .aspectRatio(0.72f)
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (day.dayOfMonth == null) Color.Transparent else colors.calendarCell)
-            .border(
-                width = if (day.dayOfMonth == null) 0.dp else 1.dp,
-                color = if (day.dayOfMonth == null) Color.Transparent else colors.calendarCellBorder,
-                shape = RoundedCornerShape(20.dp),
-            ),
+        modifier = modifier.aspectRatio(0.65f),
+        contentAlignment = Alignment.Center,
     ) {
-        day.dayOfMonth?.let { dayNumber ->
-            if (day.hasPhoto) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(colors.calendarPhotoPlaceholder),
-                )
-            }
+        if (day.dayOfMonth == null) return@Box
+
+        val dayNumber = day.dayOfMonth
+
+        if (day.photoFile != null) {
+            // 사진 있는 날 — 사진이 셀을 꽉 채움
             Box(
                 modifier = Modifier
-                    .padding(6.dp)
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(colors.card)
-                    .border(1.dp, colors.subtleBorder, CircleShape),
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(10.dp)),
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context).data(day.photoFile).crossfade(true).build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                // 날짜 배지 — 좌하단
+                Text(
+                    text = dayNumber.toString(),
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(4.dp)
+                        .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 3.dp, vertical = 1.dp),
+                )
+            }
+        } else {
+            // 사진 없는 날 — 연한 배경에 날짜만
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.calendarCell),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = dayNumber.toString(),
-                    color = colors.primaryText,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
+                    color = colors.secondaryText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
                 )
             }
         }
@@ -379,22 +458,24 @@ private fun formatBirthDateLabel(birthDate: String?): String {
     return "생년월일 ${birthDate.replace('-', '.')}"
 }
 
-private fun buildCalendarDays(month: YearMonth): List<CalendarDayUiModel> {
+private fun buildCalendarDays(
+    month: YearMonth,
+    datesWithPhotos: Set<LocalDate>,
+    getPhotosForDate: (LocalDate) -> List<File>,
+): List<CalendarDayUiModel> {
     val firstDayOffset = month.atDay(1).dayOfWeek.value % 7
     val totalDays = month.lengthOfMonth()
     val days = mutableListOf<CalendarDayUiModel>()
 
-    repeat(firstDayOffset) {
-        days += CalendarDayUiModel(dayOfMonth = null, hasPhoto = false)
-    }
+    repeat(firstDayOffset) { days += CalendarDayUiModel(dayOfMonth = null, photoFile = null) }
 
     for (day in 1..totalDays) {
-        days += CalendarDayUiModel(dayOfMonth = day, hasPhoto = false)
+        val date = month.atDay(day)
+        val photoFile = if (date in datesWithPhotos) getPhotosForDate(date).firstOrNull() else null
+        days += CalendarDayUiModel(dayOfMonth = day, photoFile = photoFile)
     }
 
-    while (days.size % 7 != 0) {
-        days += CalendarDayUiModel(dayOfMonth = null, hasPhoto = false)
-    }
+    while (days.size % 7 != 0) { days += CalendarDayUiModel(dayOfMonth = null, photoFile = null) }
 
     return days
 }
