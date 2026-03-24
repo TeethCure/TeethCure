@@ -15,20 +15,18 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,12 +35,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,8 +57,8 @@ fun WorldMapJourneyScreen(
     var selectedRegionId by rememberSaveable(uiState.selectedProfile?.id) { mutableStateOf<Long?>(null) }
     var selectedCharacterId by rememberSaveable(uiState.selectedProfile?.id) { mutableStateOf<Long?>(null) }
     val selectedRegion = selectedRegionId?.let(GameCatalog::regionById)
-    val selectedCharacter = selectedCharacterId?.let { characterId ->
-        characters.firstOrNull { it.characterId == characterId }
+    val selectedCharacter = selectedCharacterId?.let { id ->
+        characters.firstOrNull { it.characterId == id }
     }
 
     when {
@@ -69,6 +66,8 @@ fun WorldMapJourneyScreen(
             CharacterStoryScreen(
                 character = selectedCharacter,
                 region = selectedRegion,
+                profileId = uiState.selectedProfile?.id ?: -1L,
+                accessToken = uiState.accessToken,
                 onBack = { selectedCharacterId = null },
                 onHome = {
                     selectedCharacterId = null
@@ -123,16 +122,16 @@ private fun WorldMapOverviewScreen(
         region to rememberImageBitmap(region.assetPath)
     }
     val worldPlacements = listOf(
-        WorldMapPlacement(regionIndex = 0, widthFraction = 0.36f, xFraction = 0.08f, yFraction = 0.64f),
-        WorldMapPlacement(regionIndex = 1, widthFraction = 0.39f, xFraction = 0.03f, yFraction = 0.30f),
-        WorldMapPlacement(regionIndex = 2, widthFraction = 0.42f, xFraction = 0.28f, yFraction = 0.05f),
-        WorldMapPlacement(regionIndex = 3, widthFraction = 0.39f, xFraction = 0.56f, yFraction = 0.30f),
-        WorldMapPlacement(regionIndex = 4, widthFraction = 0.40f, xFraction = 0.56f, yFraction = 0.60f),
+        WorldMapPlacement(0, 0.36f, 0.08f, 0.64f),
+        WorldMapPlacement(1, 0.39f, 0.03f, 0.30f),
+        WorldMapPlacement(2, 0.42f, 0.28f, 0.05f),
+        WorldMapPlacement(3, 0.39f, 0.56f, 0.30f),
+        WorldMapPlacement(4, 0.40f, 0.56f, 0.60f),
     )
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (backgroundBitmap == null || toothBitmap == null || regionBitmaps.any { (_, bitmap) -> bitmap == null }) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (backgroundBitmap == null || toothBitmap == null || regionBitmaps.any { it.second == null }) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("Loading map...")
             }
         } else {
@@ -153,7 +152,7 @@ private fun WorldMapOverviewScreen(
 
                 worldPlacements.forEach { placement ->
                     val region = GameCatalog.regions[placement.regionIndex]
-                    val bitmap = regionBitmaps[placement.regionIndex].second!!
+                    val bitmap = regionBitmaps[placement.regionIndex].second ?: return@forEach
                     val isUnlocked = characters.any {
                         it.regionId == region.id && it.characterId in unlockedCharacterIds
                     }
@@ -167,9 +166,7 @@ private fun WorldMapOverviewScreen(
                                 x = maxWidth * placement.xFraction,
                                 y = (maxHeight * placement.yFraction) + verticalShift,
                             )
-                            .clickable(enabled = isUnlocked) {
-                                onOpenRegion(region.id)
-                            },
+                            .clickable(enabled = isUnlocked) { onOpenRegion(region.id) },
                         colorFilter = if (isUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
                     )
                 }
@@ -228,36 +225,43 @@ private fun RegionDetailScreen(
     onHome: () -> Unit,
     onCharacterClick: (Long) -> Unit,
 ) {
+    val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
     val regionBitmap = rememberImageBitmap(region.assetPath)
-    val scrollState = rememberScrollState()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFFEAF4FF))
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        DetailTopBar(
-            title = region.name,
-            onBack = onBack,
-            onHome = onHome,
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (backgroundBitmap != null) {
+            Image(
+                bitmap = backgroundBitmap,
+                contentDescription = "World background",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFFEAF4FF)),
+            )
+        }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(scrollState)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            DetailTopBar(
+                title = region.name,
+                onBack = onBack,
+                onHome = onHome,
+                contentColor = Color.White,
+            )
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(Color.White)
-                    .padding(16.dp),
+                    .weight(0.92f),
                 contentAlignment = Alignment.Center,
             ) {
                 if (regionBitmap != null) {
@@ -266,23 +270,20 @@ private fun RegionDetailScreen(
                         contentDescription = region.name,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(1.2f),
+                            .aspectRatio(1.28f),
                         contentScale = ContentScale.Fit,
                     )
                 } else {
-                    Text("지역 이미지를 불러오는 중이에요.")
+                    Text("지역 이미지를 불러오는 중이에요.", color = Color.White)
                 }
             }
-
-            Spacer(modifier = Modifier.height(56.dp))
 
             CharacterGrid(
                 characters = characters,
                 unlockedCharacterIds = unlockedCharacterIds,
                 onCharacterClick = onCharacterClick,
+                modifier = Modifier.weight(1f),
             )
-
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
@@ -292,12 +293,16 @@ private fun CharacterGrid(
     characters: List<CharacterInfo>,
     unlockedCharacterIds: Set<Long>,
     onCharacterClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         characters.chunked(3).forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 row.forEach { character ->
                     CharacterPortraitCard(
@@ -333,9 +338,7 @@ private fun CharacterPortraitCard(
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(20.dp))
                 .background(if (isUnlocked) Color.White else Color.Transparent)
-                .clickable(enabled = isUnlocked) {
-                    onClick(character.characterId)
-                },
+                .clickable(enabled = isUnlocked) { onClick(character.characterId) },
             contentAlignment = Alignment.Center,
         ) {
             AsyncImage(
@@ -371,11 +374,38 @@ private fun CharacterPortraitCard(
 private fun CharacterStoryScreen(
     character: CharacterInfo,
     region: RegionInfo,
+    profileId: Long,
+    accessToken: String?,
     onBack: () -> Unit,
     onHome: () -> Unit,
 ) {
     val storyMeta = remember(character.characterId, region.id) {
         CharacterStoryCatalog.metaFor(character, region)
+    }
+    val repository = remember { CharacterRepository() }
+    var detail by remember(character.characterId, profileId) {
+        mutableStateOf<CharacterCollectionDetail?>(null)
+    }
+    var isDetailLoading by remember(character.characterId, profileId) {
+        mutableStateOf(profileId > 0L)
+    }
+
+    LaunchedEffect(character.characterId, profileId, accessToken) {
+        detail = null
+        if (profileId <= 0L) {
+            isDetailLoading = false
+            return@LaunchedEffect
+        }
+
+        isDetailLoading = true
+        repository.updateAccessToken(accessToken)
+        detail = runCatching {
+            repository.fetchCharacterCollectionDetail(
+                profileId = profileId,
+                characterId = character.characterId,
+            )
+        }.getOrNull()
+        isDetailLoading = false
     }
 
     Column(
@@ -393,62 +423,34 @@ private fun CharacterStoryScreen(
         )
 
         StoryVideoPanel(
-            title = storyMeta.storyTitle,
-            storyResId = storyMeta.storyResId,
+            title = detail?.characterName?.let { name -> "$name 의 스토리" } ?: storyMeta.storyTitle,
+            videoUrl = detail?.characterStoryVideoUrl,
+            isLoading = isDetailLoading,
         )
 
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.Top,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(
-                modifier = Modifier.weight(0.42f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color.White)
-                        .padding(12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AsyncImage(
-                        model = character.imageUrl.toWorldMapImageModel(),
-                        contentDescription = character.name,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1f),
-                        contentScale = ContentScale.Fit,
-                    )
-                }
-                Text(
-                    text = character.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF16324F),
-                    textAlign = TextAlign.Center,
-                )
-            }
-
-            Box(
+            AsyncImage(
+                model = (detail?.characterMainImageUrl ?: character.imageUrl).toWorldMapImageModel(),
+                contentDescription = character.name,
                 modifier = Modifier
-                    .weight(0.58f)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color.White)
-                    .padding(18.dp),
-            ) {
-                Text(
-                    text = storyMeta.description,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color(0xFF35506B),
-                )
-            }
+                    .fillMaxWidth(0.46f)
+                    .aspectRatio(1f),
+                contentScale = ContentScale.Fit,
+            )
+            Text(
+                text = detail?.characterDescription
+                    ?.takeIf { it.isNotBlank() }
+                    ?: storyMeta.description,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color(0xFF35506B),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -458,6 +460,7 @@ private fun DetailTopBar(
     title: String,
     onBack: () -> Unit,
     onHome: () -> Unit,
+    contentColor: Color = Color(0xFF16324F),
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -465,15 +468,9 @@ private fun DetailTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(onClick = onBack) {
-            Icon(
-                painter = painterResource(android.R.drawable.ic_media_previous),
-                contentDescription = "뒤로가기",
-                tint = Color(0xFF16324F),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "뒤로 가기",
-                color = Color(0xFF16324F),
+                text = "< 뒤로가기",
+                color = contentColor,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -482,7 +479,7 @@ private fun DetailTopBar(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF16324F),
+            color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -491,7 +488,7 @@ private fun DetailTopBar(
             Icon(
                 painter = painterResource(R.drawable.home),
                 contentDescription = "메인 화면",
-                tint = Color(0xFF16324F),
+                tint = contentColor,
             )
         }
     }
@@ -500,10 +497,9 @@ private fun DetailTopBar(
 @Composable
 private fun StoryVideoPanel(
     title: String,
-    storyResId: Int?,
+    videoUrl: String?,
+    isLoading: Boolean,
 ) {
-    val context = LocalContext.current
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -511,12 +507,12 @@ private fun StoryVideoPanel(
             .background(Color(0xFF102033))
             .aspectRatio(16f / 9f),
     ) {
-        if (storyResId != null) {
+        if (!videoUrl.isNullOrBlank()) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
-                factory = { viewContext ->
-                    VideoView(viewContext).apply {
-                        setVideoURI(Uri.parse("android.resource://${context.packageName}/$storyResId"))
+                factory = { context ->
+                    VideoView(context).apply {
+                        setVideoURI(Uri.parse(videoUrl))
                         setOnPreparedListener { mediaPlayer ->
                             mediaPlayer.isLooping = true
                             start()
@@ -546,7 +542,11 @@ private fun StoryVideoPanel(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "스토리 영상 파일을 연결하면 이 영역에서 바로 재생돼요.",
+                    text = if (isLoading) {
+                        "스토리 정보를 불러오는 중이에요."
+                    } else {
+                        "스토리 영상을 불러오지 못했어요."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.82f),
                     textAlign = TextAlign.Center,
@@ -566,20 +566,14 @@ private data class WorldMapPlacement(
 private data class CharacterStoryMeta(
     val storyTitle: String,
     val description: String,
-    val storyResId: Int? = null,
 )
 
 private object CharacterStoryCatalog {
     fun metaFor(character: CharacterInfo, region: RegionInfo): CharacterStoryMeta {
         return CharacterStoryMeta(
             storyTitle = "${character.name}의 스토리",
-            description = buildString {
-                append(character.name)
-                append("은(는) ")
-                append(region.name)
-                append("에서 만날 수 있는 캐릭터예요. ")
-                append("양치 모험을 통해 친구들을 돕고, 치아 왕국을 건강하게 지키는 역할을 맡고 있어요.")
-            },
+            description = "${character.name}은(는) ${region.name}에서 만날 수 있는 캐릭터예요. " +
+                "양치 모험을 통해 친구들을 돕고, 치아 왕국을 건강하게 지키는 역할을 맡고 있어요.",
         )
     }
 }
