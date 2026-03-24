@@ -13,6 +13,11 @@ import kotlinx.coroutines.launch
 
 enum class MouthZone { LEFT, CENTER, RIGHT }
 
+sealed class BrushingResult {
+    data class Success(val unlockedCharacterId: Long) : BrushingResult()
+    object Failure : BrushingResult()
+}
+
 enum class AppTab(val label: String) {
     Main("메인"),
     MyPage("마이페이지"),
@@ -34,7 +39,6 @@ data class BrushingState(
     val rightStrokes: Int = 0,
     val elapsedSec: Int = 0,
     val active: Boolean = false,
-    val resultMessage: String? = null,
 ) {
     val leftDone: Boolean get() = leftStrokes >= GameCatalog.STROKES_PER_ZONE
     val centerDone: Boolean get() = centerStrokes >= GameCatalog.STROKES_PER_ZONE
@@ -70,6 +74,7 @@ data class AppUiState(
     val selectedMainCharacterId: Long = -1L,
     val isUpdatingMainCharacter: Boolean = false,
     val brushing: BrushingState = BrushingState(targetCharacterId = -1L),
+    val brushingResult: BrushingResult? = null,
     val profileSelection: ProfileSelectionState = ProfileSelectionState(),
     val characterCatalog: CharacterCatalogState = CharacterCatalogState(),
     val selectedProfile: ProfileSummary? = null,
@@ -663,6 +668,7 @@ class TeethCureViewModel(
                     sessionId = System.currentTimeMillis(),
                     active = true,
                 ),
+                brushingResult = null,
             )
         }
     }
@@ -698,8 +704,14 @@ class TeethCureViewModel(
         }
     }
 
-    fun resetResultMessage() {
-        _uiState.update { it.copy(brushing = it.brushing.copy(resultMessage = null)) }
+    // 결과 모두 본 다음, Main 화면으로 돌아가기
+    fun dismissBrushingResult() {
+        _uiState.update {
+            it.copy(
+                selectedTab = AppTab.Main,
+                brushingResult = null,
+            )
+        }
     }
 
     fun resetMainCharacterUpdateMessage() {
@@ -709,23 +721,21 @@ class TeethCureViewModel(
     private fun onSuccess(state: AppUiState, brushing: BrushingState): AppUiState {
         val unlocked = state.unlockedCharacterIds + brushing.targetCharacterId
         return state.copy(
-            selectedTab = AppTab.Main,
             unlockedCharacterIds = unlocked,
             brushing = brushing.copy(
                 active = false,
-                resultMessage = "\uC591\uCE58 \uC131\uACF5! \uC815\uD654 \uB2E8\uACC4 ${brushing.purification}/3",
                 targetCharacterId = state.selectedMainCharacterId,
+            ),
+            brushingResult = BrushingResult.Success(
+                unlockedCharacterId = brushing.targetCharacterId,
             ),
         )
     }
 
     private fun onFailure(state: AppUiState, brushing: BrushingState): AppUiState {
         return state.copy(
-            selectedTab = AppTab.Main,
-            brushing = brushing.copy(
-                active = false,
-                resultMessage = "\uC591\uCE58\uAC00 \uC885\uB8CC\uB410\uC5B4\uC694. \uD654\uBA74 \uC18D \uC548\uB0B4\uB97C \uB2E4\uC2DC \uD655\uC778\uD558\uACE0 \uC7AC\uB3C4\uC804\uD574 \uBCF4\uC138\uC694.",
-            ),
+            brushing = brushing.copy(active = false),
+            brushingResult = BrushingResult.Failure,
         )
     }
 

@@ -112,6 +112,8 @@ import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
 import androidx.compose.runtime.mutableIntStateOf
 import com.teethcure.demo.brushing.BrushingAnalyzer
+import com.teethcure.demo.brushing.BrushingFailureScreen
+import com.teethcure.demo.brushing.BrushingSuccessScreen
 import com.teethcure.demo.filter.PngFilterOverlay
 import com.teethcure.demo.filter.config.FilterAnimConfigs
 import com.teethcure.demo.guide.BrushingGuideDefaults
@@ -126,13 +128,6 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     val isInitialLoading = uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
     var hasMetMinimumSplashDuration by remember { mutableStateOf(false) }
     var myPageDestination by rememberSaveable { mutableStateOf(MyPageDestination.Overview) }
-
-    LaunchedEffect(uiState.brushing.resultMessage) {
-        uiState.brushing.resultMessage?.let { message ->
-            snackbarHostState.showSnackbar(message)
-            viewModel.resetResultMessage()
-        }
-    }
 
     LaunchedEffect(uiState.mainCharacterUpdateMessage) {
         uiState.mainCharacterUpdateMessage?.let { message ->
@@ -161,6 +156,23 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                 .background(Color(0xFFEAF4FF)),
         ) {
             when {
+                uiState.brushingResult is BrushingResult.Success -> {
+                    val result = uiState.brushingResult
+                    val unlockedCharacter = uiState.characterCatalog.characters
+                        .firstOrNull { it.characterId == result.unlockedCharacterId }
+                    BrushingSuccessScreen(
+                        unlockedCharacter = unlockedCharacter,
+                        onGoHome = viewModel::dismissBrushingResult,
+                    )
+                }
+
+                uiState.brushingResult is BrushingResult.Failure -> {
+                    BrushingFailureScreen(
+                        onRetry = viewModel::startSession,
+                        onGoHome = viewModel::dismissBrushingResult,
+                    )
+                }
+
                 !uiState.isLoggedIn -> {
                     AuthScreen(
                         authMode = uiState.authMode,
