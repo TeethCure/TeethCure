@@ -5,6 +5,15 @@ import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class BrushingReadyInfo(
+    val profileId: Long,
+    val mainCharacterId: Long,
+    val mainCharacterMainImageUrl: String,
+    val rescueCharacterId: Long?,
+    val rescueCharacterMainImageUrl: String?,
+    val canRescue: Boolean,
+)
+
 class CharacterRepository(
     private val baseUrl: String = BuildConfig.PROFILE_API_BASE_URL,
 ) {
@@ -83,6 +92,33 @@ class CharacterRepository(
         }
     }
 
+    fun fetchBrushingReady(profileId: Long): BrushingReadyInfo {
+        val endpoint = URL("${baseUrl.trimEnd('/')}/api/brushing/ready?profileId=$profileId")
+        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            setRequestProperty("Accept", "application/json")
+            accessToken
+                ?.takeIf { it.isNotBlank() }
+                ?.let { setRequestProperty("Authorization", "Bearer $it") }
+        }
+
+        try {
+            val statusCode = connection.responseCode
+            val bodyStream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+            val responseBody = bodyStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+
+            if (statusCode !in 200..299) {
+                throw IllegalStateException("양치 준비 정보를 불러오지 못했습니다. (HTTP $statusCode)")
+            }
+
+            return parseBrushingReady(responseBody)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun parseCharacters(rawJson: String): List<CharacterInfo> {
         val trimmed = rawJson.trim()
         if (trimmed.isEmpty()) return emptyList()
@@ -123,6 +159,34 @@ class CharacterRepository(
             imageUrl = imageUrl,
             regionId = regionId,
             isDefault = isDefault,
+        )
+    }
+
+    private fun parseBrushingReady(rawJson: String): BrushingReadyInfo {
+        val root = JSONObject(rawJson)
+        val profileId = root.optLongAny("profileId", "profile_id")
+            ?: throw IllegalStateException("양치 준비 정보에 profileId가 없습니다.")
+        val mainCharacterId = root.optLongAny("mainCharacterId", "main_character_id")
+            ?: throw IllegalStateException("양치 준비 정보에 mainCharacterId가 없습니다.")
+        val mainCharacterMainImageUrl = root.optStringAny(
+            "mainCharacterMainImageUrl",
+            "main_character_main_image_url",
+        )
+        if (mainCharacterMainImageUrl.isBlank()) {
+            throw IllegalStateException("양치 준비 정보에 메인 캐릭터 이미지가 없습니다.")
+        }
+
+        return BrushingReadyInfo(
+            profileId = profileId,
+            mainCharacterId = mainCharacterId,
+            mainCharacterMainImageUrl = mainCharacterMainImageUrl,
+            rescueCharacterId = root.optLongAny("rescueCharacterId", "rescue_character_id"),
+            rescueCharacterMainImageUrl = root.optStringAny(
+                "rescueCharactedMainImageUrl",
+                "rescueCharacterMainImageUrl",
+                "rescue_character_main_image_url",
+            ).ifBlank { null },
+            canRescue = root.optBooleanAny("canRescue", "can_rescue"),
         )
     }
 

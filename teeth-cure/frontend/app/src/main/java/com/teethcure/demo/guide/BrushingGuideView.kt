@@ -97,6 +97,11 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     fun bindCharacter(character: CharacterUiModel) {
+        if (character.isSilhouette) {
+            characterImageView.setColorFilter(Color.BLACK)
+        } else {
+            characterImageView.clearColorFilter()
+        }
         characterImageView.load(character.remoteImageUrl) {
             crossfade(true)
             fallback(character.fallbackDrawableResId)

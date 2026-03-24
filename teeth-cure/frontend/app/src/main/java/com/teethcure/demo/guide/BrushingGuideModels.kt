@@ -29,6 +29,7 @@ data class CharacterUiModel(
     val characterId: String,
     val remoteImageUrl: String?,
     val fallbackDrawableResId: Int,
+    val isSilhouette: Boolean = false,
 )
 
 data class GuideStep(
