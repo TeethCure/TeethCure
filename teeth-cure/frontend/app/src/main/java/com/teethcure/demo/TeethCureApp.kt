@@ -11,7 +11,7 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import com.teethcure.demo.photo.BrushingPhotoCapture
-import com.teethcure.demo.photo.BrushingPhotoRepository
+import com.teethcure.demo.photo.PhotoApiRepository
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
@@ -108,7 +108,9 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import android.annotation.SuppressLint
 import androidx.compose.runtime.mutableIntStateOf
 import com.teethcure.demo.brushing.BrushingAnalyzer
@@ -220,14 +222,32 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                         )
 
                         AppTab.MyPage -> {
-                            val ctx = LocalContext.current
-                            val photoRepository = remember(ctx) { BrushingPhotoRepository(ctx) }
-                            val datesWithPhotos = remember(myPageDestination) { photoRepository.getDatesWithPhotos() }
+                            val profileId = uiState.selectedProfile?.id
+                            val token = uiState.accessToken
+                            val photoApiRepo = remember(token) {
+                                PhotoApiRepository(BuildConfig.PROFILE_API_BASE_URL, token)
+                            }
+
+                            var serverPhotos by remember(myPageDestination, profileId) {
+                                mutableStateOf<List<com.teethcure.demo.photo.PhotoInfo>>(emptyList())
+                            }
+                            LaunchedEffect(myPageDestination, profileId) {
+                                if (profileId != null) {
+                                    val photos = withContext(Dispatchers.IO) {
+                                        photoApiRepo.getPhotos(profileId)
+                                    }
+                                    serverPhotos = photos
+                                }
+                            }
+
+                            val datesWithPhotos = remember(serverPhotos) {
+                                serverPhotos.map { it.createdAt.toLocalDate() }.toSet()
+                            }
+
                             if (myPageDestination == MyPageDestination.Gallery) {
-                                val allPhotos = remember(myPageDestination) { photoRepository.getAllPhotos() }
                                 GalleryScreen(
                                     onBack = { myPageDestination = MyPageDestination.Overview },
-                                    photos = allPhotos,
+                                    photos = serverPhotos.map { it.photoUrl },
                                 )
                             } else {
                                 MyPageScreen(
@@ -237,7 +257,11 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                     onChangeProfile = viewModel::resetSelectedProfile,
                                     onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
                                     datesWithPhotos = datesWithPhotos,
-                                    getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
+                                    getPhotosForDate = { date ->
+                                        serverPhotos
+                                            .filter { it.createdAt.toLocalDate() == date }
+                                            .map { it.photoUrl }
+                                    },
                                 )
                             }
                         }
@@ -1336,7 +1360,10 @@ private fun BrushingScreen(
             photoCapture.captureScreen(
                 window = activity.window,
                 bounds = cameraPreviewBounds,
-                onSuccess = { photoTakenThisSession = true },
+                onSuccess = { file ->
+                    photoTakenThisSession = true
+                    viewModel.onPhotoCaptured(file)
+                },
             )
         }
     }
