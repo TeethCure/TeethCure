@@ -41,8 +41,11 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     private val toothImageView: ImageView
+    private val toothBackOverlayContainer: FrameLayout
     private val toothOverlayContainer: FrameLayout
     private val characterImageView: ImageView
+    private val backPersistentGermLayer: FrameLayout
+    private val backFoamLayer: FrameLayout
     private val persistentGermLayer: FrameLayout
     private val foamLayer: FrameLayout
     private val temporaryGermView: ImageView
@@ -76,8 +79,11 @@ class BrushingGuideView @JvmOverloads constructor(
     init {
         LayoutInflater.from(context).inflate(R.layout.view_brushing_guide, this, true)
         toothImageView = findViewById(R.id.toothImageView)
+        toothBackOverlayContainer = findViewById(R.id.toothBackOverlayContainer)
         toothOverlayContainer = findViewById(R.id.toothOverlayContainer)
         characterImageView = findViewById(R.id.characterImageView)
+        backPersistentGermLayer = findViewById(R.id.backPersistentGermLayer)
+        backFoamLayer = findViewById(R.id.backFoamLayer)
         persistentGermLayer = findViewById(R.id.persistentGermLayer)
         foamLayer = findViewById(R.id.foamLayer)
         temporaryGermView = findViewById(R.id.temporaryGermView)
@@ -91,6 +97,11 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     fun bindCharacter(character: CharacterUiModel) {
+        if (character.isSilhouette) {
+            characterImageView.setColorFilter(Color.BLACK)
+        } else {
+            characterImageView.clearColorFilter()
+        }
         characterImageView.load(character.remoteImageUrl) {
             crossfade(true)
             fallback(character.fallbackDrawableResId)
@@ -248,7 +259,7 @@ class BrushingGuideView @JvmOverloads constructor(
         temporaryGermView.visibility = View.VISIBLE
         temporaryGermView.alpha = 1f
         temporaryGermView.animate().cancel()
-        placeViewByPx(temporaryGermView, startCenterX, startCenterY, 0.08f)
+        placeViewByPx(temporaryGermView, startCenterX, startCenterY, 0.2f)
         temporaryGermView.scaleX = 0.8f
         temporaryGermView.scaleY = 0.8f
         val halfWidth = temporaryGermView.layoutParams.width / 2f
@@ -382,11 +393,12 @@ class BrushingGuideView @JvmOverloads constructor(
         index: Int,
         onComplete: () -> Unit,
     ) {
-        if (index >= step.germRepeatCount) {
+        val landingCenters = landingCentersForArea(step)
+        val requiredThrowCount = maxOf(step.germRepeatCount, landingCenters.size)
+        if (index >= requiredThrowCount) {
             onComplete()
             return
         }
-        val landingCenters = landingCentersForArea(step)
         val landingCenter = landingCenters[index % landingCenters.size]
         runSingleGermThrow(step, landingCenter) {
             showPersistentGerm(
@@ -402,6 +414,8 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     private fun initialiseOverlayViews() {
+        backPersistentGermLayer.removeAllViews()
+        backFoamLayer.removeAllViews()
         persistentGermLayer.removeAllViews()
         foamLayer.removeAllViews()
         persistentGermViews.clear()
@@ -410,6 +424,8 @@ class BrushingGuideView @JvmOverloads constructor(
         TargetArea.entries.forEach { area ->
             val spec = BrushingGuideDefaults.areaVisualSpecs[area] ?: return@forEach
             val landingCount = landingCentersForArea(area).size
+            val germParent = germLayerForArea(area)
+            val foamParent = foamLayerForArea(area)
             val germViews = List(landingCount) {
                 ImageView(context).apply {
                     setImageResource(R.drawable.germ)
@@ -419,7 +435,7 @@ class BrushingGuideView @JvmOverloads constructor(
                 }
             }
             germViews.forEach { germView ->
-                persistentGermLayer.addView(germView)
+                germParent.addView(germView)
                 placeViewByRatio(germView, spec.xRatio, spec.yRatio, spec.sizeRatio)
             }
             persistentGermViews[area] = germViews
@@ -433,9 +449,27 @@ class BrushingGuideView @JvmOverloads constructor(
                 }
                 alpha = 0f
             }
-            foamLayer.addView(foamView)
+            foamParent.addView(foamView)
             foamViews[area] = foamView
             placeViewByRatio(foamView, spec.xRatio, spec.yRatio, spec.sizeRatio * 1.2f)
+        }
+    }
+
+    private fun germLayerForArea(targetArea: TargetArea): FrameLayout {
+        return when (targetArea) {
+            TargetArea.OPEN_LOWER_CENTER_INNER,
+            TargetArea.OPEN_UPPER_CENTER_INNER,
+            -> backPersistentGermLayer
+            else -> persistentGermLayer
+        }
+    }
+
+    private fun foamLayerForArea(targetArea: TargetArea): FrameLayout {
+        return when (targetArea) {
+            TargetArea.OPEN_LOWER_CENTER_INNER,
+            TargetArea.OPEN_UPPER_CENTER_INNER,
+            -> backFoamLayer
+            else -> foamLayer
         }
     }
 
@@ -516,83 +550,115 @@ class BrushingGuideView @JvmOverloads constructor(
     private fun landingCentersForArea(targetArea: TargetArea): List<Pair<Float, Float>> {
         return when (targetArea) {
             TargetArea.CLOSED_RIGHT -> listOf(
-                0.95f to 0.70f,
+                0.95f to 0.66f,
                 0.95f to 0.90f,
-                0.90f to 0.70f,
+                0.90f to 0.66f,
                 0.90f to 0.90f,
-                0.85f to 0.70f,
+                0.85f to 0.66f,
                 0.85f to 0.90f,
-                0.80f to 0.70f,
+                0.80f to 0.66f,
                 0.80f to 0.90f,
-                0.75f to 0.70f,
+                0.75f to 0.66f,
                 0.75f to 0.90f,
-                0.70f to 0.70f,
-                0.70f to 0.90f,
-                0.65f to 0.70f,
-                0.65f to 0.90f,
-                0.60f to 0.70f,
-                0.60f to 0.90f,
             )
             TargetArea.CLOSED_CENTER -> listOf(
-                0.60f to 0.70f,
+                0.65f to 0.66f,
+                0.65f to 0.90f,
+                0.60f to 0.66f,
                 0.60f to 0.90f,
-                0.55f to 0.70f,
+                0.55f to 0.66f,
                 0.55f to 0.90f,
-                0.50f to 0.70f,
+                0.50f to 0.66f,
                 0.50f to 0.90f,
-                0.45f to 0.70f,
+                0.45f to 0.66f,
                 0.45f to 0.90f,
-                0.40f to 0.70f,
+                0.40f to 0.66f,
                 0.40f to 0.90f,
-                0.35f to 0.70f,
-                0.35f to 0.90f,
-                0.30f to 0.70f,
-                0.30f to 0.90f,
             )
             TargetArea.CLOSED_LEFT -> listOf(
-                0.30f to 0.70f,
+                0.35f to 0.66f,
+                0.35f to 0.90f,
+                0.30f to 0.66f,
                 0.30f to 0.90f,
-                0.25f to 0.70f,
+                0.25f to 0.66f,
                 0.25f to 0.90f,
-                0.20f to 0.70f,
+                0.20f to 0.66f,
                 0.20f to 0.90f,
-                0.15f to 0.70f,
+                0.15f to 0.66f,
                 0.15f to 0.90f,
-                0.10f to 0.70f,
+                0.10f to 0.66f,
                 0.10f to 0.90f,
+                0.05f to 0.66f,
+                0.05f to 0.90f,
             )
             TargetArea.OPEN_LOWER_RIGHT_MOLAR -> listOf(
-                0.95f to 0.65f,
-                0.93f to 0.70f,
-                0.91f to 0.75f,
-                0.89f to 0.80f,
-                0.79f to 0.85f,
-                0.72f to 0.90f,
+                0.83f to 0.60f,
+                0.88f to 0.60f,
+                0.82f to 0.65f,
+                0.87f to 0.65f,
+                0.81f to 0.70f,
+                0.86f to 0.70f,
+                0.80f to 0.75f,
+                0.85f to 0.75f,
+                0.79f to 0.80f,
+                0.84f to 0.80f,
             )
             TargetArea.OPEN_LOWER_CENTER_INNER -> listOf(
-                0.62f to 0.90f,
-                0.50f to 0.90f,
-                0.38f to 0.90f,
+                0.70f to 0.85f,
+                0.65f to 0.85f,
+                0.60f to 0.85f,
+                0.55f to 0.85f,
+                0.50f to 0.85f,
+                0.45f to 0.85f,
+                0.40f to 0.85f,
+                0.35f to 0.85f,
+                0.30f to 0.85f,
+                0.25f to 0.85f,
             )
             TargetArea.OPEN_LOWER_LEFT_MOLAR -> listOf(
-                0.28f to 0.90f,
-                0.21f to 0.85f,
-                0.14f to 0.80f,
+                0.24f to 0.80f,
+                0.19f to 0.80f,
+                0.23f to 0.75f,
+                0.18f to 0.75f,
+                0.22f to 0.70f,
+                0.17f to 0.70f,
+                0.21f to 0.65f,
+                0.16f to 0.65f,
+                0.20f to 0.60f,
+                0.15f to 0.60f,
             )
             TargetArea.OPEN_UPPER_RIGHT_MOLAR -> listOf(
-                0.86f to 0.28f,
-                0.79f to 0.30f,
-                0.72f to 0.33f,
+                0.86f to 0.50f,
+                0.79f to 0.50f,
+                0.86f to 0.45f,
+                0.79f to 0.45f,
+                0.81f to 0.40f,
+                0.74f to 0.40f,
+                0.72f to 0.35f,
+                0.80f to 0.35f,
             )
             TargetArea.OPEN_UPPER_CENTER_INNER -> listOf(
-                0.62f to 0.30f,
-                0.50f to 0.28f,
-                0.38f to 0.30f,
+                0.75f to 0.30f,
+                0.70f to 0.30f,
+                0.65f to 0.30f,
+                0.60f to 0.30f,
+                0.55f to 0.30f,
+                0.50f to 0.30f,
+                0.45f to 0.30f,
+                0.40f to 0.30f,
+                0.35f to 0.30f,
+                0.30f to 0.30f,
+                0.25f to 0.30f,
+                0.20f to 0.30f,
             )
             TargetArea.OPEN_UPPER_LEFT_MOLAR -> listOf(
-                0.28f to 0.33f,
-                0.21f to 0.30f,
-                0.14f to 0.28f,
+                0.09f to 0.50f,
+                0.15f to 0.50f,
+                0.09f to 0.45f,
+                0.15f to 0.45f,
+                0.14f to 0.40f,
+                0.21f to 0.40f,
+                0.21f to 0.35f,
             )
         }
     }
