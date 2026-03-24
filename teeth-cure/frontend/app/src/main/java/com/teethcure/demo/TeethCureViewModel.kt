@@ -691,8 +691,6 @@ class TeethCureViewModel(
         _uiState.update { state ->
             val brushing = state.brushing
             if (!brushing.active) return@update state
-            val expectedZone = currentExpectedZone(brushing)
-            if (zone != expectedZone) return@update state
 
             val updated = when (zone) {
                 MouthZone.LEFT -> brushing.copy(leftStrokes = (brushing.leftStrokes + 1).coerceAtMost(50))
@@ -782,14 +780,6 @@ class TeethCureViewModel(
                         )
                     }
                 }
-        }
-    }
-
-    private fun currentExpectedZone(brushing: BrushingState): MouthZone {
-        return when {
-            !brushing.leftDone -> MouthZone.LEFT
-            !brushing.centerDone -> MouthZone.CENTER
-            else -> MouthZone.RIGHT
         }
     }
 
