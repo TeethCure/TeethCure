@@ -2,7 +2,9 @@
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -61,6 +63,7 @@ import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
@@ -242,7 +245,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             }
                         }
 
-                        AppTab.WorldMap -> WorldMapScreen(
+                        AppTab.WorldMap -> WorldMapJourneyScreen(
                             uiState = uiState,
                             onBack = { viewModel.selectTab(AppTab.Main) },
                         )
