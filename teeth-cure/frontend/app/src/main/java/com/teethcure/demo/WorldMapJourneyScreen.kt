@@ -188,24 +188,32 @@ private fun WorldMapOverviewScreen(
                 .statusBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            TextButton(onClick = onBack) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(
+                    onClick = onBack,
+                    modifier = Modifier.padding(0.dp),
+                ) {
+                    Text(
+                        text = "< 뒤로가기",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
                 Text(
-                    text = "< 뒤로가기",
-                    color = Color.White,
+                    text = "TeethTeeth Kingdom",
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
+                    color = Color.White,
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "TeethTeeth Kingdom",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-            )
             Text(
                 text = "해금된 지역을 눌러 캐릭터와 스토리를 확인해 보세요.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.92f),
+                modifier = Modifier.padding(start = 16.dp, top = 2.dp),
             )
             Spacer(modifier = Modifier.weight(1f))
             Text(
