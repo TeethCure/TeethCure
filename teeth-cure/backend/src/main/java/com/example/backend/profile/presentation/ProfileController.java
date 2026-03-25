@@ -18,7 +18,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -70,13 +69,12 @@ public class ProfileController {
     }
 
     // 프로필 정보 수정 (이름/생년월일)
-    @PutMapping("/{profileId}")
+    @PutMapping
     public ResponseEntity<ProfileResponse> updateProfile(
-            @PathVariable Long profileId,
             @RequestBody @Valid ProfileUpdateRequest request
     ) {
         Profile profile = profileService.updateProfile(
-                profileId,
+                request.profileId(),
                 request.profileName(),
                 request.birthDate()
         );
@@ -92,7 +90,7 @@ public class ProfileController {
         return ResponseEntity.ok(response);
     }
 
-    @PutMapping("/{profileId}/tutorial")
+    @PutMapping("/tutorial")
     public ResponseEntity<Void> completeTutorial(
             @RequestBody @Valid TutorialCompleteRequest request
     ) {

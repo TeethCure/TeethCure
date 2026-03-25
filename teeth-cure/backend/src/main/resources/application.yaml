@@ -19,3 +19,6 @@ management:
 
 photo:
   base-url: ${PHOTO_BASE_URL}
+
+server:
+  port: ${SERVER_PORT}
