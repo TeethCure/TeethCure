@@ -31,6 +31,9 @@ class BrushingGuideView @JvmOverloads constructor(
         private const val CLOSED_CHARACTER_SIZE_RATIO = 0.60f
         private const val OPEN_CHARACTER_SIZE_RATIO = 0.56f
 
+        private const val TONGUE_OPEN_TRANSLATION_DP = -40f
+        private const val TONGUE_CLOSED_TRANSLATION_DP = -2f
+
         private const val ARROW_SIZE_RATIO = 0.14f
         private const val ARROW_PULSE_MIN_SCALE = 0.92f
         private const val ARROW_PULSE_MAX_SCALE = 1.12f
@@ -40,8 +43,9 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     private val upperToothImageView: ImageView
+    private val closedToothImageView: ImageView
+    private val tongueImageView: ImageView
     private val lowerToothImageView: ImageView
-    private val lowerSalmonBandView: View
     private val toothBackOverlayContainer: FrameLayout
     private val toothOverlayContainer: FrameLayout
     private val characterImageView: ImageView
@@ -65,7 +69,7 @@ class BrushingGuideView @JvmOverloads constructor(
     var currentTargetArea: TargetArea? = null
         private set
 
-    var currentToothState: ToothState = ToothState.CLOSED
+    var currentToothState: ToothState = ToothState.OPEN
         private set
 
     var isGuidePresentationFinished: Boolean = false
@@ -80,8 +84,9 @@ class BrushingGuideView @JvmOverloads constructor(
     init {
         LayoutInflater.from(context).inflate(R.layout.view_brushing_guide, this, true)
         upperToothImageView = findViewById(R.id.upperToothImageView)
+        closedToothImageView = findViewById(R.id.closedToothImageView)
+        tongueImageView = findViewById(R.id.tongueImageView)
         lowerToothImageView = findViewById(R.id.lowerToothImageView)
-        lowerSalmonBandView = findViewById(R.id.lowerSalmonBandView)
         toothBackOverlayContainer = findViewById(R.id.toothBackOverlayContainer)
         toothOverlayContainer = findViewById(R.id.toothOverlayContainer)
         characterImageView = findViewById(R.id.characterImageView)
@@ -92,22 +97,10 @@ class BrushingGuideView @JvmOverloads constructor(
         temporaryGermView = findViewById(R.id.temporaryGermView)
         arrowImageView = findViewById(R.id.arrowImageView)
 
-        lowerSalmonBandView.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadii = floatArrayOf(
-                dpToPxFloat(36f), dpToPxFloat(36f),
-                dpToPxFloat(36f), dpToPxFloat(36f),
-                0f, 0f, 0f, 0f,
-            )
-            setColor(Color.parseColor("#FA8072"))
-        }
-
         initialiseOverlayViews()
-        updateSceneForToothState(ToothState.CLOSED)
-        updateCharacterPosition(ToothState.CLOSED)
-        updateOverlayVisibilityForToothState(ToothState.CLOSED)
-        toothBackOverlayContainer.doOnLayout { updateLowerSalmonBand() }
-        lowerToothImageView.doOnLayout { updateLowerSalmonBand() }
+        updateSceneForToothState(ToothState.OPEN)
+        updateCharacterPosition(ToothState.OPEN)
+        updateOverlayVisibilityForToothState(ToothState.OPEN)
     }
 
     fun bindCharacter(character: CharacterUiModel) {
@@ -138,7 +131,7 @@ class BrushingGuideView @JvmOverloads constructor(
     fun resetGuide() {
         currentStepIndex = -1
         currentTargetArea = null
-        currentToothState = ToothState.CLOSED
+        currentToothState = ToothState.OPEN
         isGuidePresentationFinished = false
         cleaningMissionReported = false
         visibleLandingCounts.clear()
@@ -153,9 +146,9 @@ class BrushingGuideView @JvmOverloads constructor(
         temporaryGermView.visibility = View.GONE
         temporaryGermView.alpha = 0f
         initialiseOverlayViews()
-        updateSceneForToothState(ToothState.CLOSED)
-        updateCharacterPosition(ToothState.CLOSED)
-        updateOverlayVisibilityForToothState(ToothState.CLOSED)
+        updateSceneForToothState(ToothState.OPEN)
+        updateCharacterPosition(ToothState.OPEN)
+        updateOverlayVisibilityForToothState(ToothState.OPEN)
     }
 
     fun runNextStep() {
@@ -464,58 +457,42 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     private fun germLayerForArea(targetArea: TargetArea): FrameLayout {
-        return when (targetArea) {
-            TargetArea.OPEN_LOWER_CENTER_INNER,
-            TargetArea.OPEN_UPPER_CENTER_INNER,
-            -> backPersistentGermLayer
-            else -> persistentGermLayer
-        }
+        return persistentGermLayer
     }
 
     private fun foamLayerForArea(targetArea: TargetArea): FrameLayout {
-        return when (targetArea) {
-            TargetArea.OPEN_LOWER_CENTER_INNER,
-            TargetArea.OPEN_UPPER_CENTER_INNER,
-            -> backFoamLayer
-            else -> foamLayer
-        }
+        return foamLayer
     }
 
     private fun characterAnchorFor(toothState: ToothState): Pair<Float, Float> {
         return when (toothState) {
             ToothState.CLOSED -> 0.5f to 0.56f
-            ToothState.OPEN -> 0.5f to 0.52f
+            ToothState.OPEN -> 0.5f to 0.70f
         }
     }
 
     private fun updateSceneForToothState(toothState: ToothState) {
-        val upperTranslation = when (toothState) {
-            ToothState.CLOSED -> dpToPxFloat(-6f)
-            ToothState.OPEN -> dpToPxFloat(-12f)
-        }
-        val lowerTranslation = when (toothState) {
-            ToothState.CLOSED -> dpToPxFloat(24f)
-            ToothState.OPEN -> dpToPxFloat(10f)
-        }
-        upperToothImageView.translationY = upperTranslation
-        lowerToothImageView.translationY = lowerTranslation
-        upperToothImageView.alpha = if (toothState == ToothState.OPEN) 0.46f else 0.38f
-        lowerToothImageView.alpha = if (toothState == ToothState.OPEN) 0.58f else 0.48f
-        updateLowerSalmonBand()
-    }
+        val isOpen = toothState == ToothState.OPEN
+        upperToothImageView.visibility = if (isOpen) View.VISIBLE else View.GONE
+        tongueImageView.visibility = if (isOpen) View.VISIBLE else View.GONE
+        lowerToothImageView.visibility = if (isOpen) View.VISIBLE else View.GONE
+        closedToothImageView.visibility = if (isOpen) View.GONE else View.VISIBLE
 
-    private fun updateLowerSalmonBand() {
-        if (toothBackOverlayContainer.height == 0 || lowerToothImageView.height == 0) {
-            toothBackOverlayContainer.doOnLayout { updateLowerSalmonBand() }
-            lowerToothImageView.doOnLayout { updateLowerSalmonBand() }
-            return
+        if (isOpen) {
+            upperToothImageView.translationY = dpToPxFloat(-12f)
+            tongueImageView.translationY = dpToPxFloat(TONGUE_OPEN_TRANSLATION_DP)
+            tongueImageView.scaleX = 0.78f
+            tongueImageView.scaleY = 1f
+            lowerToothImageView.translationY = dpToPxFloat(10f)
+            upperToothImageView.alpha = 0.9f
+            tongueImageView.alpha = 0.7f
+            lowerToothImageView.alpha = 0.9f
+        } else {
+            tongueImageView.scaleX = 1f
+            tongueImageView.scaleY = 1f
+            closedToothImageView.translationY = dpToPxFloat(18f)
+            closedToothImageView.alpha = 0.42f
         }
-        val top = lowerToothImageView.y.coerceAtLeast(0f)
-        lowerSalmonBandView.layoutParams = LayoutParams(
-            LayoutParams.MATCH_PARENT,
-            (toothBackOverlayContainer.height - top).roundToInt().coerceAtLeast(0),
-        )
-        lowerSalmonBandView.y = top
     }
 
     private fun updateOverlayVisibilityForToothState(toothState: ToothState) {
@@ -610,12 +587,12 @@ class BrushingGuideView @JvmOverloads constructor(
                 0.82f to 0.86f,
             )
             TargetArea.OPEN_LOWER_CENTER_INNER -> listOf(
-                0.64f to 0.72f,
-                0.58f to 0.74f,
-                0.52f to 0.76f,
-                0.46f to 0.78f,
-                0.40f to 0.76f,
-                0.34f to 0.74f,
+                0.66f to 0.73f,
+                0.60f to 0.75f,
+                0.54f to 0.76f,
+                0.48f to 0.77f,
+                0.42f to 0.76f,
+                0.36f to 0.75f,
             )
             TargetArea.OPEN_LOWER_LEFT_MOLAR -> listOf(
                 0.26f to 0.84f,
@@ -632,12 +609,12 @@ class BrushingGuideView @JvmOverloads constructor(
                 0.82f to 0.16f,
             )
             TargetArea.OPEN_UPPER_CENTER_INNER -> listOf(
-                0.64f to 0.24f,
-                0.58f to 0.20f,
-                0.52f to 0.16f,
-                0.46f to 0.18f,
-                0.40f to 0.20f,
-                0.34f to 0.24f,
+                0.66f to 0.28f,
+                0.60f to 0.26f,
+                0.54f to 0.24f,
+                0.48f to 0.23f,
+                0.42f to 0.24f,
+                0.36f to 0.26f,
             )
             TargetArea.OPEN_UPPER_LEFT_MOLAR -> listOf(
                 0.26f to 0.18f,
