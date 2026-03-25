@@ -479,11 +479,10 @@ private fun BackArrowButton(onClick: () -> Unit, colors: MyPageColors) {
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = "←",
-            style = MaterialTheme.typography.titleLarge,
-            color = colors.primaryText,
-            fontWeight = FontWeight.Bold,
+        Image(
+            painter = painterResource(id = R.drawable.back_arrow),
+            contentDescription = "뒤로가기",
+            modifier = Modifier.size(24.dp),
         )
     }
 }

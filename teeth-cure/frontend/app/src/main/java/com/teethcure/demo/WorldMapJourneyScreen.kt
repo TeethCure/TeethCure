@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -192,14 +194,16 @@ private fun WorldMapOverviewScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(
-                    onClick = onBack,
-                    modifier = Modifier.padding(0.dp),
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = "< 뒤로가기",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
+                    Image(
+                        painter = painterResource(id = R.drawable.back_arrow),
+                        contentDescription = "뒤로가기",
+                        modifier = Modifier.size(24.dp),
                     )
                 }
                 Text(
@@ -475,11 +479,16 @@ private fun DetailTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onBack) {
-            Text(
-                text = "< 뒤로가기",
-                color = contentColor,
-                fontWeight = FontWeight.Bold,
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.back_arrow),
+                contentDescription = "뒤로가기",
+                modifier = Modifier.size(24.dp),
             )
         }
 

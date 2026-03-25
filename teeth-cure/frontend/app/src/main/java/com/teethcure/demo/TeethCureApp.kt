@@ -1232,13 +1232,18 @@ private fun WorldMapScreen(
                 .fillMaxSize()
                 .padding(horizontal = 12.dp, vertical = 20.dp),
         ) {
-            TextButton(
-                onClick = onBack,
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.2f))
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = "< 뒤로가기",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.back_arrow),
+                    contentDescription = "뒤로가기",
+                    modifier = Modifier.size(24.dp),
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
