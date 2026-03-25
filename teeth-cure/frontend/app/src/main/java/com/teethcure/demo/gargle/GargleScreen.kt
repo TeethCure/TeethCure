@@ -8,11 +8,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -68,24 +66,8 @@ fun GargleScreen(
         onFinished()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFFEAF4FF))
-            .padding(horizontal = 32.dp, vertical = 48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = "가글해요!",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF16324F),
-        )
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        // 프레임 전환 애니메이션 (ScaleInScreen과 동일한 스타일)
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 배경 이미지: 화면 꽉 채우기
         AnimatedContent(
             targetState = currentFrameNumber,
             transitionSpec = {
@@ -103,24 +85,36 @@ fun GargleScreen(
             AsyncImage(
                 model = gargleImagePath(frameNumber),
                 contentDescription = "가글 동작 $frameNumber",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f),
-                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
             )
         }
 
-        Spacer(modifier = Modifier.height(32.dp))
-
-        // 진행 바
-        LinearProgressIndicator(
-            progress = { progress },
+        // 오버레이: 텍스트 + 진행 바
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp)),
-            color = Color(0xFF4FC3F7),
-            trackColor = Color(0xFFB3E5FC),
-        )
+                .fillMaxSize()
+                .padding(horizontal = 32.dp, vertical = 48.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "가글해요!",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+
+            // 진행 바
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+                color = Color(0xFF4FC3F7),
+                trackColor = Color(0xFFB3E5FC),
+            )
+        }
     }
 }
