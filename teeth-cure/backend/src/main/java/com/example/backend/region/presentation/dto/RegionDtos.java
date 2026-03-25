@@ -35,13 +35,22 @@ public class RegionDtos {
 
     }
 
+    public record RegionCharacterItem(
+            Long characterId,
+            String characterName,
+            String characterMainImageUrl,
+            boolean owned
+    ) {
+
+    }
+
     /**
      * 월드별 미해금 캐릭터 ID 목록
      */
     public record RegionUnlockableCharactersResponse(
             Long regionId,
             String regionName,
-            List<Integer> characterIds
+            List<RegionCharacterItem> characterIds
     ) {
 
     }

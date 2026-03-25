@@ -13,7 +13,14 @@ import kotlinx.coroutines.launch
 
 enum class MouthZone { LEFT, CENTER, RIGHT }
 
+sealed class BrushingResult {
+    data class Success(val unlockedCharacterId: Long) : BrushingResult()
+    object Failure : BrushingResult()
+}
+
 enum class AppTab(val label: String) {
+    Main("메인"),
+    MyPage("마이페이지"),
     WorldMap("\uC6D4\uB4DC\uB9F5"),
     Brushing("\uC591\uCE58"),
     Collection("\uB3C4\uAC10"),
@@ -28,17 +35,19 @@ data class BrushingState(
     val targetCharacterId: Long,
     val sessionId: Long = 0L,
     val leftStrokes: Int = 0,
-    val centerStrokes: Int = 0,
     val rightStrokes: Int = 0,
     val elapsedSec: Int = 0,
     val active: Boolean = false,
+    val isPreparing: Boolean = false,
+    val guideCharacterId: Long = -1L,
+    val guideCharacterImageUrl: String? = null,
+    val guideCharacterSilhouette: Boolean = false,
     val resultMessage: String? = null,
 ) {
     val leftDone: Boolean get() = leftStrokes >= GameCatalog.STROKES_PER_ZONE
-    val centerDone: Boolean get() = centerStrokes >= GameCatalog.STROKES_PER_ZONE
     val rightDone: Boolean get() = rightStrokes >= GameCatalog.STROKES_PER_ZONE
-    val purification: Int get() = listOf(leftDone, centerDone, rightDone).count { it }
-    val complete: Boolean get() = purification == 3
+    val purification: Int get() = listOf(leftDone, rightDone).count { it }
+    val complete: Boolean get() = purification == 2
 }
 
 data class ProfileSelectionState(
@@ -63,9 +72,12 @@ data class CharacterCatalogState(
 )
 
 data class AppUiState(
-    val selectedTab: AppTab = AppTab.WorldMap,
+    val selectedTab: AppTab = AppTab.Main,
     val unlockedCharacterIds: Set<Long> = emptySet(),
+    val selectedMainCharacterId: Long = -1L,
+    val isUpdatingMainCharacter: Boolean = false,
     val brushing: BrushingState = BrushingState(targetCharacterId = -1L),
+    val brushingResult: BrushingResult? = null,
     val profileSelection: ProfileSelectionState = ProfileSelectionState(),
     val characterCatalog: CharacterCatalogState = CharacterCatalogState(),
     val selectedProfile: ProfileSummary? = null,
@@ -83,7 +95,11 @@ data class AppUiState(
     val signupErrorMessage: String? = null,
     val signupSuccessMessage: String? = null,
     val accessToken: String? = null,
+    val mainCharacterUpdateMessage: String? = null,
 ) {
+    val mainCharacter: CharacterInfo?
+        get() = characterCatalog.characters.firstOrNull { it.characterId == selectedMainCharacterId }
+
     val targetCharacter: CharacterInfo?
         get() = characterCatalog.characters.firstOrNull { it.characterId == brushing.targetCharacterId }
 
@@ -131,6 +147,25 @@ private class AccessTokenRepository(context: Context) {
     }
 }
 
+private class SelectedCharacterRepository(context: Context) {
+    private val preferences =
+        context.getSharedPreferences("selected_character_preferences", Context.MODE_PRIVATE)
+
+    fun getSelectedCharacterId(profileId: Long): Long? {
+        if (!preferences.contains(key(profileId))) return null
+        return preferences.getLong(key(profileId), -1L).takeIf { it > 0L }
+    }
+
+    fun saveSelectedCharacterId(
+        profileId: Long,
+        characterId: Long,
+    ) {
+        preferences.edit().putLong(key(profileId), characterId).apply()
+    }
+
+    private fun key(profileId: Long): String = "profile_${profileId}_selected_character_id"
+}
+
 class TeethCureViewModel(
     application: Application,
     private val profileRepository: ProfileRepository = ProfileRepository(),
@@ -140,6 +175,8 @@ class TeethCureViewModel(
         InstructionPreferenceRepository(application.applicationContext)
     private val accessTokenRepository =
         AccessTokenRepository(application.applicationContext)
+    private val selectedCharacterRepository =
+        SelectedCharacterRepository(application.applicationContext)
 
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -217,19 +254,38 @@ class TeethCureViewModel(
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { characterRepository.fetchCharacters() }
-                .onSuccess { characters ->
+            runCatching {
+                val characters = characterRepository.fetchCharacters()
+                val unlockedCharacterIds = _uiState.value.selectedProfile
+                    ?.let { profile -> characterRepository.fetchUnlockedCharacterIds(profile.id) }
+                    ?: setOf(GameCatalog.DEFAULT_MAIN_CHARACTER_ID)
+                characters to unlockedCharacterIds
+            }
+                .onSuccess { (characters, unlockedCharacterIds) ->
                     _uiState.update { state ->
-                        val resolvedTargetId = resolveTargetCharacterId(
+                        val resolvedUnlockedCharacterIds = (unlockedCharacterIds + GameCatalog.DEFAULT_MAIN_CHARACTER_ID)
+                            .filter { unlockedId -> characters.any { it.characterId == unlockedId } }
+                            .toSet()
+                        val resolvedMainCharacterId = resolveMainCharacterId(
                             characters = characters,
-                            currentTargetId = state.brushing.targetCharacterId,
+                            unlockedCharacterIds = resolvedUnlockedCharacterIds,
+                            currentMainCharacterId = state.selectedMainCharacterId,
+                            selectedProfile = state.selectedProfile,
                         )
                         state.copy(
                             characterCatalog = CharacterCatalogState(
                                 isLoading = false,
                                 characters = characters,
                             ),
-                            brushing = state.brushing.copy(targetCharacterId = resolvedTargetId),
+                            unlockedCharacterIds = resolvedUnlockedCharacterIds,
+                            selectedMainCharacterId = resolvedMainCharacterId,
+                            brushing = state.brushing.copy(
+                                targetCharacterId = resolveBrushingCharacterId(
+                                    characters = characters,
+                                    currentTargetId = state.brushing.targetCharacterId,
+                                    selectedMainCharacterId = resolvedMainCharacterId,
+                                ),
+                            ),
                         )
                     }
                 }
@@ -452,10 +508,16 @@ class TeethCureViewModel(
 
         _uiState.update {
             it.copy(
+                selectedTab = AppTab.Main,
+                selectedMainCharacterId = -1L,
                 selectedProfile = profile,
                 instructionPage = initialInstructionPage,
+                brushing = BrushingState(targetCharacterId = -1L),
             )
         }
+
+        loadCharacters()
+        syncSelectedCharacterForProfile(profile)
     }
 
     fun openCreateProfileDialog() {
@@ -535,8 +597,11 @@ class TeethCureViewModel(
                             .take(ProfileSelectionState.MAX_PROFILE_COUNT)
 
                         state.copy(
+                            selectedTab = AppTab.Main,
+                            selectedMainCharacterId = -1L,
                             selectedProfile = createdProfile,
                             instructionPage = initialInstructionPage,
+                            brushing = BrushingState(targetCharacterId = -1L),
                             profileSelection = state.profileSelection.copy(
                                 profiles = updatedProfiles,
                                 isCreateDialogVisible = false,
@@ -545,6 +610,8 @@ class TeethCureViewModel(
                             ),
                         )
                     }
+                    loadCharacters()
+                    syncSelectedCharacterForProfile(createdProfile)
                 }
                 .onFailure { throwable ->
                     updateCreateError(
@@ -558,8 +625,11 @@ class TeethCureViewModel(
     fun resetSelectedProfile() {
         _uiState.update {
             it.copy(
+                selectedTab = AppTab.Main,
+                selectedMainCharacterId = -1L,
                 selectedProfile = null,
                 instructionPage = null,
+                brushing = BrushingState(targetCharacterId = -1L),
             )
         }
     }
@@ -591,17 +661,56 @@ class TeethCureViewModel(
     }
 
     fun startSession() {
-        _uiState.update { state ->
-            if (state.selectedProfile == null || state.isShowingInstructions || !state.hasCharacters || state.targetCharacter == null) return@update state
+        val state = _uiState.value
+        val profile = state.selectedProfile ?: return
+        val mainCharacter = state.mainCharacter ?: return
+        if (state.isShowingInstructions || !state.hasCharacters) return
 
-            state.copy(
+        _uiState.update {
+            it.copy(
                 selectedTab = AppTab.Brushing,
-                brushing = BrushingState(
-                    targetCharacterId = state.brushing.targetCharacterId,
-                    sessionId = System.currentTimeMillis(),
-                    active = true,
+                brushing = it.brushing.copy(
+                    targetCharacterId = state.selectedMainCharacterId,
+                    isPreparing = true,
+                    active = false,
+                    resultMessage = null,
                 ),
+                brushingResult = null,
             )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val readyInfo = runCatching {
+                characterRepository.fetchBrushingReady(profile.id)
+            }.getOrNull()
+
+            val guideCharacterId = when {
+                readyInfo?.canRescue == true && readyInfo.rescueCharacterId != null -> readyInfo.rescueCharacterId
+                else -> mainCharacter.characterId
+            }
+            val guideCharacterImageUrl = when {
+                readyInfo?.canRescue == true ->
+                    readyInfo.rescueCharacterMainImageUrl
+                        ?: readyInfo?.mainCharacterMainImageUrl
+                        ?: mainCharacter.imageUrl
+                else -> readyInfo?.mainCharacterMainImageUrl ?: mainCharacter.imageUrl
+            }
+            val isSilhouette = readyInfo?.canRescue == true
+
+            _uiState.update {
+                it.copy(
+                    selectedTab = AppTab.Brushing,
+                    brushing = BrushingState(
+                        targetCharacterId = state.selectedMainCharacterId,
+                        sessionId = System.currentTimeMillis(),
+                        active = true,
+                        isPreparing = false,
+                        guideCharacterId = guideCharacterId,
+                        guideCharacterImageUrl = guideCharacterImageUrl,
+                        guideCharacterSilhouette = isSilhouette,
+                    ),
+                )
+            }
         }
     }
 
@@ -613,9 +722,28 @@ class TeethCureViewModel(
             val next = brushing.copy(
                 elapsedSec = (brushing.elapsedSec + 1).coerceAtMost(GameCatalog.SESSION_DURATION_SEC),
             )
-            if (next.complete) return@update onSuccess(state, next)
-            if (next.elapsedSec >= GameCatalog.SESSION_DURATION_SEC) return@update onFailure(state, next)
+            if (next.elapsedSec >= GameCatalog.SESSION_DURATION_SEC) {
+                val newState = if (next.complete) onSuccess(state, next) else onFailure(state, next)
+                submitBrushingResult(state, next)
+                return@update newState
+            }
             state.copy(brushing = next)
+        }
+    }
+
+    private fun submitBrushingResult(state: AppUiState, brushing: BrushingState) {
+        val profileId = state.selectedProfile?.id ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                characterRepository.submitBrushingResult(
+                    profileId = profileId,
+                    characterId = brushing.targetCharacterId,
+                    durationSec = brushing.elapsedSec,
+                    purificationPercent = if (brushing.complete) 100 else 0,
+                )
+            } catch (_: Exception) {
+                // 전송 실패 시 무시
+            }
         }
     }
 
@@ -623,72 +751,153 @@ class TeethCureViewModel(
         _uiState.update { state ->
             val brushing = state.brushing
             if (!brushing.active) return@update state
-            val expectedZone = currentExpectedZone(brushing)
-            if (zone != expectedZone) return@update state
 
             val updated = when (zone) {
                 MouthZone.LEFT -> brushing.copy(leftStrokes = (brushing.leftStrokes + 1).coerceAtMost(50))
-                MouthZone.CENTER -> brushing.copy(centerStrokes = (brushing.centerStrokes + 1).coerceAtMost(50))
+                MouthZone.CENTER -> brushing
                 MouthZone.RIGHT -> brushing.copy(rightStrokes = (brushing.rightStrokes + 1).coerceAtMost(50))
             }
-
-            if (updated.complete) onSuccess(state, updated) else state.copy(brushing = updated)
+            // applyStroke 에서는 onSuccess를 호출하지 않음 - tickSession에서만 호출해 분기 시점 변경
+            state.copy(brushing = updated)
         }
     }
 
-    fun resetResultMessage() {
-        _uiState.update { it.copy(brushing = it.brushing.copy(resultMessage = null)) }
+    // 결과 모두 본 다음, Main 화면으로 돌아가기
+    fun dismissBrushingResult() {
+        _uiState.update {
+            it.copy(
+                selectedTab = AppTab.Main,
+                brushingResult = null,
+            )
+        }
+    }
+
+    fun resetMainCharacterUpdateMessage() {
+        _uiState.update { it.copy(mainCharacterUpdateMessage = null) }
     }
 
     private fun onSuccess(state: AppUiState, brushing: BrushingState): AppUiState {
         val unlocked = state.unlockedCharacterIds + brushing.targetCharacterId
-        val nextTarget = nextLockedCharacter(state.characterCatalog.characters, unlocked) ?: brushing.targetCharacterId
         return state.copy(
-            selectedTab = AppTab.WorldMap,
             unlockedCharacterIds = unlocked,
             brushing = brushing.copy(
                 active = false,
+                isPreparing = false,
                 resultMessage = "\uC591\uCE58 \uC131\uACF5! \uC815\uD654 \uB2E8\uACC4 ${brushing.purification}/3",
-                targetCharacterId = nextTarget,
+                targetCharacterId = state.selectedMainCharacterId,
+            ),
+            brushingResult = BrushingResult.Success(
+                unlockedCharacterId = brushing.targetCharacterId,
             ),
         )
     }
 
     private fun onFailure(state: AppUiState, brushing: BrushingState): AppUiState {
         return state.copy(
-            selectedTab = AppTab.WorldMap,
+            brushingResult = BrushingResult.Failure,
+            selectedTab = AppTab.Main,
             brushing = brushing.copy(
                 active = false,
+                isPreparing = false,
                 resultMessage = "\uC591\uCE58\uAC00 \uC885\uB8CC\uB410\uC5B4\uC694. \uD654\uBA74 \uC18D \uC548\uB0B4\uB97C \uB2E4\uC2DC \uD655\uC778\uD558\uACE0 \uC7AC\uB3C4\uC804\uD574 \uBCF4\uC138\uC694.",
             ),
         )
     }
 
-    private fun nextLockedCharacter(characters: List<CharacterInfo>, unlocked: Set<Long>): Long? {
-        return GameCatalog.nextUnveilCharacter(characters, unlocked)?.characterId
-    }
+    fun selectMainCharacter(characterId: Long) {
+        val state = _uiState.value
+        val profile = state.selectedProfile ?: return
+        val character = state.characterCatalog.characters.firstOrNull { it.characterId == characterId } ?: return
+        val previousCharacterId = state.selectedMainCharacterId
+        if (character.characterId !in state.unlockedCharacterIds || previousCharacterId == characterId) return
 
-    private fun currentExpectedZone(brushing: BrushingState): MouthZone {
-        return when {
-            !brushing.leftDone -> MouthZone.LEFT
-            !brushing.centerDone -> MouthZone.CENTER
-            else -> MouthZone.RIGHT
+        _uiState.update {
+            it.copy(
+                selectedMainCharacterId = characterId,
+                selectedTab = AppTab.Main,
+                isUpdatingMainCharacter = true,
+                mainCharacterUpdateMessage = null,
+            )
+        }
+        selectedCharacterRepository.saveSelectedCharacterId(profile.id, characterId)
+
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                characterRepository.selectCharacter(
+                    profileId = profile.id,
+                    characterId = characterId,
+                )
+            }
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            isUpdatingMainCharacter = false,
+                            mainCharacterUpdateMessage = "메인 캐릭터가 변경되었어요.",
+                        )
+                    }
+                }
+                .onFailure { throwable ->
+                    selectedCharacterRepository.saveSelectedCharacterId(profile.id, previousCharacterId)
+                    _uiState.update {
+                        it.copy(
+                            selectedMainCharacterId = previousCharacterId,
+                            isUpdatingMainCharacter = false,
+                            mainCharacterUpdateMessage = throwable.message
+                                ?: "메인 캐릭터 변경에 실패했어요. 다시 시도해 주세요.",
+                        )
+                    }
+                }
         }
     }
 
-    private fun resolveTargetCharacterId(
+    private fun resolveMainCharacterId(
         characters: List<CharacterInfo>,
-        currentTargetId: Long,
+        unlockedCharacterIds: Set<Long>,
+        currentMainCharacterId: Long,
+        selectedProfile: ProfileSummary?,
     ): Long {
         if (characters.isEmpty()) return -1L
-        val currentCharacter = characters.firstOrNull { it.characterId == currentTargetId }
-        if (currentCharacter != null) return currentTargetId
-        return GameCatalog.nextUnveilCharacter(
-            characters = characters,
-            unlockedCharacterIds = _uiState.value.unlockedCharacterIds,
-        )?.characterId
-            ?: characters.firstOrNull { it.isDefault }?.characterId
-            ?: characters.first().characterId
+        if (currentMainCharacterId in unlockedCharacterIds &&
+            characters.any { it.characterId == currentMainCharacterId }
+        ) {
+            return currentMainCharacterId
+        }
+
+        val savedCharacterId = selectedProfile
+            ?.let { selectedCharacterRepository.getSelectedCharacterId(it.id) }
+            ?.takeIf { savedId ->
+                savedId in unlockedCharacterIds && characters.any { it.characterId == savedId }
+            }
+        if (savedCharacterId != null) return savedCharacterId
+
+        return characters.firstOrNull { it.characterId == GameCatalog.DEFAULT_MAIN_CHARACTER_ID }?.characterId
+            ?.takeIf { it in unlockedCharacterIds }
+            ?: characters.firstOrNull { it.isDefault && it.characterId in unlockedCharacterIds }?.characterId
+            ?: characters.firstOrNull { it.characterId in unlockedCharacterIds }?.characterId
+            ?: -1L
+    }
+
+    private fun resolveBrushingCharacterId(
+        characters: List<CharacterInfo>,
+        currentTargetId: Long,
+        selectedMainCharacterId: Long,
+    ): Long {
+        if (characters.any { it.characterId == currentTargetId }) return currentTargetId
+        if (characters.any { it.characterId == selectedMainCharacterId }) return selectedMainCharacterId
+        return characters.firstOrNull()?.characterId ?: -1L
+    }
+
+    private fun syncSelectedCharacterForProfile(profile: ProfileSummary) {
+        _uiState.update { state ->
+            state.copy(
+                selectedMainCharacterId = resolveMainCharacterId(
+                    characters = state.characterCatalog.characters,
+                    unlockedCharacterIds = state.unlockedCharacterIds,
+                    currentMainCharacterId = state.selectedMainCharacterId,
+                    selectedProfile = profile,
+                ),
+            )
+        }
     }
 
     private fun updateCreateError(message: String) {

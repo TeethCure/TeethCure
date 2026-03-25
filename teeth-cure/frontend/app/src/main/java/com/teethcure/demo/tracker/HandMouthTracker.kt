@@ -155,8 +155,8 @@ class MediaPipeHandMouthTracker(
         fun fx(x: Float): Float = if (isFrontCameraState) 1f - x else x
         fun point(x: Float, y: Float) = SkeletonPoint(fx(x), y)
 
-        // UI용 데이터 생성
-        val handForUi = listOf(0, 5, 9, 13, 17, 8)
+        // UI용 데이터 생성   (0, 5, 6, 9, 13, 17, 8)
+        val handForUi = listOf(0, 5, 6, 9, 13, 17, 8)
             .filter { it < handLandmarks.size }
             .map { point(handLandmarks[it].x(), handLandmarks[it].y()) }
 

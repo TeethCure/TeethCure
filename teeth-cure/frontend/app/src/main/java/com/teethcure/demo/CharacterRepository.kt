@@ -1,9 +1,30 @@
 package com.teethcure.demo
 
+import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
+
+data class BrushingReadyInfo(
+    val profileId: Long,
+    val mainCharacterId: Long,
+    val mainCharacterMainImageUrl: String,
+    val rescueCharacterId: Long?,
+    val rescueCharacterMainImageUrl: String?,
+    val canRescue: Boolean,
+)
+
+data class CharacterCollectionDetail(
+    val profileCharacterId: Long?,
+    val isSelected: Boolean,
+    val characterId: Long,
+    val characterName: String,
+    val regionId: Long?,
+    val characterStoryVideoUrl: String?,
+    val characterMainImageUrl: String?,
+    val characterDescription: String,
+)
 
 class CharacterRepository(
     private val baseUrl: String = BuildConfig.PROFILE_API_BASE_URL,
@@ -16,34 +37,157 @@ class CharacterRepository(
 
     fun fetchCharacters(): List<CharacterInfo> {
         return runCatching {
-            val endpoint = URL("${baseUrl.trimEnd('/')}/api/characters")
-            val connection = (endpoint.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 5_000
-                readTimeout = 5_000
-                setRequestProperty("Accept", "application/json")
-                accessToken
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { setRequestProperty("Authorization", "Bearer $it") }
-            }
-
-            try {
-                val statusCode = connection.responseCode
-                val bodyStream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
-                val responseBody = bodyStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-
-                if (statusCode !in 200..299) {
-                    throw IllegalStateException("캐릭터 목록을 불러오지 못했습니다. (HTTP $statusCode)")
-                }
-
-                parseCharacters(responseBody)
-                    .sortedWith(compareBy<CharacterInfo> { it.regionId }.thenBy { it.characterId })
-                    .ifEmpty { mockCharacters() }
-            } finally {
-                connection.disconnect()
-            }
+            val responseBody = get("/api/characters")
+            parseCharacters(responseBody)
+                .sortedWith(compareBy<CharacterInfo> { it.regionId }.thenBy { it.characterId })
+                .ifEmpty { mockCharacters() }
         }.getOrElse {
             mockCharacters()
+        }
+    }
+
+    fun fetchUnlockedCharacterIds(profileId: Long): Set<Long> {
+        val fallback = setOf(GameCatalog.DEFAULT_MAIN_CHARACTER_ID)
+        if (profileId <= 0L) return fallback
+
+        return runCatching {
+            val responseBody = get("/api/collections/$profileId")
+            parseCharacters(responseBody)
+                .mapTo(linkedSetOf()) { it.characterId }
+                .ifEmpty { fallback }
+        }.getOrElse {
+            fallback
+        }
+    }
+
+    fun selectCharacter(
+        profileId: Long,
+        characterId: Long,
+    ) {
+        val endpoint = URL("${baseUrl.trimEnd('/')}/api/collections/select")
+        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "PUT"
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            doOutput = true
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            accessToken
+                ?.takeIf { it.isNotBlank() }
+                ?.let { setRequestProperty("Authorization", "Bearer $it") }
+        }
+
+        val payload = JSONObject()
+            .put("profileId", profileId)
+            .put("characterId", characterId)
+            .toString()
+
+        try {
+            connection.outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                writer.write(payload)
+            }
+
+            val statusCode = connection.responseCode
+            if (statusCode !in 200..299) {
+                throw IllegalStateException("Character selection failed. (HTTP $statusCode)")
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    // 양치 결과 전송
+    data class BrushingResultResponse(
+        val succeed: Boolean,
+        val rewardAvailable: Boolean,
+        val lastBrushingAt: String,
+    )
+
+    fun submitBrushingResult(
+        profileId: Long,
+        characterId: Long,
+        durationSec: Int,
+        purificationPercent: Int,
+    ): BrushingResultResponse {
+        val endpoint = URL("${baseUrl.trimEnd('/')}/api/brushing/result")
+        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            doOutput = true
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            accessToken
+                ?.takeIf { it.isNotBlank() }
+                ?.let { setRequestProperty("Authorization", "Bearer $it") }
+        }
+
+        val payload = JSONObject()
+            .put("profileId", profileId.toString())
+            .put("characterId", characterId.toString())
+            .put("durationSec", durationSec.toString())
+            .put("purificationPercent", purificationPercent.toString())
+            .toString()
+
+        try {
+            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(payload) }
+
+            val statusCode = connection.responseCode
+            val bodyStream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+            val responseBody = bodyStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+
+            if (statusCode !in 200..299) {
+                throw IllegalStateException("양치 결과 전송에 실패했습니다. (HTTP $statusCode)")
+            }
+
+            val json = JSONObject(responseBody)
+            return BrushingResultResponse(
+                succeed = json.optBoolean("succeed", false),
+                rewardAvailable = json.optBoolean("RewardAvailable", false),
+                lastBrushingAt = json.optString("lastBrushingAt", ""),
+            )
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun fetchBrushingReady(profileId: Long): BrushingReadyInfo {
+        val responseBody = get("/api/brushing/ready?profileId=$profileId")
+        return parseBrushingReady(responseBody)
+    }
+
+    fun fetchCharacterCollectionDetail(
+        profileId: Long,
+        characterId: Long,
+    ): CharacterCollectionDetail {
+        val responseBody = get("/api/collections/detail?profileId=$profileId&characterId=$characterId")
+        return parseCharacterCollectionDetail(responseBody)
+    }
+
+    private fun get(path: String): String {
+        val endpoint = URL("${baseUrl.trimEnd('/')}$path")
+        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            setRequestProperty("Accept", "application/json")
+            accessToken
+                ?.takeIf { it.isNotBlank() }
+                ?.let { setRequestProperty("Authorization", "Bearer $it") }
+        }
+
+        try {
+            val statusCode = connection.responseCode
+            val bodyStream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+            val responseBody = bodyStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+
+            if (statusCode !in 200..299) {
+                throw IllegalStateException("양치 준비 정보를 불러오지 못했습니다. (HTTP $statusCode)")
+            }
+
+            return responseBody
+        } finally {
+            connection.disconnect()
         }
     }
 
@@ -66,12 +210,13 @@ class CharacterRepository(
     }
 
     private fun parseCharacter(item: JSONObject): CharacterInfo? {
-        val characterId = item.optLongAny("characters_id", "charactersId", "id")
+        val characterId = item.optLongAny("characters_id", "charactersId", "characterId", "id")
         val regionId = item.optLongAny("regions_id", "regionsId", "regionId")
-        val name = item.optStringAny("characters_name", "charactersName", "name")
+        val name = item.optStringAny("characters_name", "charactersName", "characterName", "name")
         val imageUrl = item.optStringAny(
             "characters_main_image_url",
             "charactersMainImageUrl",
+            "characterMainImageUrl",
             "mainImageUrl",
             "imageUrl",
         )
@@ -87,6 +232,70 @@ class CharacterRepository(
             imageUrl = imageUrl,
             regionId = regionId,
             isDefault = isDefault,
+        )
+    }
+
+    private fun parseBrushingReady(rawJson: String): BrushingReadyInfo {
+        val root = JSONObject(rawJson)
+        val profileId = root.optLongAny("profileId", "profile_id")
+            ?: throw IllegalStateException("양치 준비 정보에 profileId가 없습니다.")
+        val mainCharacterId = root.optLongAny("mainCharacterId", "main_character_id")
+            ?: throw IllegalStateException("양치 준비 정보에 mainCharacterId가 없습니다.")
+        val mainCharacterMainImageUrl = root.optStringAny(
+            "mainCharacterMainImageUrl",
+            "main_character_main_image_url",
+        )
+        if (mainCharacterMainImageUrl.isBlank()) {
+            throw IllegalStateException("양치 준비 정보에 메인 캐릭터 이미지가 없습니다.")
+        }
+
+        return BrushingReadyInfo(
+            profileId = profileId,
+            mainCharacterId = mainCharacterId,
+            mainCharacterMainImageUrl = mainCharacterMainImageUrl,
+            rescueCharacterId = root.optLongAny("rescueCharacterId", "rescue_character_id"),
+            rescueCharacterMainImageUrl = root.optStringAny(
+                "rescueCharactedMainImageUrl",
+                "rescueCharacterMainImageUrl",
+                "rescue_character_main_image_url",
+            ).ifBlank { null },
+            canRescue = root.optBooleanAny("canRescue", "can_rescue"),
+        )
+    }
+
+    private fun parseCharacterCollectionDetail(rawJson: String): CharacterCollectionDetail {
+        val root = JSONObject(rawJson)
+        val characterId = root.optLongAny("characterId", "charactersId", "characters_id")
+            ?: throw IllegalStateException("Character detail response is missing characterId.")
+        val characterName = root.optStringAny("characterName", "charactersName", "characters_name")
+            .ifBlank { "Unknown Character" }
+        val regionId = root.optLongAny("regionId", "regionsId", "regions_id")
+            ?: root.optStringAny("regionId").toLongOrNull()
+        val storyVideoUrl = root.optStringAny(
+            "characterStoryVideoUrl",
+            "charactersStoryVideoUrl",
+            "storyVideoUrl",
+        ).ifBlank { null }
+        val mainImageUrl = root.optStringAny(
+            "characterMainImageUrl",
+            "charactersMainImageUrl",
+            "mainImageUrl",
+        ).ifBlank { null }
+        val description = root.optStringAny(
+            "characterDescription",
+            "charactersDescription",
+            "description",
+        )
+
+        return CharacterCollectionDetail(
+            profileCharacterId = root.optLongAny("profileCharacterId", "profile_character_id"),
+            isSelected = root.optBooleanAny("isSelected", "selected"),
+            characterId = characterId,
+            characterName = characterName,
+            regionId = regionId,
+            characterStoryVideoUrl = storyVideoUrl,
+            characterMainImageUrl = mainImageUrl,
+            characterDescription = description,
         )
     }
 

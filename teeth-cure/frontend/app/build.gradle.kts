@@ -4,6 +4,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+import java.util.Properties
+
+val localProperties = Properties().apply {
+    val propertiesFile = rootProject.file("local.properties")
+    if (propertiesFile.exists()) {
+        propertiesFile.inputStream().use(::load)
+    }
+}
+
+val profileApiBaseUrl = localProperties.getProperty("profileApiBaseUrl")
+    ?: error("local.properties에 profileApiBaseUrl을 설정해주세요.")
+
 android {
     namespace = "com.teethcure.demo"
     compileSdk = 35
@@ -14,7 +26,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
-        buildConfigField("String", "PROFILE_API_BASE_URL", "\"http://10.0.2.2:8080\"")
+        buildConfigField("String", "PROFILE_API_BASE_URL", "\"$profileApiBaseUrl\"")
     }
 
     buildTypes {
@@ -77,6 +89,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.runtime:runtime")
     implementation("io.coil-kt:coil:2.7.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
 
     implementation("androidx.camera:camera-core:1.4.1")
     implementation("androidx.camera:camera-camera2:1.4.1")

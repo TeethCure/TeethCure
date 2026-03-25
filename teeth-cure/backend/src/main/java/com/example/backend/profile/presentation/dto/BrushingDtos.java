@@ -15,7 +15,7 @@ public class BrushingDtos {
 
             @NotNull(message = "캐릭터 ID는 필수 입력값입니다.")
             @Positive(message = "캐릭터 ID는 양수여야 합니다.")
-            Integer characterId,
+            Long characterId,
 
             @NotNull(message = "양치 시간(초)은 필수 입력값입니다.")
             @Positive(message = "양치 시간(초)는 양수여야 합니다.")
@@ -36,12 +36,23 @@ public class BrushingDtos {
 
     }
 
+    public record BrushingSessionResponse(
+            Long profileId,
+            Long mainCharacterId,
+            String mainCharacterMainImageUrl,
+            Long rescueCharacterId,
+            String rescueCharactedMainImageUrl,
+            boolean canRescue
+    ) {
+
+    }
+
+
     // 양치 결과 저장 응답
     public record BrushingLogCreateResponse(
             boolean succeed,           // purification_percent == 100 여부
             boolean RewardAvailable,    // 이번 양치가 보상 가능 상태였는지 (3시간 쿨타임 기준)
-            String message,            // 프론트에 표시할 안내 메시지
-            LocalDateTime nextRewardAvailableAt // 다음 보상 가능 시각 (쿨타임 미충족 시)
+            LocalDateTime lastBrushingAt // 마지막 양치 시간(보상 획득 가능 양치 기준)
     ) {
 
     }
@@ -49,7 +60,7 @@ public class BrushingDtos {
     // 단일 브러싱 로그 응답
     public record BrushingLogResponse(
             Long brushingLogId,
-            Integer characterId,
+            Long characterId,
             boolean succeed,
             Integer durationSec,
             Integer purificationPercent,

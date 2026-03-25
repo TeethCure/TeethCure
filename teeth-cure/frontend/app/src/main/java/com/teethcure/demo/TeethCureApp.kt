@@ -1,13 +1,19 @@
-﻿package com.teethcure.demo
+package com.teethcure.demo
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import com.teethcure.demo.photo.BrushingPhotoCapture
+import com.teethcure.demo.photo.BrushingPhotoRepository
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
@@ -21,17 +27,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,26 +54,27 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -78,6 +91,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -85,9 +100,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -97,8 +114,11 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
 import androidx.compose.runtime.mutableIntStateOf
-//import com.teethcure.demo.filter.CharacterHatOverlay
-import com.teethcure.demo.filter.FilterDebugOverlay
+import com.teethcure.demo.brushing.BrushingAnalyzer
+import com.teethcure.demo.brushing.BrushingFailureScreen
+import com.teethcure.demo.brushing.BrushingSuccessScreen
+import com.teethcure.demo.filter.PngFilterOverlay
+import com.teethcure.demo.filter.config.FilterAnimConfigs
 import com.teethcure.demo.guide.BrushingGuideDefaults
 import com.teethcure.demo.guide.BrushingGuideView
 import com.teethcure.demo.guide.CharacterUiModel
@@ -110,11 +130,12 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val isInitialLoading = uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
     var hasMetMinimumSplashDuration by remember { mutableStateOf(false) }
+    var myPageDestination by rememberSaveable { mutableStateOf(MyPageDestination.Overview) }
 
-    LaunchedEffect(uiState.brushing.resultMessage) {
-        uiState.brushing.resultMessage?.let { message ->
+    LaunchedEffect(uiState.mainCharacterUpdateMessage) {
+        uiState.mainCharacterUpdateMessage?.let { message ->
             snackbarHostState.showSnackbar(message)
-            viewModel.resetResultMessage()
+            viewModel.resetMainCharacterUpdateMessage()
         }
     }
 
@@ -130,26 +151,6 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            if (uiState.isLoggedIn &&
-                !uiState.needsProfileSelection &&
-                !uiState.isShowingInstructions &&
-                uiState.selectedTab != AppTab.Brushing
-            ) {
-                NavigationBar {
-                    AppTab.entries
-                        .filter { it != AppTab.Brushing }
-                        .forEach { tab ->
-                            NavigationBarItem(
-                                selected = tab == uiState.selectedTab,
-                                onClick = { viewModel.selectTab(tab) },
-                                icon = { Box(modifier = Modifier.size(0.dp)) },
-                                label = { Text(tab.label) },
-                            )
-                        }
-                }
-            }
-        },
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -158,6 +159,23 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                 .background(Color(0xFFEAF4FF)),
         ) {
             when {
+                uiState.brushingResult is BrushingResult.Success -> {
+                    val result = uiState.brushingResult as BrushingResult.Success
+                    val unlockedCharacter = uiState.characterCatalog.characters
+                        .firstOrNull { it.characterId == result.unlockedCharacterId }
+                    BrushingSuccessScreen(
+                        unlockedCharacter = unlockedCharacter,
+                        onGoHome = viewModel::dismissBrushingResult,
+                    )
+                }
+
+                uiState.brushingResult is BrushingResult.Failure -> {
+                    BrushingFailureScreen(
+                        onRetry = viewModel::startSession,
+                        onGoHome = viewModel::dismissBrushingResult,
+                    )
+                }
+
                 !uiState.isLoggedIn -> {
                     AuthScreen(
                         authMode = uiState.authMode,
@@ -204,19 +222,253 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
 
                 else -> {
                     when (uiState.selectedTab) {
-                        AppTab.WorldMap -> WorldMapScreen(
+                        AppTab.Main -> MainScreen(
                             uiState = uiState,
                             onStartBrushing = viewModel::startSession,
-                            onChangeProfile = viewModel::resetSelectedProfile,
+                            onOpenWorldMap = { viewModel.selectTab(AppTab.WorldMap) },
+                            onOpenCollection = { viewModel.selectTab(AppTab.Collection) },
+                            onOpenMyPage = {
+                                myPageDestination = MyPageDestination.Overview
+                                viewModel.selectTab(AppTab.MyPage)
+                            },
                             onOpenInstructions = viewModel::openInstructions,
-                            onRetryCharacters = viewModel::loadCharacters,
+                        )
+
+                        AppTab.MyPage -> {
+                            val ctx = LocalContext.current
+                            val photoRepository = remember(ctx) { BrushingPhotoRepository(ctx) }
+                            val datesWithPhotos = remember(myPageDestination) { photoRepository.getDatesWithPhotos() }
+                            if (myPageDestination == MyPageDestination.Gallery) {
+                                val allPhotos = remember(myPageDestination) { photoRepository.getAllPhotos() }
+                                GalleryScreen(
+                                    onBack = { myPageDestination = MyPageDestination.Overview },
+                                    photos = allPhotos,
+                                )
+                            } else {
+                                MyPageScreen(
+                                    profileName = uiState.selectedProfile?.name.orEmpty(),
+                                    birthDate = uiState.selectedProfile?.birthDate,
+                                    onBack = { viewModel.selectTab(AppTab.Main) },
+                                    onChangeProfile = viewModel::resetSelectedProfile,
+                                    onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
+                                    datesWithPhotos = datesWithPhotos,
+                                    getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
+                                )
+                            }
+                        }
+
+                        AppTab.WorldMap -> WorldMapJourneyScreen(
+                            uiState = uiState,
+                            onBack = { viewModel.selectTab(AppTab.Main) },
                         )
 
                         AppTab.Brushing -> BrushingScreen(viewModel = viewModel, uiState = uiState)
-                        AppTab.Collection -> CollectionScreen(uiState = uiState, onRetryCharacters = viewModel::loadCharacters)
+                        AppTab.Collection -> CollectionScreen(
+                            uiState = uiState,
+                            onRetryCharacters = viewModel::loadCharacters,
+                            onBack = { viewModel.selectTab(AppTab.Main) },
+                            onSelectCharacter = viewModel::selectMainCharacter,
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MainScreen(
+    uiState: AppUiState,
+    onStartBrushing: () -> Unit,
+    onOpenWorldMap: () -> Unit,
+    onOpenCollection: () -> Unit,
+    onOpenMyPage: () -> Unit,
+    onOpenInstructions: () -> Unit,
+) {
+    val mainCharacter = uiState.mainCharacter
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding(),
+        ) {
+            TooltipBox(
+                positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                tooltip = {
+                    PlainTooltip {
+                        Text("사용 시 유의사항")
+                    }
+                },
+                state = rememberTooltipState(),
+                modifier = Modifier.align(Alignment.TopStart),
+            ) {
+                Button(
+                    onClick = onOpenInstructions,
+                    modifier = Modifier.size(56.dp),
+                    shape = CircleShape,
+                ) {
+                    Text("i")
+                }
+            }
+
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = uiState.selectedProfile?.name ?: "",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF16324F),
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "현재 선택한 메인 캐릭터",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFF5C7792),
+                )
+            }
+
+            Button(
+                onClick = onOpenMyPage,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(56.dp),
+                shape = CircleShape,
+            ) {
+                Text("MY")
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 260.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Color(0xFFFFFFFF)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (mainCharacter != null) {
+                    AsyncImage(
+                        model = mainCharacter.imageUrl.toImageModel(),
+                        contentDescription = mainCharacter.name,
+                        modifier = Modifier
+                            .fillMaxWidth(0.75f)
+                            .aspectRatio(1f),
+                        contentScale = ContentScale.Fit,
+                    )
+                } else {
+                    Text(
+                        text = "캐릭터를 불러오는 중이에요",
+                        color = Color(0xFF5C7792),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = mainCharacter?.name ?: "Sparkyis",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF16324F),
+            )
+            if (uiState.isUpdatingMainCharacter) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "메인 캐릭터를 저장하고 있어요...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFF5C7792),
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Button(
+                onClick = onStartBrushing,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp),
+                shape = RoundedCornerShape(24.dp),
+            ) {
+                Text(
+                    text = "양치하기",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Button(
+                    onClick = onOpenWorldMap,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp),
+                    shape = RoundedCornerShape(18.dp),
+                ) {
+                    Text("월드맵")
+                }
+                Button(
+                    onClick = onOpenCollection,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp),
+                    shape = RoundedCornerShape(18.dp),
+                ) {
+                    Text("캐릭터 변경")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyPagePlaceholderScreen(
+    onBack: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp)
+            .statusBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Start,
+        ) {
+            TextButton(onClick = onBack) {
+                Text("뒤로")
+            }
+        }
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "마이페이지",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF16324F),
+            )
         }
     }
 }
@@ -889,10 +1141,7 @@ private fun ProfileSelectionScreen(
 @Composable
 private fun WorldMapScreen(
     uiState: AppUiState,
-    onStartBrushing: () -> Unit,
-    onChangeProfile: () -> Unit,
-    onRetryCharacters: () -> Unit,
-    onOpenInstructions: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val characters = uiState.characterCatalog.characters
     val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
@@ -907,141 +1156,91 @@ private fun WorldMapScreen(
         WorldPlacement(regionIndex = 3, widthFraction = 0.39f, xFraction = 0.56f, yFraction = 0.30f),
         WorldPlacement(regionIndex = 4, widthFraction = 0.40f, xFraction = 0.56f, yFraction = 0.60f),
     )
-    var showSettingsMenu by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(12.dp),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = uiState.selectedProfile?.name ?: "",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "현재 선택된 프로필",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF486277),
-                    )
-                }
-                Button(onClick = onChangeProfile) {
-                    Text("프로필 변경")
-                }
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (backgroundBitmap == null || toothBitmap == null || regionBitmaps.any { (_, bitmap) -> bitmap == null }) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Loading map...")
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "TeethKeeth Kingdom",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
+        } else {
+            Image(
+                bitmap = backgroundBitmap,
+                contentDescription = "World background",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
             )
-            Text(
-                text = "해금한 캐릭터가 많아질수록 월드맵이 선명해집니다.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFF3E5E7A),
-            )
-            Spacer(modifier = Modifier.height(12.dp))
 
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(2.dp, Color(0xFFB8D3EB), RoundedCornerShape(16.dp))
-                    .background(Color.White),
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 20.dp),
             ) {
-                if (backgroundBitmap == null || toothBitmap == null || regionBitmaps.any { (_, bitmap) -> bitmap == null }) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Loading map...")
-                    }
-                } else {
-                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                        val scope = this
-                        val grayMatrix = ColorMatrix().apply { setToSaturation(0f) }
+                val scope = this
+                val grayMatrix = ColorMatrix().apply { setToSaturation(0f) }
+                val verticalShift = scope.maxHeight * 0.08f
 
-                        Image(
-                            bitmap = backgroundBitmap,
-                            contentDescription = "World background",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
+                worldPlacements.forEach { placement ->
+                    val region = GameCatalog.regions[placement.regionIndex]
+                    val bitmap = regionBitmaps[placement.regionIndex].second!!
+                    val regionCharacters = characters.filter { it.regionId == region.id }
+                    val isRegionUnlocked = regionCharacters.isNotEmpty() &&
+                        regionCharacters.all { it.characterId in uiState.unlockedCharacterIds }
 
-                        worldPlacements.forEach { placement ->
-                            val region = GameCatalog.regions[placement.regionIndex]
-                            val bitmap = regionBitmaps[placement.regionIndex].second!!
-                            val regionCharacters = characters.filter { it.regionId == region.id }
-                            val isRegionUnlocked = regionCharacters.isNotEmpty() &&
-                                regionCharacters.all { it.characterId in uiState.unlockedCharacterIds }
-
-                            Image(
-                                bitmap = bitmap,
-                                contentDescription = region.name,
-                                modifier = Modifier
-                                    .fillMaxWidth(placement.widthFraction)
-                                    .offset(
-                                        x = scope.maxWidth * placement.xFraction,
-                                        y = scope.maxHeight * placement.yFraction,
-                                    ),
-                                colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
-                            )
-                        }
-
-                        Image(
-                            bitmap = toothBitmap,
-                            contentDescription = "Center tooth",
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .fillMaxWidth(0.11f),
-                        )
-                    }
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = region.name,
+                        modifier = Modifier
+                            .fillMaxWidth(placement.widthFraction)
+                            .offset(
+                                x = scope.maxWidth * placement.xFraction,
+                                y = (scope.maxHeight * placement.yFraction) + verticalShift,
+                            ),
+                        colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
+                    )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            Text("Progress: ${uiState.unlockedCharacterIds.size}/${characters.size}")
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(
-                onClick = onStartBrushing,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("양치 시작")
+                Image(
+                    bitmap = toothBitmap,
+                    contentDescription = "Center tooth",
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = verticalShift)
+                        .fillMaxWidth(0.11f),
+                )
             }
         }
 
-        Box(
+        Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(bottom = 12.dp),
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 20.dp),
         ) {
-            Button(
-                onClick = { showSettingsMenu = true },
-                shape = CircleShape,
-                modifier = Modifier.size(56.dp),
+            TextButton(
+                onClick = onBack,
             ) {
-                Text("⚙")
-            }
-
-            DropdownMenu(
-                expanded = showSettingsMenu,
-                onDismissRequest = { showSettingsMenu = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text("사용 시 유의사항 다시 보기") },
-                    onClick = {
-                        showSettingsMenu = false
-                        onOpenInstructions()
-                    },
+                Text(
+                    text = "< 뒤로가기",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
                 )
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "TeethTeeth Kingdom",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+            Text(
+                text = "월드맵 설명",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.92f),
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = "Progress: ${uiState.unlockedCharacterIds.size}/${characters.size}",
+                color = Color.White,
+            )
         }
     }
 }
@@ -1059,6 +1258,13 @@ private fun BrushingScreen(
     uiState: AppUiState,
 ) {
     val brushing = uiState.brushing
+
+    // BrushingAnalyzer를 연결하고 onStrokeDetected 대신 onSkeletonDetected 사용
+    val analyzer = remember { BrushingAnalyzer() }
+    var currentIsFist by remember {mutableStateOf(false)}
+    var currentZone by remember {mutableStateOf(MouthZone.LEFT)}
+    var debugSkeleton by remember {mutableStateOf(SkeletonFrame.Empty)}
+
     val target = uiState.targetCharacter ?: run {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -1069,15 +1275,23 @@ private fun BrushingScreen(
         return
     }
     var cameraGranted by rememberCameraPermissionState()
-    var debugSkeleton by remember { mutableStateOf(SkeletonFrame.Empty) }
-    var trackerStatus by remember { mutableStateOf("Initializing") }
     var guideViewRef by remember { mutableStateOf<BrushingGuideView?>(null) }
     val context = LocalContext.current
-    val guideCharacter = remember(target.characterId, target.imageUrl) {
+    val guideCharacter = remember(
+        brushing.guideCharacterId,
+        brushing.guideCharacterImageUrl,
+        brushing.guideCharacterSilhouette,
+        target.characterId,
+        target.imageUrl,
+    ) {
         CharacterUiModel(
-            characterId = target.characterId.toString(),
-            remoteImageUrl = target.imageUrl.toGuideImageModel(),
+            characterId = brushing.guideCharacterId
+                .takeIf { it > 0L }
+                ?.toString()
+                ?: target.characterId.toString(),
+            remoteImageUrl = (brushing.guideCharacterImageUrl ?: target.imageUrl).toGuideImageModel(),
             fallbackDrawableResId = BrushingGuideDefaults.defaultCharacterFallback(),
+            isSilhouette = brushing.guideCharacterSilhouette,
         )
     }
 
@@ -1085,36 +1299,42 @@ private fun BrushingScreen(
     var faceOverlay by remember { mutableStateOf(FaceOverlayState()) }
     val faceTracker = remember(context) { MediaPipeFaceTracker(context) }
 
+    val photoCapture = remember(context) { BrushingPhotoCapture(context) }
+    var photoTakenThisSession by remember(brushing.sessionId) { mutableStateOf(false) }
+    var cameraPreviewBounds by remember { mutableStateOf(android.graphics.Rect()) }
+    val activity = context as? android.app.Activity
 
-    var frameProcessingTime by remember {  mutableLongStateOf(0L) }
-    var fps by remember {mutableIntStateOf(0)}
-    var frameCount by remember {mutableIntStateOf(0)}
-    var lastFpsTime by remember {mutableLongStateOf(System.currentTimeMillis())}
+
     var lastLeftStrokeCount by remember { mutableIntStateOf(0) }
-    var lastCenterStrokeCount by remember { mutableIntStateOf(0) }
     var lastRightStrokeCount by remember { mutableIntStateOf(0) }
 
     DisposableEffect(brushing.active, tracker) {
         if (brushing.active) {
             tracker.start(
-                onStrokeDetected = { zone -> viewModel.applyStroke(zone) },
-                onSkeletonDetected = { frame -> debugSkeleton = frame },
-                onStatusChanged = { status -> trackerStatus = status },
+                onStrokeDetected = { zone ->
+                    viewModel.applyStroke(zone)
+                },
+                onSkeletonDetected = { frame ->
+                    debugSkeleton = frame
+                    val zone = analyzer.analyzeFrame(frame, System.currentTimeMillis())
+                    currentIsFist = analyzer.lastIsFist
+                    currentZone = analyzer.lastZone
+                    if (zone != null) viewModel.applyStroke(zone)
+                },
             )
             // MediaPipe FaceLandmarker를 초기화하고, 얼굴 좌표를 받을 콜백을 등록
             faceTracker.start(
                 onFaceDetected = { state -> faceOverlay = state },
-                onStatusChanged = { status -> trackerStatus = status },
             )
         } else {
+            analyzer.reset()
             tracker.stop()
-            debugSkeleton = SkeletonFrame.Empty
             faceTracker.stop()
             faceOverlay = FaceOverlayState()
         }
         onDispose {
+            analyzer.reset()
             tracker.stop()
-            debugSkeleton = SkeletonFrame.Empty
             faceTracker.stop()
             faceOverlay = FaceOverlayState()
         }
@@ -1127,6 +1347,24 @@ private fun BrushingScreen(
         }
     }
 
+    // 세션 50% 시점(60초)에 얼굴이 감지된 경우 화면(필터 포함) 사진 1장 자동 촬영
+    val photoTriggerSec = GameCatalog.SESSION_DURATION_SEC / 2
+    LaunchedEffect(brushing.elapsedSec) {
+        if (brushing.active
+            && brushing.elapsedSec == photoTriggerSec
+            && faceOverlay.isDetected
+            && !photoTakenThisSession
+            && activity != null
+            && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+        ) {
+            photoCapture.captureScreen(
+                window = activity.window,
+                bounds = cameraPreviewBounds,
+                onSuccess = { photoTakenThisSession = true },
+            )
+        }
+    }
+
     LaunchedEffect(brushing.sessionId, guideViewRef) {
         if (brushing.active) {
             guideViewRef?.startGuide(newSessionKey = brushing.sessionId.toString())
@@ -1134,7 +1372,6 @@ private fun BrushingScreen(
             guideViewRef?.resetGuide()
         }
         lastLeftStrokeCount = brushing.leftStrokes
-        lastCenterStrokeCount = brushing.centerStrokes
         lastRightStrokeCount = brushing.rightStrokes
     }
 
@@ -1148,15 +1385,6 @@ private fun BrushingScreen(
         lastLeftStrokeCount = brushing.leftStrokes
     }
 
-    LaunchedEffect(brushing.centerStrokes, guideViewRef) {
-        val delta = brushing.centerStrokes - lastCenterStrokeCount
-        repeat(delta.coerceAtLeast(0)) {
-            guideViewRef
-                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.CENTER)
-                ?.let { area -> guideViewRef?.onBrushDetected(area, isValidMotion = true) }
-        }
-        lastCenterStrokeCount = brushing.centerStrokes
-    }
 
     LaunchedEffect(brushing.rightStrokes, guideViewRef) {
         val delta = brushing.rightStrokes - lastRightStrokeCount
@@ -1213,6 +1441,17 @@ private fun BrushingScreen(
                                 .align(Alignment.CenterEnd)
                                 .padding(end = 8.dp),
                         )
+                        // 카메라 Box 안에 디버그 텍스트 추가
+                        Text(
+                            text = "isFist: $currentIsFist\nZone: $currentZone",
+                            color = Color(0xFF00FF99),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(16.dp)
+                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                .padding(8.dp)
+                        )
                     }
                 }
                 Box(
@@ -1246,11 +1485,19 @@ private fun BrushingScreen(
                     if (!brushing.active) {
                         Button(
                             onClick = { viewModel.startSession() },
+                            enabled = !brushing.isPreparing,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(12.dp),
                         ) {
-                            Text("Restart")
+                            if (brushing.isPreparing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Text("Restart")
+                            }
                         }
                     }
                 }
@@ -1262,81 +1509,87 @@ private fun BrushingScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF102033)),
+                .background(Color(0xFF102033))
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInWindow()
+                    val size = coords.size
+                    cameraPreviewBounds = android.graphics.Rect(
+                        pos.x.toInt(), pos.y.toInt(),
+                        (pos.x + size.width).toInt(), (pos.y + size.height).toInt(),
+                    )
+                },
         ) {
             if (cameraGranted) {
                 CameraPreview(
                     modifier = Modifier.fillMaxSize(),
                     onFrame = { imageProxy ->
-                        // 프레임 처리 시작 시간 기록
-                        val startTime = System.nanoTime()
-
                         try {
-                            tracker.processFrame(imageProxy, isFrontCamera = true)
                             faceTracker.processFrame(imageProxy, isFrontCamera = true)
+                            tracker.processFrame(imageProxy, isFrontCamera = true)
                         } finally {
                             imageProxy.close()
                         }
-
-                        // 프레임 처리 완료 시간 계산
-                        val endTime = System.nanoTime()
-                        val durationMs = (endTime - startTime) / 1_000_000L
-
-                        // 1초마다 FPS 갱신
-                        frameCount++
-                        val now = System.currentTimeMillis()
-                        if (now - lastFpsTime >= 1000L){
-                            fps = frameCount
-                            frameCount = 0
-                            lastFpsTime = now
-                        }
-
-                        // 상태 업데이트
-                        frameProcessingTime = durationMs
-
-                        android.util.Log.e("Performance", "UI Frame Process: ${durationMs}ms | FPS: $fps")
-                    }
+                    },
+                    onImageCaptureReady = {},
                 )
+
+                // 1. 손 랜드마크 점 표시 ← 추가
                 SkeletonOverlay(
                     frame = debugSkeleton,
                     modifier = Modifier.fillMaxSize(),
                 )
 
+                // 2. isFist + stroke count 디버그 텍스트 ← 추가
                 Text(
-                    text = "face: ${faceOverlay.isDetected} x=${faceOverlay.centerX} y=${faceOverlay.centerY} w=${faceOverlay.faceWidth} r=${faceOverlay.rotation}",
-                    color = Color.White,
-                )
-                Text(
-                    text = "MediaPipe status: $trackerStatus",
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(16.dp)
-                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-                // 화면 좌측 상단에 실시간 성능 수치 띄우기
-                Text(
-                    text = "FPS: $fps \nFrame Time: ${frameProcessingTime}ms",
-                    color = Color(0xFFFF5252), // 눈에 띄는 빨간색
+                    text = "isFist: $currentIsFist\n" +
+                            "Strokes: L${brushing.leftStrokes} / R${brushing.rightStrokes}",
+                    color = Color(0xFF00FF99),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
-                        .align(Alignment.TopStart)
+                        .align(Alignment.TopEnd)
                         .padding(16.dp)
                         .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
                         .padding(8.dp)
                 )
 
-                //CharacterHatOverlay(
-                //    faceOverlay = faceOverlay,
-                //    characterId = target.id,
-                //    modifier    = Modifier.fillMaxSize(),
-                //)
+                val filterId = FilterAnimConfigs.getConfigByDbId(target.characterId)?.characterId
+                if (filterId != null) {
+                    PngFilterOverlay(
+                        faceOverlay = faceOverlay,
+                        characterId = filterId,
+                        modifier    = Modifier.fillMaxSize(),
+                    )
+                }
 
-                // region DEBUG
-                FilterDebugOverlay(realFaceOverlay = faceOverlay, currentCharacterId = target.characterId.toString())
-                // endregion DEBUG
+
+                if (!faceOverlay.isDetected) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = "😊",
+                                fontSize = 64.sp,
+                            )
+                            Text(
+                                text = "카메라에 얼굴을 비춰주세요",
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .background(
+                                        Color.Black.copy(alpha = 0.5f),
+                                        RoundedCornerShape(12.dp),
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
 
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1437,6 +1690,14 @@ private fun String.toGuideImageModel(): String? {
     }
 }
 
+private fun String.toImageModel(): String {
+    val trimmed = trim()
+    return when {
+        trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
+        else -> "file:///android_asset/$trimmed"
+    }
+}
+
 private fun birthDateToEpochMillis(birthDate: String): Long {
     return LocalDate.parse(birthDate, DateTimeFormatter.ISO_LOCAL_DATE)
         .atStartOfDay()
@@ -1518,6 +1779,7 @@ private fun FoamOverlay(
 private fun CameraPreview(
     modifier: Modifier = Modifier,
     onFrame: (ImageProxy) -> Unit,
+    onImageCaptureReady: (ImageCapture) -> Unit = {},
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
@@ -1530,7 +1792,9 @@ private fun CameraPreview(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp)),
         factory = { ctx ->
-            val previewView = PreviewView(ctx)
+            val previewView = PreviewView(ctx).apply {
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE  // TextureView 사용 → PixelCopy 캡처 가능
+            }
             val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
             cameraProviderFuture.addListener(
                 {
@@ -1540,16 +1804,16 @@ private fun CameraPreview(
 
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .setTargetResolution(android.util.Size(480, 640)) // 해상도를 낮춰 속도를 개선
+                        .setTargetResolution(android.util.Size(480, 640))
                         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                         .build()
                     analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
-                        runCatching {
-                            onFrame(imageProxy)
-                        }.onFailure {
-                            imageProxy.close()
-                        }
+                        runCatching { onFrame(imageProxy) }.onFailure { imageProxy.close() }
                     }
+
+                    val imageCapture = ImageCapture.Builder()
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                        .build()
 
                     runCatching {
                         cameraProvider.unbindAll()
@@ -1558,7 +1822,9 @@ private fun CameraPreview(
                             CameraSelector.DEFAULT_FRONT_CAMERA,
                             preview,
                             analysis,
+                            imageCapture,
                         )
+                        onImageCaptureReady(imageCapture)
                     }
                 },
                 ContextCompat.getMainExecutor(ctx),
@@ -1569,13 +1835,260 @@ private fun CameraPreview(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CollectionScreen(
     uiState: AppUiState,
     onRetryCharacters: () -> Unit,
+    onBack: () -> Unit,
+    onSelectCharacter: (Long) -> Unit,
 ) {
     val characters = uiState.characterCatalog.characters
+    val unlockedCharacters = remember(characters, uiState.unlockedCharacterIds) {
+        GameCatalog.charactersByUnveilOrder(
+            characters.filter { it.characterId in uiState.unlockedCharacterIds },
+        )
+    }
+    val unlockedRegionIds = remember(unlockedCharacters) {
+        unlockedCharacters.mapTo(linkedSetOf()) { it.regionId }
+    }
+    val initialRegionId = remember(unlockedRegionIds) {
+        GameCatalog.regions.firstOrNull { it.id in unlockedRegionIds }?.id
+            ?: GameCatalog.regions.firstOrNull()?.id
+            ?: -1L
+    }
+    var selectedRegionId by rememberSaveable(uiState.selectedProfile?.id, unlockedRegionIds) {
+        mutableStateOf(initialRegionId)
+    }
+    val safeSelectedRegionId = selectedRegionId
+        .takeIf { it in unlockedRegionIds || unlockedRegionIds.isEmpty() }
+        ?: initialRegionId
+    val selectedRegion = GameCatalog.regionById(safeSelectedRegionId) ?: GameCatalog.regions.firstOrNull()
+    val selectedRegionCharacters = remember(selectedRegion?.id, unlockedCharacters) {
+        unlockedCharacters.filter { it.regionId == selectedRegion?.id }
+    }
+    var pendingSelectedCharacterId by rememberSaveable(uiState.selectedProfile?.id, unlockedCharacters) {
+        mutableStateOf(
+            uiState.selectedMainCharacterId.takeIf { it in uiState.unlockedCharacterIds }
+                ?: unlockedCharacters.firstOrNull()?.characterId
+                ?: -1L,
+        )
+    }
+    val previewCharacter = unlockedCharacters.firstOrNull { it.characterId == pendingSelectedCharacterId }
+        ?: uiState.mainCharacter?.takeIf { it.characterId in uiState.unlockedCharacterIds }
+        ?: selectedRegionCharacters.firstOrNull()
+    val hasPendingSelection = pendingSelectedCharacterId > 0L
+    var cameraGranted by rememberCameraPermissionState()
+    val context = LocalContext.current
+    var faceOverlay by remember { mutableStateOf(FaceOverlayState()) }
+    val faceTracker = remember(context) { MediaPipeFaceTracker(context) }
+
+    DisposableEffect(faceTracker) {
+        faceTracker.start(onFaceDetected = { state -> faceOverlay = state })
+        onDispose {
+            faceTracker.stop()
+            faceOverlay = FaceOverlayState()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xFFE2EEFF)),
+            ) {
+                Text(
+                    text = "←",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF102033),
+                )
+            }
+            Text(
+                text = "해금 진행률 ${unlockedCharacters.size}/${characters.size}",
+                style = MaterialTheme.typography.titleSmall,
+                color = Color(0xFF5C6B7A),
+            )
+            IconButton(
+                onClick = { onSelectCharacter(pendingSelectedCharacterId) },
+                enabled = hasPendingSelection,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(
+                        if (hasPendingSelection) Color(0xFF1C6DD0) else Color(0xFFD3DCE6),
+                    ),
+            ) {
+                Text(
+                    text = "✓",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+            }
+        }
+
+        when {
+            uiState.characterCatalog.isLoading -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            uiState.characterCatalog.errorMessage != null -> {
+                CatalogErrorState(
+                    message = uiState.characterCatalog.errorMessage,
+                    onRetry = onRetryCharacters,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            else -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xFFF4F8FF)),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1.05f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF102033)),
+                        ) {
+                            if (cameraGranted) {
+                                CameraPreview(
+                                    modifier = Modifier.fillMaxSize(),
+                                    onFrame = { imageProxy ->
+                                        try {
+                                            faceTracker.processFrame(imageProxy, isFrontCamera = true)
+                                        } finally {
+                                            imageProxy.close()
+                                        }
+                                    },
+                                )
+                                previewCharacter
+                                    ?.let { FilterAnimConfigs.getConfigByDbId(it.characterId) }
+                                    ?.let { config ->
+                                        PngFilterOverlay(
+                                            faceOverlay = faceOverlay,
+                                            characterId = config.characterId,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+
+                                if (!faceOverlay.isDetected) {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "카메라에 얼굴을 비춰주세요",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .background(
+                                                    Color.Black.copy(alpha = 0.45f),
+                                                    RoundedCornerShape(12.dp),
+                                                )
+                                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("Camera permission required.", color = Color.White)
+                                }
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(0.95f),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = selectedRegion?.name ?: "Region",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF102033),
+                            )
+
+                            if (selectedRegionCharacters.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(Color.White),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "해금한 캐릭터가 아직 없어요.",
+                                        color = Color(0xFF5C6B7A),
+                                    )
+                                }
+                            } else {
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                ) {
+                                    val cardWidth = this.maxWidth * 0.29f
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.fillMaxSize(),
+                                    ) {
+                                        lazyItems(items = selectedRegionCharacters, key = { it.characterId }) { character ->
+                                            CharacterCollectionCard(
+                                                character = character,
+                                                isSelected = character.characterId == pendingSelectedCharacterId,
+                                                cardWidth = cardWidth,
+                                                onClick = { pendingSelectedCharacterId = character.characterId },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                GameCatalog.regions.forEach { region ->
+                                    val isUnlocked = region.id in unlockedRegionIds
+                                    RegionIconButton(
+                                        region = region,
+                                        isUnlocked = isUnlocked,
+                                        isSelected = region.id == safeSelectedRegionId,
+                                        onClick = { selectedRegionId = region.id },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return
 
     Column(
         modifier = Modifier
@@ -1613,11 +2126,17 @@ private fun CollectionScreen(
                     items(characters, key = { it.characterId }) { character ->
                         val bitmap = rememberImageBitmap(character.imageUrl)
                         val unlocked = character.characterId in uiState.unlockedCharacterIds
+                        val isSelected = character.characterId == uiState.selectedMainCharacterId
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(0.8f)
-                                .clickable(enabled = unlocked) {},
+                                .border(
+                                    width = if (isSelected) 2.dp else 0.dp,
+                                    color = if (isSelected) Color(0xFF1C6DD0) else Color.Transparent,
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                .clickable(enabled = unlocked) { onSelectCharacter(character.characterId) },
                         ) {
                             Column(
                                 modifier = Modifier
@@ -1645,10 +2164,15 @@ private fun CollectionScreen(
                                     }
                                 }
                                 Text(
-                                    text = if (unlocked) character.name else "Locked",
+                                    text = when {
+                                        !unlocked -> "Locked"
+                                        isSelected -> "${character.name}\n선택됨"
+                                        else -> character.name
+                                    },
                                     textAlign = TextAlign.Center,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
+                                    color = if (isSelected) Color(0xFF1C6DD0) else Color.Unspecified,
                                 )
                             }
                         }
@@ -1656,6 +2180,110 @@ private fun CollectionScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CharacterCollectionCard(
+    character: CharacterInfo,
+    isSelected: Boolean,
+    cardWidth: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
+    val bitmap = rememberImageBitmap(character.imageUrl)
+
+    Card(
+        modifier = Modifier
+            .width(cardWidth)
+            .fillMaxSize()
+            .border(
+                width = if (isSelected) 2.dp else 0.dp,
+                color = if (isSelected) Color(0xFF1C6DD0) else Color.Transparent,
+                shape = RoundedCornerShape(18.dp),
+            )
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = character.name,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                    )
+                } else {
+                    Text("...")
+                }
+            }
+
+            Text(
+                text = if (isSelected) "${character.name}\n선택됨" else character.name,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = if (isSelected) Color(0xFF1C6DD0) else Color(0xFF102033),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowScope.RegionIconButton(
+    region: RegionInfo,
+    isUnlocked: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    val bitmap = rememberImageBitmap(region.iconAssetPath)
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .weight(1f)
+            .clickable(enabled = isUnlocked, onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(if (isSelected) 68.dp else 60.dp)
+                .clip(CircleShape)
+                .background(if (isSelected) Color(0xFFE2EEFF) else Color.Transparent)
+                .padding(8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = region.name,
+                    modifier = Modifier.fillMaxSize(),
+                    colorFilter = if (isUnlocked) null else ColorFilter.colorMatrix(
+                        ColorMatrix().apply { setToSaturation(0f) },
+                    ),
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .height(3.dp)
+                .fillMaxWidth(0.7f)
+                .background(
+                    if (isSelected) Color(0xFF1C6DD0) else Color(0xFFD3DCE6),
+                    RoundedCornerShape(999.dp),
+                ),
+        )
     }
 }
 

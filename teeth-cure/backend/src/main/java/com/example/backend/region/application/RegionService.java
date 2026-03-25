@@ -7,15 +7,14 @@ import com.example.backend.region.domain.Character;
 import com.example.backend.region.domain.CharacterRepository;
 import com.example.backend.region.domain.Region;
 import com.example.backend.region.domain.RegionRepository;
+import com.example.backend.region.presentation.dto.RegionDtos.RegionCharacterItem;
 import com.example.backend.region.presentation.dto.RegionDtos.RegionMainStoryResponse;
 import com.example.backend.region.presentation.dto.RegionDtos.RegionProgressItemResponse;
 import com.example.backend.region.presentation.dto.RegionDtos.RegionProgressResponse;
 import com.example.backend.region.presentation.dto.RegionDtos.RegionUnlockableCharactersResponse;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -82,28 +81,24 @@ public class RegionService {
             Long profileId,
             Long regionId
     ) {
-        profileRepository.getByProfileId(profileId);
         Region region = regionRepository.getByRegionId(regionId);
 
-        List<ProfileCharacter> profileCharacters =
-                profileCharacterRepository.findByProfile_profileId(profileId);
-        Set<Integer> ownedInRegion = new HashSet<>();
-        for (ProfileCharacter pc : profileCharacters) {
-            if (pc.getCharacter().getRegion().getRegionId().equals(regionId)) {
-                ownedInRegion.add(pc.getCharacter().getCharacterId());
-            }
-        }
-
         List<Character> regionCharacters = characterRepository.findByRegion_RegionId(regionId);
-        List<Integer> unlockableIds = regionCharacters.stream()
-                .map(Character::getCharacterId)
-                .filter(id -> !ownedInRegion.contains(id))
-                .collect(Collectors.toList());
+        List<RegionCharacterItem> characterItems = regionCharacters.stream()
+                .map(p -> new RegionCharacterItem(
+                        p.getCharacterId(),
+                        p.getCharacterName(),
+                        p.getCharacterMainImageUrl(),
+                        profileCharacterRepository.findByProfile_profileIdAndCharacter_characterId(
+                                profileId, p.getCharacterId()
+                        ) != null
+                ))
+                .toList();
 
         return new RegionUnlockableCharactersResponse(
                 region.getRegionId(),
                 region.getRegionName(),
-                unlockableIds
+                characterItems
         );
     }
 }

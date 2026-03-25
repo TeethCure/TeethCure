@@ -2,6 +2,7 @@ package com.example.backend.profile.domain;
 
 import com.example.backend.account.domain.Account;
 import com.example.backend.global.domain.SoftDeletedDomain;
+import com.example.backend.region.domain.Region;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -51,6 +52,10 @@ public class Profile extends SoftDeletedDomain {
     @OneToMany(fetch = FetchType.LAZY, mappedBy = "profile", cascade = CascadeType.PERSIST)
     private List<ProfileCharacter> profileCharacters;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "current_play_regions_id", nullable = false)
+    private Region currentRegion;
+
     public Profile(Account account, String profileName, LocalDate birthDate) {
         this.account = account;
         this.profileName = profileName;
@@ -72,5 +77,9 @@ public class Profile extends SoftDeletedDomain {
 
     public void updateTutorial() {
         this.isTutorialDone = true;
+    }
+
+    public void updateCurrentRegion(Region region) {
+        this.currentRegion = region;
     }
 }

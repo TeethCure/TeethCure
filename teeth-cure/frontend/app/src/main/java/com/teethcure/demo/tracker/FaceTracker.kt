@@ -21,6 +21,8 @@ data class FaceOverlayState(
     val isDetected: Boolean = false,
     val filterWidthFraction: Float = 0f,
     val filterAnchorY: Float = 0f,
+    val imageWidth: Int = 480,   // MediaPipe 입력 이미지의 portrait 기준 너비
+    val imageHeight: Int = 640,  // MediaPipe 입력 이미지의 portrait 기준 높이
 )
 
 interface FaceTracker {
@@ -115,59 +117,70 @@ class MediaPipeFaceTracker(
                 return
             }
 
-            // ── 랜드마크 포인트 ───────────────────────────────
-            val leftFace  = faceLandmarks[234]   // 왼쪽 귀 방향
-            val rightFace = faceLandmarks[454]   // 오른쪽 귀 방향
-            val topFace   = faceLandmarks[10]    // 이마 중앙
-            val bottomFace = faceLandmarks[152]  // 턱 중앙
+            // ── sensorRotation 90°/270° → portrait 기준으로 w/h 교환 ─
+            val imgW = if (lastSensorRotation == 90 || lastSensorRotation == 270)
+                inputImage.height else inputImage.width
+            val imgH = if (lastSensorRotation == 90 || lastSensorRotation == 270)
+                inputImage.width else inputImage.height
 
-            // ── sensorRotation에 따른 x/y 축 교환 처리 ───────
-            //
-            // 안드로이드 세로 모드 전면 카메라:
-            //   CameraX가 ImageAnalysis에 setRotationDegrees()를 통해
-            //   자동으로 imageProxy.imageInfo.rotationDegrees = 270을 줌.
-            //
-            // MediaPipe는 setRotationDegrees(270)을 받으면 내부에서 이미지를
-            // 회전 보정하므로, 반환되는 랜드마크 x/y는 "세로 화면 기준"으로
-            // 정렬되어 있음 — 즉 x = 가로(0=왼쪽), y = 세로(0=위쪽).
-            //
-            // 따라서 추가 축 교환 없이 x=가로, y=세로로 그냥 읽으면 됨.
-            // 단, 전면 카메라는 x축이 미러링되어 있으므로 (1 - x) 반전 필요.
+            // ── 센서 좌표 → portrait 화면 좌표 변환 ──────────────
+            // MediaPipe는 반환 좌표를 원본 센서(landscape) 기준으로 줌.
+            // sensorRotation=270: portrait_x = lm.y, portrait_y = 1 - lm.x
+            fun toPortrait(lmX: Float, lmY: Float): Pair<Float, Float> = when (lastSensorRotation) {
+                270  -> Pair(lmY, 1f - lmX)
+                90   -> Pair(1f - lmY, lmX)
+                180  -> Pair(1f - lmX, 1f - lmY)
+                else -> Pair(lmX, lmY)
+            }
 
-            val rawCenterX = (leftFace.x() + rightFace.x()) / 2f
-            val rawCenterY = topFace.y()
+            // x 미러링 (전면 카메라)
+            fun mirrorX(x: Float) = if (isFrontCameraLatest) 1f - x else x
 
-            // 전면 카메라 좌우 반전
-            val centerX = if (isFrontCameraLatest) 1f - rawCenterX else rawCenterX
-            val centerY = rawCenterY
+            // ── 주요 랜드마크 (portrait + 화면 x 기준) ───────────
+            val (px234, py234) = toPortrait(faceLandmarks[234].x(), faceLandmarks[234].y())
+            val (px454, py454) = toPortrait(faceLandmarks[454].x(), faceLandmarks[454].y())
+            val (px10,  py10)  = toPortrait(faceLandmarks[10].x(),  faceLandmarks[10].y())
+            val (px152, py152) = toPortrait(faceLandmarks[152].x(), faceLandmarks[152].y())
 
-            // ── 얼굴 크기 계산 ────────────────────────────────
-            val dx = rightFace.x() - leftFace.x()
-            val dy = rightFace.y() - leftFace.y()
-            val faceWidth  = sqrt((dx * dx + dy * dy).toDouble()).toFloat()
-            val faceHeight = abs(bottomFace.y() - topFace.y())
+            // 화면 x 좌표 (전면 카메라 미러 반영)
+            val sx234 = mirrorX(px234)   // 전면: 화면 오른쪽 / 후면: 화면 왼쪽
+            val sx454 = mirrorX(px454)   // 전면: 화면 왼쪽  / 후면: 화면 오른쪽
 
-            // ── 회전각 계산 ───────────────────────────────────
-            // 전면 카메라: 좌우가 반전되므로 roll 방향도 반전
-            val angleRad = atan2(dy.toDouble(), dx.toDouble())
-            var rotationDegrees = Math.toDegrees(angleRad).toFloat() - 90f
-            if (isFrontCameraLatest) rotationDegrees = -rotationDegrees
+            // ── 화면 기준 left→right 벡터 계산 ──────────────────
+            // 전면 카메라: landmark 454 → 234 (454가 화면 왼쪽, 234가 화면 오른쪽)
+            // 후면 카메라: landmark 234 → 454
+            val (fromX, fromY, toX, toY) = if (isFrontCameraLatest)
+                listOf(sx454, py454, sx234, py234)
+            else
+                listOf(sx234, py234, sx454, py454)
+
+            val dx = toX - fromX   // 바른 얼굴에서 > 0
+            val dy = toY - fromY   // 바른 얼굴에서 ≈ 0
+
+            val faceWidth   = sqrt((dx * dx + dy * dy).toDouble()).toFloat()
+            val faceHeight  = abs(py152 - py10)
+            val centerX     = (fromX + toX) / 2f
+            val topY        = py10
+
+            // ── 회전각: 화면 기준 left→right 벡터 각도 ───────────
+            // 바른 얼굴 = 0°, 시계방향 기울기 = 양수
+            val rotationDegrees = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
 
             // ── 필터 위치 계산 ────────────────────────────────
-            // filterAnchorY: 이마(topFace)에서 얼굴 높이의 50% 위
-            //   → 모자가 이마 위에 올라가도록
-            val filterAnchorY      = topFace.y() - faceHeight * 0.5f
+            val filterAnchorY       = topY + faceHeight * 0.3f
             val filterWidthFraction = faceWidth * 1.8f
 
             onFaceDetected(
                 FaceOverlayState(
                     centerX             = centerX,
-                    centerY             = centerY,
+                    centerY             = topY,
                     faceWidth           = faceWidth,
                     rotation            = rotationDegrees,
                     isDetected          = true,
                     filterWidthFraction = filterWidthFraction,
                     filterAnchorY       = filterAnchorY,
+                    imageWidth          = imgW,
+                    imageHeight         = imgH,
                 )
             )
         } finally {
