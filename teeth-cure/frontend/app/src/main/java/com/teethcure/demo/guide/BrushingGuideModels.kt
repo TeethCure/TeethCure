@@ -60,11 +60,58 @@ data class TargetAreaVisualSpec(
     val sizeRatio: Float,
 )
 
+data class ToothSceneSpec(
+    val isCharacterVisible: Boolean = true,
+    val characterAnchorXRatio: Float,
+    val characterAnchorYRatio: Float,
+    val characterSizeRatio: Float,
+    val upperToothTranslationYDp: Float = 0f,
+    val upperToothAlpha: Float = 1f,
+    val tongueTranslationYDp: Float = 0f,
+    val tongueScaleX: Float = 1f,
+    val tongueScaleY: Float = 1f,
+    val tongueAlpha: Float = 1f,
+    val lowerToothTranslationYDp: Float = 0f,
+    val lowerToothAlpha: Float = 1f,
+    val closedToothTranslationYDp: Float = 0f,
+    val closedToothAlpha: Float = 1f,
+)
+
 object BrushingGuideDefaults {
     const val DEFAULT_GERM_REPEAT_COUNT = 10
     const val DEFAULT_THROW_DURATION_MS = 360L
     const val DEFAULT_FOAM_INCREMENT = 0.14f
     const val FOAM_COMPLETE_THRESHOLD = 1.0f
+
+    val toothSceneSpecs: Map<ToothState, ToothSceneSpec> = mapOf(
+        ToothState.OPEN to ToothSceneSpec(
+            isCharacterVisible = true,
+            characterAnchorXRatio = 0.5f,
+            characterAnchorYRatio = 0.70f,
+            characterSizeRatio = 0.56f,
+            upperToothTranslationYDp = -12f,
+            upperToothAlpha = 0.9f,
+            tongueTranslationYDp = -40f,
+            tongueScaleX = 0.78f,
+            tongueScaleY = 1f,
+            tongueAlpha = 0.7f,
+            lowerToothTranslationYDp = 10f,
+            lowerToothAlpha = 0.9f,
+            closedToothTranslationYDp = 0f,
+            closedToothAlpha = 0f,
+        ),
+        ToothState.CLOSED to ToothSceneSpec(
+            isCharacterVisible = false,
+            characterAnchorXRatio = 0.5f,
+            characterAnchorYRatio = 0.56f,
+            characterSizeRatio = 0.60f,
+            closedToothTranslationYDp = 0f,
+            closedToothAlpha = 1f,
+            tongueTranslationYDp = 0f,
+            tongueScaleX = 1f,
+            tongueScaleY = 1f,
+        ),
+    )
 
     val areaVisualSpecs: Map<TargetArea, TargetAreaVisualSpec> = mapOf(
         TargetArea.CLOSED_RIGHT to TargetAreaVisualSpec(0.78f, 0.61f, 0.16f),
@@ -193,6 +240,12 @@ object BrushingGuideDefaults {
         return TargetArea.entries.associateWith { area ->
             TargetAreaStatus(targetArea = area)
         }.toMutableMap()
+    }
+
+    fun sceneSpecFor(toothState: ToothState): ToothSceneSpec {
+        return requireNotNull(toothSceneSpecs[toothState]) {
+            "Missing ToothSceneSpec for $toothState"
+        }
     }
 
     fun defaultCharacterFallback(): Int = R.drawable.guide_character_fallback

@@ -7,6 +7,7 @@ import android.animation.PropertyValuesHolder
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.util.Log
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
@@ -28,12 +29,7 @@ class BrushingGuideView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     companion object {
-        private const val CLOSED_CHARACTER_SIZE_RATIO = 0.60f
-        private const val OPEN_CHARACTER_SIZE_RATIO = 0.56f
-
-        private const val TONGUE_OPEN_TRANSLATION_DP = -40f
-        private const val TONGUE_CLOSED_TRANSLATION_DP = -2f
-
+        private const val TAG = "BrushingGuideView"
         private const val ARROW_SIZE_RATIO = 0.14f
         private const val ARROW_PULSE_MIN_SCALE = 0.92f
         private const val ARROW_PULSE_MAX_SCALE = 1.12f
@@ -46,6 +42,8 @@ class BrushingGuideView @JvmOverloads constructor(
     private val closedToothImageView: ImageView
     private val tongueImageView: ImageView
     private val lowerToothImageView: ImageView
+    private val openToothContainer: FrameLayout
+    private val closedToothContainer: FrameLayout
     private val toothBackOverlayContainer: FrameLayout
     private val toothOverlayContainer: FrameLayout
     private val characterImageView: ImageView
@@ -87,6 +85,8 @@ class BrushingGuideView @JvmOverloads constructor(
         closedToothImageView = findViewById(R.id.closedToothImageView)
         tongueImageView = findViewById(R.id.tongueImageView)
         lowerToothImageView = findViewById(R.id.lowerToothImageView)
+        openToothContainer = findViewById(R.id.openToothContainer)
+        closedToothContainer = findViewById(R.id.closedToothContainer)
         toothBackOverlayContainer = findViewById(R.id.toothBackOverlayContainer)
         toothOverlayContainer = findViewById(R.id.toothOverlayContainer)
         characterImageView = findViewById(R.id.characterImageView)
@@ -342,12 +342,15 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     fun updateCharacterPosition(toothState: ToothState) {
-        val anchor = characterAnchorFor(toothState)
-        val sizeRatio = when (toothState) {
-            ToothState.CLOSED -> CLOSED_CHARACTER_SIZE_RATIO
-            ToothState.OPEN -> OPEN_CHARACTER_SIZE_RATIO
-        }
-        placeViewByRatio(characterImageView, anchor.first, anchor.second, sizeRatio)
+        val sceneSpec = BrushingGuideDefaults.sceneSpecFor(toothState)
+        characterImageView.visibility = if (sceneSpec.isCharacterVisible) View.VISIBLE else View.GONE
+        if (!sceneSpec.isCharacterVisible) return
+        placeViewByRatio(
+            characterImageView,
+            sceneSpec.characterAnchorXRatio,
+            sceneSpec.characterAnchorYRatio,
+            sceneSpec.characterSizeRatio,
+        )
     }
 
     fun checkCleaningMissionCompletion() {
@@ -464,35 +467,39 @@ class BrushingGuideView @JvmOverloads constructor(
         return foamLayer
     }
 
-    private fun characterAnchorFor(toothState: ToothState): Pair<Float, Float> {
-        return when (toothState) {
-            ToothState.CLOSED -> 0.5f to 0.56f
-            ToothState.OPEN -> 0.5f to 0.70f
-        }
-    }
-
     private fun updateSceneForToothState(toothState: ToothState) {
+        val sceneSpec = BrushingGuideDefaults.sceneSpecFor(toothState)
         val isOpen = toothState == ToothState.OPEN
-        upperToothImageView.visibility = if (isOpen) View.VISIBLE else View.GONE
-        tongueImageView.visibility = if (isOpen) View.VISIBLE else View.GONE
-        lowerToothImageView.visibility = if (isOpen) View.VISIBLE else View.GONE
-        closedToothImageView.visibility = if (isOpen) View.GONE else View.VISIBLE
+        openToothContainer.visibility = if (isOpen) View.VISIBLE else View.INVISIBLE
+        closedToothContainer.visibility = if (isOpen) View.INVISIBLE else View.VISIBLE
 
-        if (isOpen) {
-            upperToothImageView.translationY = dpToPxFloat(-12f)
-            tongueImageView.translationY = dpToPxFloat(TONGUE_OPEN_TRANSLATION_DP)
-            tongueImageView.scaleX = 0.78f
-            tongueImageView.scaleY = 1f
-            lowerToothImageView.translationY = dpToPxFloat(10f)
-            upperToothImageView.alpha = 0.9f
-            tongueImageView.alpha = 0.7f
-            lowerToothImageView.alpha = 0.9f
-        } else {
-            tongueImageView.scaleX = 1f
-            tongueImageView.scaleY = 1f
-            closedToothImageView.translationY = dpToPxFloat(18f)
-            closedToothImageView.alpha = 0.42f
+        if (!isOpen) {
+            closedToothContainer.bringToFront()
+            closedToothImageView.bringToFront()
+            closedToothContainer.post {
+                Log.d(
+                    TAG,
+                    "closed scene " +
+                        "containerVis=${closedToothContainer.visibility} " +
+                        "containerSize=${closedToothContainer.width}x${closedToothContainer.height} " +
+                        "imageVis=${closedToothImageView.visibility} " +
+                        "imageSize=${closedToothImageView.width}x${closedToothImageView.height} " +
+                        "imageXY=${closedToothImageView.x},${closedToothImageView.y} " +
+                        "imageAlpha=${closedToothImageView.alpha}",
+                )
+            }
         }
+
+        upperToothImageView.translationY = dpToPxFloat(sceneSpec.upperToothTranslationYDp)
+        upperToothImageView.alpha = sceneSpec.upperToothAlpha
+        tongueImageView.translationY = dpToPxFloat(sceneSpec.tongueTranslationYDp)
+        tongueImageView.scaleX = sceneSpec.tongueScaleX
+        tongueImageView.scaleY = sceneSpec.tongueScaleY
+        tongueImageView.alpha = sceneSpec.tongueAlpha
+        lowerToothImageView.translationY = dpToPxFloat(sceneSpec.lowerToothTranslationYDp)
+        lowerToothImageView.alpha = sceneSpec.lowerToothAlpha
+        closedToothImageView.translationY = dpToPxFloat(sceneSpec.closedToothTranslationYDp)
+        closedToothImageView.alpha = sceneSpec.closedToothAlpha
     }
 
     private fun updateOverlayVisibilityForToothState(toothState: ToothState) {

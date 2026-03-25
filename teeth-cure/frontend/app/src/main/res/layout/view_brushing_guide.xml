@@ -26,15 +26,66 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
-        <ImageView
-            android:id="@+id/tongueImageView"
+        <FrameLayout
+            android:id="@+id/toothArtContainer"
             android:layout_width="match_parent"
-            android:layout_height="170dp"
-            android:adjustViewBounds="true"
-            android:contentDescription="@null"
-            android:layout_gravity="bottom"
-            android:scaleType="fitCenter"
-            android:src="@drawable/tongue" />
+            android:layout_height="match_parent">
+
+            <FrameLayout
+                android:id="@+id/openToothContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <ImageView
+                    android:id="@+id/tongueImageView"
+                    android:layout_width="match_parent"
+                    android:layout_height="170dp"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:layout_gravity="bottom"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/tongue" />
+
+                <ImageView
+                    android:id="@+id/upperToothImageView"
+                    android:layout_width="match_parent"
+                    android:layout_height="220dp"
+                    android:adjustViewBounds="true"
+                    android:alpha="0.42"
+                    android:contentDescription="@null"
+                    android:layout_gravity="top"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/teeth_open_upper" />
+
+                <ImageView
+                    android:id="@+id/lowerToothImageView"
+                    android:layout_width="match_parent"
+                    android:layout_height="250dp"
+                    android:adjustViewBounds="true"
+                    android:alpha="0.52"
+                    android:contentDescription="@null"
+                    android:layout_gravity="bottom"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/teeth_open_lower" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/closedToothContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="invisible">
+
+                <ImageView
+                    android:id="@+id/closedToothImageView"
+                    android:layout_width="match_parent"
+                    android:layout_height="250dp"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:layout_gravity="bottom"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/teeth_closed" />
+            </FrameLayout>
+        </FrameLayout>
 
         <ImageView
             android:id="@+id/characterImageView"
@@ -72,37 +123,5 @@
             android:scaleType="fitCenter"
             android:src="@drawable/arrow"
             android:visibility="gone" />
-
-        <ImageView
-            android:id="@+id/upperToothImageView"
-            android:layout_width="match_parent"
-            android:layout_height="220dp"
-            android:adjustViewBounds="true"
-            android:alpha="0.42"
-            android:contentDescription="@null"
-            android:layout_gravity="top"
-            android:scaleType="fitCenter"
-            android:src="@drawable/teeth_open_upper" />
-
-        <ImageView
-            android:id="@+id/closedToothImageView"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:adjustViewBounds="true"
-            android:contentDescription="@null"
-            android:scaleType="fitCenter"
-            android:src="@drawable/teeth_closed"
-            android:visibility="gone" />
-
-        <ImageView
-            android:id="@+id/lowerToothImageView"
-            android:layout_width="match_parent"
-            android:layout_height="250dp"
-            android:adjustViewBounds="true"
-            android:alpha="0.52"
-            android:contentDescription="@null"
-            android:layout_gravity="bottom"
-            android:scaleType="fitCenter"
-            android:src="@drawable/teeth_open_lower" />
     </FrameLayout>
 </FrameLayout>
