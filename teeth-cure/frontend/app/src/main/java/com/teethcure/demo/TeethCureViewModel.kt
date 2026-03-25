@@ -794,13 +794,13 @@ class TeethCureViewModel(
 
     private fun onFailure(state: AppUiState, brushing: BrushingState): AppUiState {
         return state.copy(
+            brushingResult = BrushingResult.Failure,
             selectedTab = AppTab.Main,
             brushing = brushing.copy(
                 active = false,
                 isPreparing = false,
                 resultMessage = "\uC591\uCE58\uAC00 \uC885\uB8CC\uB410\uC5B4\uC694. \uD654\uBA74 \uC18D \uC548\uB0B4\uB97C \uB2E4\uC2DC \uD655\uC778\uD558\uACE0 \uC7AC\uB3C4\uC804\uD574 \uBCF4\uC138\uC694.",
             ),
-            brushingResult = BrushingResult.Failure,
         )
     }
 
