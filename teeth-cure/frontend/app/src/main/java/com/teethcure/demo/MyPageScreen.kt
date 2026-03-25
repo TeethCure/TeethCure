@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +51,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -119,6 +125,8 @@ fun MyPageScreen(
     onSelectProfile: (ProfileSummary) -> Unit,
     onOpenGallery: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenCreateProfile: () -> Unit = {},
+    canCreateMore: Boolean = true,
     datesWithPhotos: Set<LocalDate> = emptySet(),
     getPhotosForDate: (LocalDate) -> List<File> = { emptyList() },
 ) {
@@ -131,95 +139,143 @@ fun MyPageScreen(
         profiles.filter { it.id != currentProfileId }
     }
     var showProfilePicker by remember { mutableStateOf(false) }
+    var pickerAnchorX by remember { mutableStateOf(0) }
+    var pickerAnchorY by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.pageBackground)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .background(colors.pageBackground),
     ) {
-        BackArrowButton(onClick = onBack, colors = colors)
-        Spacer(modifier = Modifier.height(18.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
-            // 프로필 이미지 + SyncAlt 버튼
-            Box(contentAlignment = Alignment.BottomEnd) {
-                Image(
-                    painter = painterResource(id = profileImageRes(profileIndex)),
-                    contentDescription = profileName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(96.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, colors.subtleBorder, CircleShape),
-                )
-                if (otherProfiles.isNotEmpty()) {
-                    Box(
+            BackArrowButton(onClick = onBack, colors = colors)
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 프로필 이미지 + SyncAlt 버튼
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coordinates ->
+                        val pos = coordinates.positionInRoot()
+                        pickerAnchorX = pos.x.roundToInt()
+                        pickerAnchorY = pos.y.roundToInt() + coordinates.size.height
+                    },
+                    contentAlignment = Alignment.BottomEnd,
+                ) {
+                    Image(
+                        painter = painterResource(id = profileImageRes(profileIndex)),
+                        contentDescription = profileName,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .offset(x = 4.dp, y = 4.dp)
-                            .size(30.dp)
+                            .size(96.dp)
                             .clip(CircleShape)
-                            .background(colors.card)
-                            .border(1.dp, colors.subtleBorder, CircleShape)
-                            .clickable { showProfilePicker = !showProfilePicker },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SyncAlt,
-                            contentDescription = "프로필 전환",
-                            tint = colors.primaryText,
-                            modifier = Modifier.size(16.dp),
-                        )
+                            .border(2.dp, colors.subtleBorder, CircleShape),
+                    )
+                    if (otherProfiles.isNotEmpty() || canCreateMore) {
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 6.dp, y = 6.dp)
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(colors.card)
+                                .border(1.5.dp, colors.subtleBorder, CircleShape)
+                                .clickable { showProfilePicker = !showProfilePicker },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SyncAlt,
+                                contentDescription = "프로필 전환",
+                                tint = colors.primaryText,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                     }
+                }
+
+                // 아이콘 버튼 + 이름 + 생일
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SmallIconButton(colors = colors, onClick = onOpenGallery) {
+                            Icon(
+                                imageVector = Icons.Rounded.PhotoLibrary,
+                                contentDescription = "갤러리",
+                                tint = colors.primaryText,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        SmallIconButton(colors = colors, onClick = onOpenSettings) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "설정",
+                                tint = colors.primaryText,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = profileName.ifBlank { "이름 없음" },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.primaryText,
+                    )
+                    Text(
+                        text = formatBirthDateLabel(birthDate),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.secondaryText,
+                    )
                 }
             }
 
-            // 아이콘 버튼 + 이름 + 생일
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SmallIconButton(colors = colors, onClick = onOpenGallery) {
-                        Icon(
-                            imageVector = Icons.Rounded.PhotoLibrary,
-                            contentDescription = "갤러리",
-                            tint = colors.primaryText,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    SmallIconButton(colors = colors, onClick = onOpenSettings) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "설정",
-                            tint = colors.primaryText,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
+            Spacer(modifier = Modifier.height(22.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(colors.card)
+                    .padding(horizontal = 4.dp, vertical = 20.dp),
+            ) {
                 Text(
-                    text = profileName.ifBlank { "이름 없음" },
+                    text = "${currentMonth.year}.${currentMonth.monthValue.toString().padStart(2, '0')}",
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     color = colors.primaryText,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
-                Text(
-                    text = formatBirthDateLabel(birthDate),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.secondaryText,
-                )
+                Spacer(modifier = Modifier.height(16.dp))
+                CalendarGrid(days = calendarDays, colors = colors)
             }
         }
 
-        // 다른 프로필 선택 — 조르르 등장
+        // 프로필 피커 열릴 때 나머지 화면 dimming
+        AnimatedVisibility(
+            visible = showProfilePicker,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(200)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable { showProfilePicker = false },
+            )
+        }
+
+        // 다른 프로필 선택 — 달력 위에 오버레이로 등장
         if (otherProfiles.isNotEmpty()) {
-            Row(
-                modifier = Modifier.padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .offset { IntOffset(pickerAnchorX, pickerAnchorY + with(density) { 8.dp.roundToPx() }) },
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 otherProfiles.forEachIndexed { index, profile ->
                     val profileIdx = profiles.indexOf(profile) + 1
@@ -245,45 +301,98 @@ fun MyPageScreen(
                             targetOffsetY = { -it / 2 },
                         ),
                     ) {
-                        Box(
+                        Row(
                             modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, colors.subtleBorder, CircleShape)
+                                .clip(RoundedCornerShape(40.dp))
+                                .background(Color.Black.copy(alpha = 0.35f))
                                 .clickable {
                                     onSelectProfile(profile)
                                     showProfilePicker = false
-                                },
+                                }
+                                .padding(end = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Image(
                                 painter = painterResource(id = profileImageRes(profileIdx)),
                                 contentDescription = profile.name,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(CircleShape)
+                                    .border(2.5.dp, colors.subtleBorder, CircleShape),
+                            )
+                            Text(
+                                text = profile.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+
+                // 프로필 추가 버튼
+                if (canCreateMore) {
+                    var addVisible by remember(showProfilePicker) { mutableStateOf(false) }
+                    LaunchedEffect(showProfilePicker) {
+                        if (showProfilePicker) {
+                            delay(otherProfiles.size * 80L)
+                            addVisible = true
+                        } else {
+                            addVisible = false
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = addVisible,
+                        enter = fadeIn(tween(150)) + slideInVertically(
+                            animationSpec = tween(200),
+                            initialOffsetY = { -it / 2 },
+                        ),
+                        exit = fadeOut(tween(100)) + slideOutVertically(
+                            animationSpec = tween(150),
+                            targetOffsetY = { -it / 2 },
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(40.dp))
+                                .background(Color.Black.copy(alpha = 0.35f))
+                                .clickable {
+                                    showProfilePicker = false
+                                    onOpenCreateProfile()
+                                }
+                                .padding(end = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.card)
+                                    .border(2.5.dp, colors.subtleBorder, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "프로필 추가",
+                                    tint = colors.primaryText,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
+                            Text(
+                                text = "프로필 추가",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
                             )
                         }
                     }
                 }
             }
-        }
-
-        Spacer(modifier = Modifier.height(22.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(32.dp))
-                .background(colors.card)
-                .padding(horizontal = 4.dp, vertical = 20.dp),
-        ) {
-            Text(
-                text = "${currentMonth.year}.${currentMonth.monthValue.toString().padStart(2, '0')}",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = colors.primaryText,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            CalendarGrid(days = calendarDays, colors = colors)
         }
     }
 }
@@ -480,7 +589,7 @@ private fun BackArrowButton(onClick: () -> Unit, colors: MyPageColors) {
         contentAlignment = Alignment.Center,
     ) {
         Image(
-            painter = painterResource(id = R.drawable.back_arrow),
+            painter = painterResource(id = R.drawable.back),
             contentDescription = "뒤로가기",
             modifier = Modifier.size(24.dp),
         )

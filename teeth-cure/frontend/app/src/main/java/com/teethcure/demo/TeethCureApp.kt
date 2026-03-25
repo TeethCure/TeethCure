@@ -132,6 +132,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val isInitialLoading = uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
     var hasMetMinimumSplashDuration by remember { mutableStateOf(false) }
+    var hasCompletedInitialLoad by remember { mutableStateOf(false) }
     var myPageDestination by rememberSaveable { mutableStateOf(MyPageDestination.Overview) }
 
     LaunchedEffect(uiState.mainCharacterUpdateMessage) {
@@ -146,7 +147,13 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
         hasMetMinimumSplashDuration = true
     }
 
-    if (isInitialLoading || !hasMetMinimumSplashDuration) {
+    LaunchedEffect(isInitialLoading, hasMetMinimumSplashDuration) {
+        if (!isInitialLoading && hasMetMinimumSplashDuration) {
+            hasCompletedInitialLoad = true
+        }
+    }
+
+    if (!hasCompletedInitialLoad) {
         SplashScreen()
         return
     }
@@ -273,6 +280,8 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                         onSelectProfile = viewModel::selectProfile,
                                         onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
                                         onOpenSettings = { myPageDestination = MyPageDestination.Settings },
+                                        onOpenCreateProfile = viewModel::openCreateProfileDialog,
+                                        canCreateMore = uiState.profileSelection.canCreateMore,
                                         datesWithPhotos = datesWithPhotos,
                                         getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
                                     )
@@ -1247,7 +1256,7 @@ private fun WorldMapScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
-                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.back_arrow),
+                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.back),
                     contentDescription = "뒤로가기",
                     modifier = Modifier.size(24.dp),
                 )
