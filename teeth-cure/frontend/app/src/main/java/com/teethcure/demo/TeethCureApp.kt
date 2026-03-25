@@ -132,6 +132,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val isInitialLoading = uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
     var hasMetMinimumSplashDuration by remember { mutableStateOf(false) }
+    var hasCompletedInitialLoad by remember { mutableStateOf(false) }
     var myPageDestination by rememberSaveable { mutableStateOf(MyPageDestination.Overview) }
 
     LaunchedEffect(uiState.mainCharacterUpdateMessage) {
@@ -146,7 +147,13 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
         hasMetMinimumSplashDuration = true
     }
 
-    if (isInitialLoading || !hasMetMinimumSplashDuration) {
+    LaunchedEffect(isInitialLoading, hasMetMinimumSplashDuration) {
+        if (!isInitialLoading && hasMetMinimumSplashDuration) {
+            hasCompletedInitialLoad = true
+        }
+    }
+
+    if (!hasCompletedInitialLoad) {
         SplashScreen()
         return
     }
@@ -244,22 +251,41 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             val ctx = LocalContext.current
                             val photoRepository = remember(ctx) { BrushingPhotoRepository(ctx) }
                             val datesWithPhotos = remember(myPageDestination) { photoRepository.getDatesWithPhotos() }
-                            if (myPageDestination == MyPageDestination.Gallery) {
-                                val allPhotos = remember(myPageDestination) { photoRepository.getAllPhotos() }
-                                GalleryScreen(
-                                    onBack = { myPageDestination = MyPageDestination.Overview },
-                                    photos = allPhotos,
-                                )
-                            } else {
-                                MyPageScreen(
-                                    profileName = uiState.selectedProfile?.name.orEmpty(),
-                                    birthDate = uiState.selectedProfile?.birthDate,
-                                    onBack = { viewModel.selectTab(AppTab.Main) },
-                                    onChangeProfile = viewModel::resetSelectedProfile,
-                                    onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
-                                    datesWithPhotos = datesWithPhotos,
-                                    getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
-                                )
+                            when (myPageDestination) {
+                                MyPageDestination.Gallery -> {
+                                    val allPhotos = remember(myPageDestination) { photoRepository.getAllPhotos() }
+                                    GalleryScreen(
+                                        onBack = { myPageDestination = MyPageDestination.Overview },
+                                        photos = allPhotos,
+                                    )
+                                }
+                                MyPageDestination.Settings -> {
+                                    SettingsScreen(
+                                        onBack = { myPageDestination = MyPageDestination.Overview },
+                                        onLogout = viewModel::logout,
+                                    )
+                                }
+                                else -> {
+                                    val profiles = uiState.profileSelection.profiles
+                                    val profileIdx = profiles
+                                        .indexOfFirst { it.id == uiState.selectedProfile?.id }
+                                        .takeIf { it >= 0 } ?: 0
+                                    MyPageScreen(
+                                        profileName = uiState.selectedProfile?.name.orEmpty(),
+                                        birthDate = uiState.selectedProfile?.birthDate,
+                                        profileIndex = profileIdx + 1,
+                                        profiles = profiles,
+                                        currentProfileId = uiState.selectedProfile?.id ?: -1L,
+                                        onBack = { viewModel.selectTab(AppTab.Main) },
+                                        onSelectProfile = viewModel::selectProfile,
+                                        onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
+                                        onOpenSettings = { myPageDestination = MyPageDestination.Settings },
+                                        onOpenCreateProfile = viewModel::openCreateProfileDialog,
+                                        canCreateMore = uiState.profileSelection.canCreateMore,
+                                        datesWithPhotos = datesWithPhotos,
+                                        getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
+                                    )
+                                }
                             }
                         }
 
@@ -1221,13 +1247,18 @@ private fun WorldMapScreen(
                 .fillMaxSize()
                 .padding(horizontal = 12.dp, vertical = 20.dp),
         ) {
-            TextButton(
-                onClick = onBack,
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.2f))
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = "< 뒤로가기",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.back),
+                    contentDescription = "뒤로가기",
+                    modifier = Modifier.size(24.dp),
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))

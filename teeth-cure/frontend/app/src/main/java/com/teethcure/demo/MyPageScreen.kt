@@ -1,5 +1,12 @@
 package com.teethcure.demo
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -23,12 +31,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,12 +49,15 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -53,10 +67,12 @@ import coil.request.ImageRequest
 import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlinx.coroutines.delay
 
 enum class MyPageDestination {
     Overview,
     Gallery,
+    Settings,
 }
 
 private data class CalendarDayUiModel(
@@ -92,13 +108,25 @@ private fun rememberMyPageColors(): MyPageColors {
     }
 }
 
+private fun profileImageRes(profileIndex: Int): Int = when (profileIndex) {
+    2 -> R.drawable.profile_2
+    3 -> R.drawable.profile_3
+    else -> R.drawable.profile_1
+}
+
 @Composable
 fun MyPageScreen(
     profileName: String,
     birthDate: String?,
+    profileIndex: Int = 1,
+    profiles: List<ProfileSummary> = emptyList(),
+    currentProfileId: Long = -1L,
     onBack: () -> Unit,
-    onChangeProfile: () -> Unit,
+    onSelectProfile: (ProfileSummary) -> Unit,
     onOpenGallery: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenCreateProfile: () -> Unit = {},
+    canCreateMore: Boolean = true,
     datesWithPhotos: Set<LocalDate> = emptySet(),
     getPhotosForDate: (LocalDate) -> List<File> = { emptyList() },
 ) {
@@ -107,92 +135,305 @@ fun MyPageScreen(
         buildCalendarDays(currentMonth, datesWithPhotos, getPhotosForDate)
     }
     val colors = rememberMyPageColors()
+    val otherProfiles = remember(profiles, currentProfileId) {
+        profiles.filter { it.id != currentProfileId }
+    }
+    var showProfilePicker by remember { mutableStateOf(false) }
+    var pickerAnchorX by remember { mutableStateOf(0) }
+    var pickerAnchorY by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.pageBackground),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
+            BackArrowButton(onClick = onBack, colors = colors)
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 프로필 이미지 + SyncAlt 버튼
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coordinates ->
+                        val pos = coordinates.positionInRoot()
+                        pickerAnchorX = pos.x.roundToInt()
+                        pickerAnchorY = pos.y.roundToInt() + coordinates.size.height
+                    },
+                    contentAlignment = Alignment.BottomEnd,
+                ) {
+                    Image(
+                        painter = painterResource(id = profileImageRes(profileIndex)),
+                        contentDescription = profileName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(96.dp)
+                            .clip(CircleShape)
+                            .border(2.dp, colors.subtleBorder, CircleShape),
+                    )
+                    if (otherProfiles.isNotEmpty() || canCreateMore) {
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 6.dp, y = 6.dp)
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(colors.card)
+                                .border(1.5.dp, colors.subtleBorder, CircleShape)
+                                .clickable { showProfilePicker = !showProfilePicker },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SyncAlt,
+                                contentDescription = "프로필 전환",
+                                tint = colors.primaryText,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
+
+                // 아이콘 버튼 + 이름 + 생일
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SmallIconButton(colors = colors, onClick = onOpenGallery) {
+                            Icon(
+                                imageVector = Icons.Rounded.PhotoLibrary,
+                                contentDescription = "갤러리",
+                                tint = colors.primaryText,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        SmallIconButton(colors = colors, onClick = onOpenSettings) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "설정",
+                                tint = colors.primaryText,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = profileName.ifBlank { "이름 없음" },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.primaryText,
+                    )
+                    Text(
+                        text = formatBirthDateLabel(birthDate),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.secondaryText,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(colors.card)
+                    .padding(horizontal = 4.dp, vertical = 20.dp),
+            ) {
+                Text(
+                    text = "${currentMonth.year}.${currentMonth.monthValue.toString().padStart(2, '0')}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.primaryText,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                CalendarGrid(days = calendarDays, colors = colors)
+            }
+        }
+
+        // 프로필 피커 열릴 때 나머지 화면 dimming
+        AnimatedVisibility(
+            visible = showProfilePicker,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(200)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable { showProfilePicker = false },
+            )
+        }
+
+        // 다른 프로필 선택 — 달력 위에 오버레이로 등장
+        if (otherProfiles.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .offset { IntOffset(pickerAnchorX, pickerAnchorY + with(density) { 8.dp.roundToPx() }) },
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                otherProfiles.forEachIndexed { index, profile ->
+                    val profileIdx = profiles.indexOf(profile) + 1
+                    var visible by remember(showProfilePicker) { mutableStateOf(false) }
+
+                    LaunchedEffect(showProfilePicker) {
+                        if (showProfilePicker) {
+                            delay(index * 80L)
+                            visible = true
+                        } else {
+                            visible = false
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = visible,
+                        enter = fadeIn(tween(150)) + slideInVertically(
+                            animationSpec = tween(200),
+                            initialOffsetY = { -it / 2 },
+                        ),
+                        exit = fadeOut(tween(100)) + slideOutVertically(
+                            animationSpec = tween(150),
+                            targetOffsetY = { -it / 2 },
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(40.dp))
+                                .background(Color.Black.copy(alpha = 0.35f))
+                                .clickable {
+                                    onSelectProfile(profile)
+                                    showProfilePicker = false
+                                }
+                                .padding(end = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Image(
+                                painter = painterResource(id = profileImageRes(profileIdx)),
+                                contentDescription = profile.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(CircleShape)
+                                    .border(2.5.dp, colors.subtleBorder, CircleShape),
+                            )
+                            Text(
+                                text = profile.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+
+                // 프로필 추가 버튼
+                if (canCreateMore) {
+                    var addVisible by remember(showProfilePicker) { mutableStateOf(false) }
+                    LaunchedEffect(showProfilePicker) {
+                        if (showProfilePicker) {
+                            delay(otherProfiles.size * 80L)
+                            addVisible = true
+                        } else {
+                            addVisible = false
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = addVisible,
+                        enter = fadeIn(tween(150)) + slideInVertically(
+                            animationSpec = tween(200),
+                            initialOffsetY = { -it / 2 },
+                        ),
+                        exit = fadeOut(tween(100)) + slideOutVertically(
+                            animationSpec = tween(150),
+                            targetOffsetY = { -it / 2 },
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(40.dp))
+                                .background(Color.Black.copy(alpha = 0.35f))
+                                .clickable {
+                                    showProfilePicker = false
+                                    onOpenCreateProfile()
+                                }
+                                .padding(end = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.card)
+                                    .border(2.5.dp, colors.subtleBorder, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "프로필 추가",
+                                    tint = colors.primaryText,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
+                            Text(
+                                text = "프로필 추가",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    val colors = rememberMyPageColors()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.pageBackground)
             .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         BackArrowButton(onClick = onBack, colors = colors)
-        Spacer(modifier = Modifier.height(18.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(102.dp)
-                    .clip(CircleShape)
-                    .background(colors.card)
-                    .border(1.dp, colors.subtleBorder, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = profileName.takeIf { it.isNotBlank() } ?: "PROFILE",
-                    color = colors.primaryText,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = profileName.ifBlank { "이름 없음" },
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.primaryText,
-                )
-                Text(
-                    text = formatBirthDateLabel(birthDate),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.secondaryText,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    MyPageActionButton(
-                        modifier = Modifier.weight(1f),
-                        label = "프로필 변경",
-                        icon = Icons.Rounded.Person,
-                        gradientColors = listOf(Color(0xFFFF8A80), Color(0xFFFF5252)),
-                        onClick = onChangeProfile,
-                    )
-                    MyPageActionButton(
-                        modifier = Modifier.weight(1f),
-                        label = "갤러리",
-                        icon = Icons.Rounded.Star,
-                        gradientColors = listOf(Color(0xFF64B5F6), Color(0xFF1976D2)),
-                        onClick = onOpenGallery,
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(22.dp))
-        Column(
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = "설정",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = colors.primaryText,
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(32.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(colors.card)
-                .padding(horizontal = 4.dp, vertical = 20.dp),
+                .clickable(onClick = onLogout)
+                .padding(horizontal = 20.dp, vertical = 18.dp),
         ) {
             Text(
-                text = "${currentMonth.year}.${currentMonth.monthValue.toString().padStart(2, '0')}",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = colors.primaryText,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+                text = "로그아웃",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFE53935),
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            CalendarGrid(days = calendarDays, colors = colors)
         }
     }
 }
@@ -301,7 +542,6 @@ private fun PhotoViewerDialog(file: File, onDismiss: () -> Unit) {
                     .padding(24.dp)
                     .clip(RoundedCornerShape(16.dp)),
             )
-            // 닫기 버튼
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -319,6 +559,25 @@ private fun PhotoViewerDialog(file: File, onDismiss: () -> Unit) {
 }
 
 @Composable
+private fun SmallIconButton(
+    colors: MyPageColors,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.card)
+            .border(1.dp, colors.subtleBorder, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun BackArrowButton(onClick: () -> Unit, colors: MyPageColors) {
     Box(
         modifier = Modifier
@@ -329,43 +588,11 @@ private fun BackArrowButton(onClick: () -> Unit, colors: MyPageColors) {
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = "←",
-            style = MaterialTheme.typography.titleLarge,
-            color = colors.primaryText,
-            fontWeight = FontWeight.Bold,
+        Image(
+            painter = painterResource(id = R.drawable.back),
+            contentDescription = "뒤로가기",
+            modifier = Modifier.size(24.dp),
         )
-    }
-}
-
-@Composable
-private fun MyPageActionButton(
-    modifier: Modifier = Modifier,
-    label: String,
-    icon: ImageVector,
-    gradientColors: List<Color>,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = modifier
-            .height(62.dp)
-            .shadow(
-                elevation = 6.dp,
-                shape = RoundedCornerShape(20.dp),
-                spotColor = gradientColors.last().copy(alpha = 0.4f),
-            )
-            .clip(RoundedCornerShape(20.dp))
-            .background(Brush.verticalGradient(gradientColors))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-            Text(text = label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.3.sp)
-        }
     }
 }
 
@@ -408,7 +635,6 @@ private fun CalendarDayCell(day: CalendarDayUiModel, colors: MyPageColors, modif
         val dayNumber = day.dayOfMonth
 
         if (day.photoFile != null) {
-            // 사진 있는 날 — 사진이 셀을 꽉 채움
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -420,7 +646,6 @@ private fun CalendarDayCell(day: CalendarDayUiModel, colors: MyPageColors, modif
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-                // 날짜 배지 — 좌하단
                 Text(
                     text = dayNumber.toString(),
                     color = Color.White,
@@ -434,7 +659,6 @@ private fun CalendarDayCell(day: CalendarDayUiModel, colors: MyPageColors, modif
                 )
             }
         } else {
-            // 사진 없는 날 — 연한 배경에 날짜만
             Box(
                 modifier = Modifier
                     .fillMaxSize()

@@ -509,8 +509,9 @@ class TeethCureViewModel(
             if (instructionPreferenceRepository.shouldShowInstructions(profile.id)) 0 else null
 
         _uiState.update {
+            val isSwitch = it.selectedProfile != null
             it.copy(
-                selectedTab = AppTab.Main,
+                selectedTab = if (isSwitch) it.selectedTab else AppTab.Main,
                 selectedMainCharacterId = -1L,
                 selectedProfile = profile,
                 instructionPage = initialInstructionPage,
