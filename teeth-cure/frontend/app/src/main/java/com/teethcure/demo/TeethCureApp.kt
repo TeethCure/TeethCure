@@ -1,4 +1,4 @@
-﻿package com.teethcure.demo
+package com.teethcure.demo
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -116,6 +116,8 @@ import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
 import androidx.compose.runtime.mutableIntStateOf
 import com.teethcure.demo.brushing.BrushingAnalyzer
+import com.teethcure.demo.brushing.BrushingFailureScreen
+import com.teethcure.demo.brushing.BrushingSuccessScreen
 import com.teethcure.demo.filter.PngFilterOverlay
 import com.teethcure.demo.filter.config.FilterAnimConfigs
 import com.teethcure.demo.guide.BrushingGuideDefaults
@@ -130,13 +132,6 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     val isInitialLoading = uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
     var hasMetMinimumSplashDuration by remember { mutableStateOf(false) }
     var myPageDestination by rememberSaveable { mutableStateOf(MyPageDestination.Overview) }
-
-    LaunchedEffect(uiState.brushing.resultMessage) {
-        uiState.brushing.resultMessage?.let { message ->
-            snackbarHostState.showSnackbar(message)
-            viewModel.resetResultMessage()
-        }
-    }
 
     LaunchedEffect(uiState.mainCharacterUpdateMessage) {
         uiState.mainCharacterUpdateMessage?.let { message ->
@@ -165,6 +160,23 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                 .background(Color(0xFFEAF4FF)),
         ) {
             when {
+                uiState.brushingResult is BrushingResult.Success -> {
+                    val result = uiState.brushingResult as BrushingResult.Success
+                    val unlockedCharacter = uiState.characterCatalog.characters
+                        .firstOrNull { it.characterId == result.unlockedCharacterId }
+                    BrushingSuccessScreen(
+                        unlockedCharacter = unlockedCharacter,
+                        onGoHome = viewModel::dismissBrushingResult,
+                    )
+                }
+
+                uiState.brushingResult is BrushingResult.Failure -> {
+                    BrushingFailureScreen(
+                        onRetry = viewModel::startSession,
+                        onGoHome = viewModel::dismissBrushingResult,
+                    )
+                }
+
                 !uiState.isLoggedIn -> {
                     AuthScreen(
                         authMode = uiState.authMode,
@@ -1295,7 +1307,6 @@ private fun BrushingScreen(
 
 
     var lastLeftStrokeCount by remember { mutableIntStateOf(0) }
-    var lastCenterStrokeCount by remember { mutableIntStateOf(0) }
     var lastRightStrokeCount by remember { mutableIntStateOf(0) }
 
     DisposableEffect(brushing.active, tracker) {
@@ -1362,7 +1373,6 @@ private fun BrushingScreen(
             guideViewRef?.resetGuide()
         }
         lastLeftStrokeCount = brushing.leftStrokes
-        lastCenterStrokeCount = brushing.centerStrokes
         lastRightStrokeCount = brushing.rightStrokes
     }
 
@@ -1376,15 +1386,6 @@ private fun BrushingScreen(
         lastLeftStrokeCount = brushing.leftStrokes
     }
 
-    LaunchedEffect(brushing.centerStrokes, guideViewRef) {
-        val delta = brushing.centerStrokes - lastCenterStrokeCount
-        repeat(delta.coerceAtLeast(0)) {
-            guideViewRef
-                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.CENTER)
-                ?.let { area -> guideViewRef?.onBrushDetected(area, isValidMotion = true) }
-        }
-        lastCenterStrokeCount = brushing.centerStrokes
-    }
 
     LaunchedEffect(brushing.rightStrokes, guideViewRef) {
         val delta = brushing.rightStrokes - lastRightStrokeCount
@@ -1537,7 +1538,7 @@ private fun BrushingScreen(
                 // 2. isFist + stroke count 디버그 텍스트 ← 추가
                 Text(
                     text = "isFist: $currentIsFist\n" +
-                            "Strokes: L${brushing.leftStrokes} / C${brushing.centerStrokes} / R${brushing.rightStrokes}",
+                            "Strokes: L${brushing.leftStrokes} / R${brushing.rightStrokes}",
                     color = Color(0xFF00FF99),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
@@ -2043,7 +2044,7 @@ private fun CollectionScreen(
                                         .fillMaxWidth()
                                         .weight(1f),
                                 ) {
-                                    val cardWidth = maxWidth * 0.29f
+                                    val cardWidth = this.maxWidth * 0.29f
                                     LazyRow(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         modifier = Modifier.fillMaxSize(),
