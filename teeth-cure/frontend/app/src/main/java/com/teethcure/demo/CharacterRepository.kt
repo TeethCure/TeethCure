@@ -15,6 +15,17 @@ data class BrushingReadyInfo(
     val canRescue: Boolean,
 )
 
+data class CharacterCollectionDetail(
+    val profileCharacterId: Long?,
+    val isSelected: Boolean,
+    val characterId: Long,
+    val characterName: String,
+    val regionId: Long?,
+    val characterStoryVideoUrl: String?,
+    val characterMainImageUrl: String?,
+    val characterDescription: String,
+)
+
 class CharacterRepository(
     private val baseUrl: String = BuildConfig.PROFILE_API_BASE_URL,
 ) {
@@ -145,6 +156,14 @@ class CharacterRepository(
         return parseBrushingReady(responseBody)
     }
 
+    fun fetchCharacterCollectionDetail(
+        profileId: Long,
+        characterId: Long,
+    ): CharacterCollectionDetail {
+        val responseBody = get("/api/collections/detail?profileId=$profileId&characterId=$characterId")
+        return parseCharacterCollectionDetail(responseBody)
+    }
+
     private fun get(path: String): String {
         val endpoint = URL("${baseUrl.trimEnd('/')}$path")
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
@@ -241,6 +260,42 @@ class CharacterRepository(
                 "rescue_character_main_image_url",
             ).ifBlank { null },
             canRescue = root.optBooleanAny("canRescue", "can_rescue"),
+        )
+    }
+
+    private fun parseCharacterCollectionDetail(rawJson: String): CharacterCollectionDetail {
+        val root = JSONObject(rawJson)
+        val characterId = root.optLongAny("characterId", "charactersId", "characters_id")
+            ?: throw IllegalStateException("Character detail response is missing characterId.")
+        val characterName = root.optStringAny("characterName", "charactersName", "characters_name")
+            .ifBlank { "Unknown Character" }
+        val regionId = root.optLongAny("regionId", "regionsId", "regions_id")
+            ?: root.optStringAny("regionId").toLongOrNull()
+        val storyVideoUrl = root.optStringAny(
+            "characterStoryVideoUrl",
+            "charactersStoryVideoUrl",
+            "storyVideoUrl",
+        ).ifBlank { null }
+        val mainImageUrl = root.optStringAny(
+            "characterMainImageUrl",
+            "charactersMainImageUrl",
+            "mainImageUrl",
+        ).ifBlank { null }
+        val description = root.optStringAny(
+            "characterDescription",
+            "charactersDescription",
+            "description",
+        )
+
+        return CharacterCollectionDetail(
+            profileCharacterId = root.optLongAny("profileCharacterId", "profile_character_id"),
+            isSelected = root.optBooleanAny("isSelected", "selected"),
+            characterId = characterId,
+            characterName = characterName,
+            regionId = regionId,
+            characterStoryVideoUrl = storyVideoUrl,
+            characterMainImageUrl = mainImageUrl,
+            characterDescription = description,
         )
     }
 

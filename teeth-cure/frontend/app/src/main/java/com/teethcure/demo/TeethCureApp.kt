@@ -2,7 +2,9 @@ package com.teethcure.demo
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -61,6 +63,7 @@ import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
@@ -98,6 +101,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -259,7 +263,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             }
                         }
 
-                        AppTab.WorldMap -> WorldMapScreen(
+                        AppTab.WorldMap -> WorldMapJourneyScreen(
                             uiState = uiState,
                             onBack = { viewModel.selectTab(AppTab.Main) },
                         )
@@ -1401,18 +1405,23 @@ private fun BrushingScreen(
     val elapsed = brushing.elapsedSec
     val total = GameCatalog.SESSION_DURATION_SEC
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .background(Color(0xFF102033))
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInWindow()
+                val size = coords.size
+                cameraPreviewBounds = android.graphics.Rect(
+                    pos.x.toInt(), pos.y.toInt(),
+                    (pos.x + size.width).toInt(), (pos.y + size.height).toInt(),
+                )
+            },
     ) {
         Box(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFFD8EBFF)),
+                .fillMaxSize()
+                .zIndex(1f),
         ) {
             Column(
                 modifier = Modifier
@@ -1460,8 +1469,7 @@ private fun BrushingScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFFD8EBFF)),
+                        .background(Color.Transparent),
                 ) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
@@ -1508,18 +1516,9 @@ private fun BrushingScreen(
 
         Box(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .fillMaxSize()
                 .background(Color(0xFF102033))
-                .onGloballyPositioned { coords ->
-                    val pos = coords.positionInWindow()
-                    val size = coords.size
-                    cameraPreviewBounds = android.graphics.Rect(
-                        pos.x.toInt(), pos.y.toInt(),
-                        (pos.x + size.width).toInt(), (pos.y + size.height).toInt(),
-                    )
-                },
+                .zIndex(0f),
         ) {
             if (cameraGranted) {
                 CameraPreview(

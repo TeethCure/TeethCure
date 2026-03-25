@@ -9,10 +9,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @Controller
 @RequiredArgsConstructor
@@ -24,9 +24,9 @@ public class CharacterController {
     /**
      * 도감 전체 조회
      */
-    @GetMapping("/{profileId}")
+    @GetMapping("/all")
     public ResponseEntity<CharacterCollectionListResponse> getProfileCharacters(
-            @PathVariable Long profileId) {
+            @RequestParam @Valid Long profileId) {
         CharacterCollectionListResponse response = characterService.getProfileCharacters(profileId);
         return ResponseEntity.ok(response);
     }
@@ -34,10 +34,10 @@ public class CharacterController {
     /**
      * 캐릭터 상세 조회
      */
-    @GetMapping("/{profileId}/{characterId}")
+    @GetMapping("/detail")
     public ResponseEntity<CharacterDetailResponse> getCharacterInfo(
-            @PathVariable("profileId") Long profileId,
-            @PathVariable("characterId") Long characterId
+            @RequestParam @Valid Long profileId,
+            @RequestParam @Valid Long characterId
     ) {
         CharacterDetailResponse response = characterService.getCharacterInfo(profileId,
                 characterId);
