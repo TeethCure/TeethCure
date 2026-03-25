@@ -78,6 +78,8 @@ data class AppUiState(
     val isUpdatingMainCharacter: Boolean = false,
     val brushing: BrushingState = BrushingState(targetCharacterId = -1L),
     val brushingResult: BrushingResult? = null,
+    val pendingBrushingResult: BrushingResult? = null,
+    val isGargling: Boolean = false,
     val profileSelection: ProfileSelectionState = ProfileSelectionState(),
     val characterCatalog: CharacterCatalogState = CharacterCatalogState(),
     val selectedProfile: ProfileSummary? = null,
@@ -723,9 +725,14 @@ class TeethCureViewModel(
                 elapsedSec = (brushing.elapsedSec + 1).coerceAtMost(GameCatalog.SESSION_DURATION_SEC),
             )
             if (next.elapsedSec >= GameCatalog.SESSION_DURATION_SEC) {
-                val newState = if (next.complete) onSuccess(state, next) else onFailure(state, next)
+                val resultState = if (next.complete) onSuccess(state, next) else onFailure(state, next)
                 submitBrushingResult(state, next)
-                return@update newState
+                // 결과 화면 진입 전, 공통으로 가글 애니메이션 화면을 먼저 표시
+                return@update resultState.copy(
+                    brushingResult = null,
+                    pendingBrushingResult = resultState.brushingResult,
+                    isGargling = true,
+                )
             }
             state.copy(brushing = next)
         }
@@ -759,6 +766,17 @@ class TeethCureViewModel(
             }
             // applyStroke 에서는 onSuccess를 호출하지 않음 - tickSession에서만 호출해 분기 시점 변경
             state.copy(brushing = updated)
+        }
+    }
+
+    // 가글 애니메이션 완료 → 성공/실패 결과 화면으로 전환
+    fun finishGargle() {
+        _uiState.update {
+            it.copy(
+                isGargling = false,
+                brushingResult = it.pendingBrushingResult,
+                pendingBrushingResult = null,
+            )
         }
     }
 
