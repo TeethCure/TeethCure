@@ -118,6 +118,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import com.teethcure.demo.brushing.BrushingAnalyzer
 import com.teethcure.demo.brushing.BrushingFailureScreen
 import com.teethcure.demo.brushing.BrushingSuccessScreen
+import com.teethcure.demo.gargle.GargleScreen
 import com.teethcure.demo.filter.PngFilterOverlay
 import com.teethcure.demo.filter.config.FilterAnimConfigs
 import com.teethcure.demo.guide.BrushingGuideDefaults
@@ -160,6 +161,10 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                 .background(Color(0xFFEAF4FF)),
         ) {
             when {
+                uiState.isGargling -> {
+                    GargleScreen(onFinished = viewModel::finishGargle)
+                }
+
                 uiState.brushingResult is BrushingResult.Success -> {
                     val result = uiState.brushingResult as BrushingResult.Success
                     val unlockedCharacter = uiState.characterCatalog.characters
