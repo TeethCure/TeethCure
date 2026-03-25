@@ -1274,11 +1274,21 @@ private fun BrushingScreen(
     var cameraGranted by rememberCameraPermissionState()
     var guideViewRef by remember { mutableStateOf<BrushingGuideView?>(null) }
     val context = LocalContext.current
-    val guideCharacter = remember(target.characterId, target.imageUrl) {
+    val guideCharacter = remember(
+        brushing.guideCharacterId,
+        brushing.guideCharacterImageUrl,
+        brushing.guideCharacterSilhouette,
+        target.characterId,
+        target.imageUrl,
+    ) {
         CharacterUiModel(
-            characterId = target.characterId.toString(),
-            remoteImageUrl = target.imageUrl.toGuideImageModel(),
+            characterId = brushing.guideCharacterId
+                .takeIf { it > 0L }
+                ?.toString()
+                ?: target.characterId.toString(),
+            remoteImageUrl = (brushing.guideCharacterImageUrl ?: target.imageUrl).toGuideImageModel(),
             fallbackDrawableResId = BrushingGuideDefaults.defaultCharacterFallback(),
+            isSilhouette = brushing.guideCharacterSilhouette,
         )
     }
 
@@ -1472,11 +1482,19 @@ private fun BrushingScreen(
                     if (!brushing.active) {
                         Button(
                             onClick = { viewModel.startSession() },
+                            enabled = !brushing.isPreparing,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(12.dp),
                         ) {
-                            Text("Restart")
+                            if (brushing.isPreparing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Text("Restart")
+                            }
                         }
                     }
                 }
