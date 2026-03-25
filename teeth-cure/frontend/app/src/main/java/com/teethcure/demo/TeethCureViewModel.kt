@@ -13,6 +13,11 @@ import kotlinx.coroutines.launch
 
 enum class MouthZone { LEFT, CENTER, RIGHT }
 
+sealed class BrushingResult {
+    data class Success(val unlockedCharacterId: Long) : BrushingResult()
+    object Failure : BrushingResult()
+}
+
 enum class AppTab(val label: String) {
     Main("메인"),
     MyPage("마이페이지"),
@@ -30,7 +35,6 @@ data class BrushingState(
     val targetCharacterId: Long,
     val sessionId: Long = 0L,
     val leftStrokes: Int = 0,
-    val centerStrokes: Int = 0,
     val rightStrokes: Int = 0,
     val elapsedSec: Int = 0,
     val active: Boolean = false,
@@ -41,10 +45,9 @@ data class BrushingState(
     val resultMessage: String? = null,
 ) {
     val leftDone: Boolean get() = leftStrokes >= GameCatalog.STROKES_PER_ZONE
-    val centerDone: Boolean get() = centerStrokes >= GameCatalog.STROKES_PER_ZONE
     val rightDone: Boolean get() = rightStrokes >= GameCatalog.STROKES_PER_ZONE
-    val purification: Int get() = listOf(leftDone, centerDone, rightDone).count { it }
-    val complete: Boolean get() = purification == 3
+    val purification: Int get() = listOf(leftDone, rightDone).count { it }
+    val complete: Boolean get() = purification == 2
 }
 
 data class ProfileSelectionState(
@@ -74,6 +77,7 @@ data class AppUiState(
     val selectedMainCharacterId: Long = -1L,
     val isUpdatingMainCharacter: Boolean = false,
     val brushing: BrushingState = BrushingState(targetCharacterId = -1L),
+    val brushingResult: BrushingResult? = null,
     val profileSelection: ProfileSelectionState = ProfileSelectionState(),
     val characterCatalog: CharacterCatalogState = CharacterCatalogState(),
     val selectedProfile: ProfileSummary? = null,
@@ -671,6 +675,7 @@ class TeethCureViewModel(
                     active = false,
                     resultMessage = null,
                 ),
+                brushingResult = null,
             )
         }
 
@@ -717,9 +722,28 @@ class TeethCureViewModel(
             val next = brushing.copy(
                 elapsedSec = (brushing.elapsedSec + 1).coerceAtMost(GameCatalog.SESSION_DURATION_SEC),
             )
-            if (next.complete) return@update onSuccess(state, next)
-            if (next.elapsedSec >= GameCatalog.SESSION_DURATION_SEC) return@update onFailure(state, next)
+            if (next.elapsedSec >= GameCatalog.SESSION_DURATION_SEC) {
+                val newState = if (next.complete) onSuccess(state, next) else onFailure(state, next)
+                submitBrushingResult(state, next)
+                return@update newState
+            }
             state.copy(brushing = next)
+        }
+    }
+
+    private fun submitBrushingResult(state: AppUiState, brushing: BrushingState) {
+        val profileId = state.selectedProfile?.id ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                characterRepository.submitBrushingResult(
+                    profileId = profileId,
+                    characterId = brushing.targetCharacterId,
+                    durationSec = brushing.elapsedSec,
+                    purificationPercent = if (brushing.complete) 100 else 0,
+                )
+            } catch (_: Exception) {
+                // 전송 실패 시 무시
+            }
         }
     }
 
@@ -727,21 +751,25 @@ class TeethCureViewModel(
         _uiState.update { state ->
             val brushing = state.brushing
             if (!brushing.active) return@update state
-            val expectedZone = currentExpectedZone(brushing)
-            if (zone != expectedZone) return@update state
 
             val updated = when (zone) {
                 MouthZone.LEFT -> brushing.copy(leftStrokes = (brushing.leftStrokes + 1).coerceAtMost(50))
-                MouthZone.CENTER -> brushing.copy(centerStrokes = (brushing.centerStrokes + 1).coerceAtMost(50))
+                MouthZone.CENTER -> brushing
                 MouthZone.RIGHT -> brushing.copy(rightStrokes = (brushing.rightStrokes + 1).coerceAtMost(50))
             }
-
-            if (updated.complete) onSuccess(state, updated) else state.copy(brushing = updated)
+            // applyStroke 에서는 onSuccess를 호출하지 않음 - tickSession에서만 호출해 분기 시점 변경
+            state.copy(brushing = updated)
         }
     }
 
-    fun resetResultMessage() {
-        _uiState.update { it.copy(brushing = it.brushing.copy(resultMessage = null)) }
+    // 결과 모두 본 다음, Main 화면으로 돌아가기
+    fun dismissBrushingResult() {
+        _uiState.update {
+            it.copy(
+                selectedTab = AppTab.Main,
+                brushingResult = null,
+            )
+        }
     }
 
     fun resetMainCharacterUpdateMessage() {
@@ -751,7 +779,6 @@ class TeethCureViewModel(
     private fun onSuccess(state: AppUiState, brushing: BrushingState): AppUiState {
         val unlocked = state.unlockedCharacterIds + brushing.targetCharacterId
         return state.copy(
-            selectedTab = AppTab.Main,
             unlockedCharacterIds = unlocked,
             brushing = brushing.copy(
                 active = false,
@@ -759,11 +786,15 @@ class TeethCureViewModel(
                 resultMessage = "\uC591\uCE58 \uC131\uACF5! \uC815\uD654 \uB2E8\uACC4 ${brushing.purification}/3",
                 targetCharacterId = state.selectedMainCharacterId,
             ),
+            brushingResult = BrushingResult.Success(
+                unlockedCharacterId = brushing.targetCharacterId,
+            ),
         )
     }
 
     private fun onFailure(state: AppUiState, brushing: BrushingState): AppUiState {
         return state.copy(
+            brushingResult = BrushingResult.Failure,
             selectedTab = AppTab.Main,
             brushing = brushing.copy(
                 active = false,
@@ -816,14 +847,6 @@ class TeethCureViewModel(
                         )
                     }
                 }
-        }
-    }
-
-    private fun currentExpectedZone(brushing: BrushingState): MouthZone {
-        return when {
-            !brushing.leftDone -> MouthZone.LEFT
-            !brushing.centerDone -> MouthZone.CENTER
-            else -> MouthZone.RIGHT
         }
     }
 
