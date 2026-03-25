@@ -238,22 +238,39 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             val ctx = LocalContext.current
                             val photoRepository = remember(ctx) { BrushingPhotoRepository(ctx) }
                             val datesWithPhotos = remember(myPageDestination) { photoRepository.getDatesWithPhotos() }
-                            if (myPageDestination == MyPageDestination.Gallery) {
-                                val allPhotos = remember(myPageDestination) { photoRepository.getAllPhotos() }
-                                GalleryScreen(
-                                    onBack = { myPageDestination = MyPageDestination.Overview },
-                                    photos = allPhotos,
-                                )
-                            } else {
-                                MyPageScreen(
-                                    profileName = uiState.selectedProfile?.name.orEmpty(),
-                                    birthDate = uiState.selectedProfile?.birthDate,
-                                    onBack = { viewModel.selectTab(AppTab.Main) },
-                                    onChangeProfile = viewModel::resetSelectedProfile,
-                                    onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
-                                    datesWithPhotos = datesWithPhotos,
-                                    getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
-                                )
+                            when (myPageDestination) {
+                                MyPageDestination.Gallery -> {
+                                    val allPhotos = remember(myPageDestination) { photoRepository.getAllPhotos() }
+                                    GalleryScreen(
+                                        onBack = { myPageDestination = MyPageDestination.Overview },
+                                        photos = allPhotos,
+                                    )
+                                }
+                                MyPageDestination.Settings -> {
+                                    SettingsScreen(
+                                        onBack = { myPageDestination = MyPageDestination.Overview },
+                                        onLogout = viewModel::logout,
+                                    )
+                                }
+                                else -> {
+                                    val profiles = uiState.profileSelection.profiles
+                                    val profileIdx = profiles
+                                        .indexOfFirst { it.id == uiState.selectedProfile?.id }
+                                        .takeIf { it >= 0 } ?: 0
+                                    MyPageScreen(
+                                        profileName = uiState.selectedProfile?.name.orEmpty(),
+                                        birthDate = uiState.selectedProfile?.birthDate,
+                                        profileIndex = profileIdx + 1,
+                                        profiles = profiles,
+                                        currentProfileId = uiState.selectedProfile?.id ?: -1L,
+                                        onBack = { viewModel.selectTab(AppTab.Main) },
+                                        onSelectProfile = viewModel::selectProfile,
+                                        onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
+                                        onOpenSettings = { myPageDestination = MyPageDestination.Settings },
+                                        datesWithPhotos = datesWithPhotos,
+                                        getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
+                                    )
+                                }
                             }
                         }
 
