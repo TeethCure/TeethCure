@@ -325,29 +325,25 @@ class SpeechBubbleShape(
         layoutDirection: androidx.compose.ui.unit.LayoutDirection,
         density: androidx.compose.ui.unit.Density
     ): androidx.compose.ui.graphics.Outline {
-        val cr = with(density) { cornerRadius.toPx() }
         val tw = with(density) { tailWidth.toPx() }
         val th = with(density) { tailHeight.toPx() }
 
-        val path = androidx.compose.ui.graphics.Path().apply {
-            val rectHeight = size.height - th
-            moveTo(0f, cr)
-            quadraticBezierTo(0f, 0f, cr, 0f)
-            lineTo(size.width - cr, 0f)
-            quadraticBezierTo(size.width, 0f, size.width, cr)
-            lineTo(size.width, rectHeight - cr)
-            quadraticBezierTo(size.width, rectHeight, size.width - cr, rectHeight)
-            
+        val ovalPath = androidx.compose.ui.graphics.Path().apply {
+            addOval(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height - th))
+        }
+
+        val tailPath = androidx.compose.ui.graphics.Path().apply {
             val tailStartX = (size.width - tw) / 2f
-            lineTo(tailStartX + tw, rectHeight)
-            lineTo(tailStartX + (tw / 2f), size.height)
-            lineTo(tailStartX, rectHeight)
-            
-            lineTo(cr, rectHeight)
-            quadraticBezierTo(0f, rectHeight, 0f, rectHeight - cr)
+            moveTo(tailStartX, size.height - th - 5f)
+            lineTo(tailStartX + tw / 2f, size.height)
+            lineTo(tailStartX + tw, size.height - th - 5f)
             close()
         }
-        return androidx.compose.ui.graphics.Outline.Generic(path)
+
+        val finalPath = androidx.compose.ui.graphics.Path()
+        finalPath.op(ovalPath, tailPath, androidx.compose.ui.graphics.PathOperation.Union)
+        
+        return androidx.compose.ui.graphics.Outline.Generic(finalPath)
     }
 }
 
@@ -373,17 +369,25 @@ private fun MainScreen(
         label = "bounce_offset"
     )
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = R.drawable.main_bg),
+            contentDescription = "메인 배경",
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding(),
+                .statusBarsPadding()
+                .offset(y = (-12).dp),
         ) {
             TooltipBox(
                 positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
@@ -409,44 +413,53 @@ private fun MainScreen(
                 }
             }
 
+            val profiles = uiState.profileSelection.profiles
+            val profileIdx = profiles
+                .indexOfFirst { it.id == uiState.selectedProfile?.id }
+                .takeIf { it >= 0 } ?: 0
+            val profileRes = when (profileIdx + 1) {
+                2 -> R.drawable.profile_2
+                3 -> R.drawable.profile_3
+                else -> R.drawable.profile_1
+            }
+
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(id = profileRes),
+                contentDescription = "마이페이지",
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, Color(0xFFFFF4DE), CircleShape)
+                    .clickable(onClick = onOpenMyPage)
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y = (-30).dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .clip(SpeechBubbleShape(cornerRadius = 24.dp, tailWidth = 24.dp, tailHeight = 18.dp))
+                    .padding(bottom = 16.dp)
+                    .clip(SpeechBubbleShape(cornerRadius = 100.dp, tailWidth = 36.dp, tailHeight = 28.dp))
                     .background(Color.White)
-                    .border(3.dp, Color(0xFFFFF4DE), SpeechBubbleShape(cornerRadius = 24.dp, tailWidth = 24.dp, tailHeight = 18.dp))
-                    .padding(start = 40.dp, end = 40.dp, top = 24.dp, bottom = 42.dp),
+                    .border(4.dp, Color(0xFFFFF4DE), SpeechBubbleShape(cornerRadius = 100.dp, tailWidth = 36.dp, tailHeight = 28.dp))
+                    .padding(start = 64.dp, end = 64.dp, top = 56.dp, bottom = 84.dp),
                 contentAlignment = Alignment.Center
             ) {
                 val userName = uiState.selectedProfile?.name ?: "친구"
                 Text(
-                    text = "${userName}아, 안녕?",
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = "${userName}, 안녕?",
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontSize = 36.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF16324F),
                 )
             }
-
-            Button(
-                onClick = onOpenMyPage,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(56.dp),
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFFFF4DE),
-                    contentColor = Color(0xFF16324F)
-                ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
-            ) {
-                Text("MY", fontWeight = FontWeight.Bold)
-            }
-        }
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -502,7 +515,8 @@ private fun MainScreen(
             ) {
                 Text(
                     text = "양치하기",
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -524,7 +538,7 @@ private fun MainScreen(
                     ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
                 ) {
-                    Text("월드맵", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("월드맵", fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 }
                 Button(
                     onClick = onOpenCollection,
@@ -538,10 +552,11 @@ private fun MainScreen(
                     ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
                 ) {
-                    Text("캐릭터 변경", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("캐릭터 변경", fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 }
             }
         }
+    }
     }
 }
 
