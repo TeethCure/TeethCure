@@ -217,20 +217,15 @@ class BrushingGuideView @JvmOverloads constructor(
         arrowImageView.alpha = 1f
         arrowImageView.scaleX = 1f
         arrowImageView.scaleY = 1f
-        arrowImageView.bringToFront()
-        toothOverlayContainer.bringChildToFront(arrowImageView)
-        arrowImageView.invalidate()
-        temporaryGermView.bringToFront()
+        bringArrowToFront()
         logArrowState("showArrow-before", step)
         if (step.toothState == ToothState.CLOSED) {
             arrowImageView.rotation = 0f
-            if (!isClosedArrowSequenceRunning) {
-                if (toothOverlayContainer.width > 0 && toothOverlayContainer.height > 0) {
-                    startClosedArrowBlink()
-                } else {
-                    toothOverlayContainer.post {
-                        startClosedArrowBlink()
-                    }
+            if (toothOverlayContainer.width > 0 && toothOverlayContainer.height > 0) {
+                showClosedArrowForStep(step)
+            } else {
+                toothOverlayContainer.post {
+                    showClosedArrowForStep(step)
                 }
             }
         } else {
@@ -240,23 +235,12 @@ class BrushingGuideView @JvmOverloads constructor(
             startArrowPulse()
         }
         arrowImageView.post {
-            arrowImageView.bringToFront()
-            toothOverlayContainer.bringChildToFront(arrowImageView)
+            bringArrowToFront()
             logArrowState("showArrow-after", step)
         }
     }
 
     fun hideArrow(onHidden: (() -> Unit)? = null) {
-        if (currentToothState == ToothState.CLOSED) {
-            if (currentTargetArea != TargetArea.CLOSED_LEFT) {
-                onHidden?.invoke()
-                return
-            }
-            if (isClosedArrowSequenceRunning) {
-                pendingClosedArrowHideAction = onHidden
-                return
-            }
-        }
         arrowPulseAnimator?.cancel()
         arrowImageView.animate().cancel()
         stopClosedArrowBlink()
@@ -294,6 +278,7 @@ class BrushingGuideView @JvmOverloads constructor(
         persistentGermViews[targetArea]?.forEachIndexed { index, view ->
             view.visibility = if (index < maxVisible) View.VISIBLE else View.INVISIBLE
         }
+        bringArrowToFront()
         updateFoamOverlay(targetArea, status.foamProgress)
         updateOverlayVisibilityForToothState(currentToothState)
     }
@@ -357,6 +342,7 @@ class BrushingGuideView @JvmOverloads constructor(
                 }
             })
             .start()
+        bringArrowToFront()
     }
 
     fun onBrushDetected(detectedArea: TargetArea, isValidMotion: Boolean) {
@@ -727,58 +713,23 @@ class BrushingGuideView @JvmOverloads constructor(
         }
     }
 
-    private fun startClosedArrowBlink() {
+    private fun showClosedArrowForStep(step: GuideStep) {
+        val frame = closedArrowFrameFor(step.targetArea) ?: return
         Log.d(
             ARROW_DEBUG_TAG,
-            "startClosedArrowBlink overlay=${toothOverlayContainer.width}x${toothOverlayContainer.height} vis=${arrowImageView.visibility}",
+            "showClosedArrowForStep step=${step.id} target=${step.targetArea} overlay=${toothOverlayContainer.width}x${toothOverlayContainer.height}",
         )
-        val frames = listOf(
-            ClosedArrowFrame(R.drawable.arrow_closed_extreme_side, 0.89f, 0.68f, 0.18f),
-            ClosedArrowFrame(R.drawable.arrow_closed_side, 0.70f, 0.68f, 0.30f),
-            ClosedArrowFrame(R.drawable.arrow_closed_center, 0.50f, 0.68f, 0.56f),
-            ClosedArrowFrame(R.drawable.arrow_closed_side, 0.30f, 0.68f, 0.30f),
-            ClosedArrowFrame(R.drawable.arrow_closed_extreme_side, 0.11f, 0.68f, 0.18f),
+        arrowImageView.visibility = View.VISIBLE
+        arrowImageView.setImageResource(frame.drawableResId)
+        placeClosedArrowFrame(
+            view = arrowImageView,
+            xRatio = frame.xRatio,
+            yRatio = frame.yRatio,
+            widthRatio = frame.widthRatio,
         )
-        isClosedArrowSequenceRunning = true
-        var frameIndex = 0
-        val runnable = object : Runnable {
-            override fun run() {
-                if (!isClosedArrowSequenceRunning) return
-                if (frameIndex >= frames.size) {
-                    isClosedArrowSequenceRunning = false
-                    stopClosedArrowPulse()
-                    arrowImageView.visibility = View.GONE
-                    arrowImageView.alpha = 0f
-                    pendingClosedArrowHideAction?.let { pending ->
-                        pendingClosedArrowHideAction = null
-                        pending.invoke()
-                    }
-                    return
-                }
-                val frame = frames[frameIndex]
-                arrowImageView.visibility = View.VISIBLE
-                arrowImageView.setImageResource(frame.drawableResId)
-                placeClosedArrowFrame(
-                    view = arrowImageView,
-                    xRatio = frame.xRatio,
-                    yRatio = frame.yRatio,
-                    widthRatio = frame.widthRatio,
-                )
-                arrowImageView.bringToFront()
-                toothOverlayContainer.bringChildToFront(arrowImageView)
-                startClosedArrowPulse()
-                logArrowState("closed-frame-$frameIndex", currentStep = null, drawableResId = frame.drawableResId)
-                frameIndex += 1
-                arrowImageView.postDelayed({
-                    stopClosedArrowPulse()
-                    arrowImageView.alpha = 0f
-                    arrowImageView.visibility = View.GONE
-                    arrowImageView.postDelayed(this, CLOSED_ARROW_TRANSITION_GAP_MS)
-                }, CLOSED_ARROW_POSITION_DURATION_MS)
-            }
-        }
-        closedArrowFrameRunnable = runnable
-        runnable.run()
+        bringArrowToFront()
+        startClosedArrowPulse()
+        logArrowState("closed-step-arrow", currentStep = step, drawableResId = frame.drawableResId)
     }
 
     private fun stopClosedArrowBlink() {
@@ -808,6 +759,30 @@ class BrushingGuideView @JvmOverloads constructor(
     private fun stopClosedArrowPulse() {
         closedArrowBlinkAnimator?.cancel()
         closedArrowBlinkAnimator = null
+    }
+
+    private fun closedArrowFrameFor(targetArea: TargetArea): ClosedArrowFrame? {
+        return when (targetArea) {
+            TargetArea.CLOSED_RIGHT -> ClosedArrowFrame(
+                drawableResId = R.drawable.arrow_closed_extreme_side,
+                xRatio = 0.89f,
+                yRatio = 0.68f,
+                widthRatio = 0.18f,
+            )
+            TargetArea.CLOSED_CENTER -> ClosedArrowFrame(
+                drawableResId = R.drawable.arrow_closed_center,
+                xRatio = 0.50f,
+                yRatio = 0.68f,
+                widthRatio = 0.56f,
+            )
+            TargetArea.CLOSED_LEFT -> ClosedArrowFrame(
+                drawableResId = R.drawable.arrow_closed_extreme_side,
+                xRatio = 0.11f,
+                yRatio = 0.68f,
+                widthRatio = 0.18f,
+            )
+            else -> null
+        }
     }
 
     private fun placeViewByRatio(view: View, xRatio: Float, yRatio: Float, sizeRatio: Float) {
@@ -905,6 +880,14 @@ class BrushingGuideView @JvmOverloads constructor(
 
     private fun randomGermDrawableResId(): Int {
         return germDrawableResIds[Random.nextInt(germDrawableResIds.size)]
+    }
+
+    private fun bringArrowToFront() {
+        arrowImageView.bringToFront()
+        toothOverlayContainer.bringChildToFront(arrowImageView)
+        arrowImageView.elevation = dpToPxFloat(48f)
+        arrowImageView.translationZ = dpToPxFloat(48f)
+        arrowImageView.invalidate()
     }
 
     private fun applyViewBounds(
