@@ -1485,7 +1485,11 @@ private fun BrushingScreen(
                         )
                         // 카메라 Box 안에 디버그 텍스트 추가
                         Text(
-                            text = "isFist: $currentIsFist\nZone: $currentZone",
+                            text = "isFist: $currentIsFist\n" +
+                                   "handX: ${"%.2f".format(analyzer.lastHandX)}\n" +
+                                   "mouthCX: ${"%.2f".format(analyzer.lastMouthCenterX)}\n" +
+                                   "zone: ${analyzer.lastZone}\n" +
+                                   "Strokes: L${brushing.leftStrokes}/R${brushing.rightStrokes}",
                             color = Color(0xFF00FF99),
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
@@ -1574,7 +1578,10 @@ private fun BrushingScreen(
                 // 2. isFist + stroke count 디버그 텍스트 ← 추가
                 Text(
                     text = "isFist: $currentIsFist\n" +
-                            "Strokes: L${brushing.leftStrokes} / R${brushing.rightStrokes}",
+                           "handX: ${"%.2f".format(analyzer.lastHandX)}\n" +
+                           "mouthCX: ${"%.2f".format(analyzer.lastMouthCenterX)}\n" +
+                           "zone: ${analyzer.lastZone}\n" +
+                           "Strokes: L${brushing.leftStrokes}/R${brushing.rightStrokes}",
                     color = Color(0xFF00FF99),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
