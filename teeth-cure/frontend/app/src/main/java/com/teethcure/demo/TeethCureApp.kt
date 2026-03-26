@@ -1,4 +1,4 @@
-﻿package com.teethcure.demo
+package com.teethcure.demo
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -48,6 +48,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
@@ -66,6 +67,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -261,6 +268,42 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     }
 }
 
+class SpeechBubbleShape(
+    private val cornerRadius: androidx.compose.ui.unit.Dp = 20.dp,
+    private val tailWidth: androidx.compose.ui.unit.Dp = 16.dp,
+    private val tailHeight: androidx.compose.ui.unit.Dp = 12.dp
+) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density
+    ): androidx.compose.ui.graphics.Outline {
+        val cr = with(density) { cornerRadius.toPx() }
+        val tw = with(density) { tailWidth.toPx() }
+        val th = with(density) { tailHeight.toPx() }
+
+        val path = androidx.compose.ui.graphics.Path().apply {
+            val rectHeight = size.height - th
+            moveTo(0f, cr)
+            quadraticBezierTo(0f, 0f, cr, 0f)
+            lineTo(size.width - cr, 0f)
+            quadraticBezierTo(size.width, 0f, size.width, cr)
+            lineTo(size.width, rectHeight - cr)
+            quadraticBezierTo(size.width, rectHeight, size.width - cr, rectHeight)
+            
+            val tailStartX = (size.width - tw) / 2f
+            lineTo(tailStartX + tw, rectHeight)
+            lineTo(tailStartX + (tw / 2f), size.height)
+            lineTo(tailStartX, rectHeight)
+            
+            lineTo(cr, rectHeight)
+            quadraticBezierTo(0f, rectHeight, 0f, rectHeight - cr)
+            close()
+        }
+        return androidx.compose.ui.graphics.Outline.Generic(path)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainScreen(
@@ -272,6 +315,16 @@ private fun MainScreen(
     onOpenInstructions: () -> Unit,
 ) {
     val mainCharacter = uiState.mainCharacter
+    val infiniteTransition = rememberInfiniteTransition(label = "bounce_transition")
+    val bounceOffset by infiniteTransition.animateFloat(
+        initialValue = -12f,
+        targetValue = 12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "bounce_offset"
+    )
 
     Column(
         modifier = Modifier
@@ -299,26 +352,31 @@ private fun MainScreen(
                     onClick = onOpenInstructions,
                     modifier = Modifier.size(56.dp),
                     shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFFF4DE),
+                        contentColor = Color(0xFF16324F)
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                 ) {
-                    Text("i")
+                    Text("i", fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 }
             }
 
-            Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(SpeechBubbleShape(cornerRadius = 24.dp, tailWidth = 24.dp, tailHeight = 18.dp))
+                    .background(Color.White)
+                    .border(3.dp, Color(0xFFFFF4DE), SpeechBubbleShape(cornerRadius = 24.dp, tailWidth = 24.dp, tailHeight = 18.dp))
+                    .padding(start = 40.dp, end = 40.dp, top = 24.dp, bottom = 42.dp),
+                contentAlignment = Alignment.Center
             ) {
+                val userName = uiState.selectedProfile?.name ?: "친구"
                 Text(
-                    text = uiState.selectedProfile?.name ?: "",
-                    style = MaterialTheme.typography.titleLarge,
+                    text = "${userName}아, 안녕?",
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF16324F),
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "현재 선택한 메인 캐릭터",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFF5C7792),
                 )
             }
 
@@ -328,8 +386,13 @@ private fun MainScreen(
                     .align(Alignment.TopEnd)
                     .size(56.dp),
                 shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFFFF4DE),
+                    contentColor = Color(0xFF16324F)
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
             ) {
-                Text("MY")
+                Text("MY", fontWeight = FontWeight.Bold)
             }
         }
 
@@ -340,9 +403,7 @@ private fun MainScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 260.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(Color(0xFFFFFFFF)),
+                    .heightIn(min = 260.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 if (mainCharacter != null) {
@@ -350,8 +411,9 @@ private fun MainScreen(
                         model = mainCharacter.imageUrl.toImageModel(),
                         contentDescription = mainCharacter.name,
                         modifier = Modifier
-                            .fillMaxWidth(0.75f)
-                            .aspectRatio(1f),
+                            .fillMaxWidth(0.9f)
+                            .aspectRatio(1f)
+                            .offset(y = bounceOffset.dp),
                         contentScale = ContentScale.Fit,
                     )
                 } else {
@@ -362,13 +424,7 @@ private fun MainScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = mainCharacter?.name ?: "Sparkyis",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF16324F),
-            )
+
             if (uiState.isUpdatingMainCharacter) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
@@ -380,7 +436,9 @@ private fun MainScreen(
         }
 
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Button(
@@ -389,6 +447,11 @@ private fun MainScreen(
                     .fillMaxWidth()
                     .height(68.dp),
                 shape = RoundedCornerShape(24.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF4FD3FF),
+                    contentColor = Color.White
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp)
             ) {
                 Text(
                     text = "양치하기",
@@ -408,8 +471,13 @@ private fun MainScreen(
                         .weight(1f)
                         .height(56.dp),
                     shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFFA1DB),
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
                 ) {
-                    Text("월드맵")
+                    Text("월드맵", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
                 Button(
                     onClick = onOpenCollection,
@@ -417,8 +485,13 @@ private fun MainScreen(
                         .weight(1f)
                         .height(56.dp),
                     shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFFA1DB),
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
                 ) {
-                    Text("캐릭터 변경")
+                    Text("캐릭터 변경", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
             }
         }
