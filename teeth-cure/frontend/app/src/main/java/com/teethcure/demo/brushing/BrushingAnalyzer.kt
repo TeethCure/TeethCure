@@ -27,8 +27,8 @@ class BrushingAnalyzer {
     private var lastScale: Float? = null
     private var lastCountedAt: Long = 0L
     private val minDxToCount: Float = 0.015f
-    private val minDScaleToCount: Float = 0.02f
-    private val cooldownMs: Long = 110L
+    private val minDScaleToCount: Float = 0.008f
+    private val cooldownMs: Long = 500L
 
     // 입 위아래 허용 범위
     // toleranceDown을 크게 잡아 손 위치가 입보다 아래쪽이어도 인식
@@ -111,22 +111,25 @@ class BrushingAnalyzer {
         if (timestampMs - lastCountedAt < cooldownMs) return null
         lastCountedAt = timestampMs
 
-        // ── zone 판별 ──
-        // Z 이동이 우세하면 handX 기반 LEFT/RIGHT, X 이동이 우세하면 앞니(CENTER)
-        val weightedDScale = dScale * 3.0f
-        val zone = if (weightedDScale > dx) classifyZone(handX, mouthCenterX, mouthWidth) else MouthZone.CENTER
+        // ── zone 판별: 손 위치 기준으로 LEFT/RIGHT/CENTER 결정 ──
+        val zone = classifyZone(handX, mouthCenterX, mouthWidth)
         lastZone = zone
-        Log.d("BrushingAnalyzer", "★ HIT zone=$zone axis=${if (dScale > dx) "Z(scale)" else "X"} dx=${"%.4f".format(dx)} dScale=${"%.4f".format(dScale)}")
+        Log.d("BrushingAnalyzer", "★ HIT zone=$zone dx=${"%.4f".format(dx)} dScale=${"%.4f".format(dScale)}")
         return zone
     }
 
     fun classifyZone(handX: Float, mouthCenterX: Float, mouthWidth: Float): MouthZone {
-        // 입 너비 기준 상대 비율로 좌우 판별 (오른손잡이 기준)
+        // 손 위치 기준 좌우 판별 (오른손잡이 기준)
         // handX < mouthCenterX → 손이 입 왼쪽 → 오른쪽 치아
         // handX >= mouthCenterX → 손이 입 오른쪽 → 왼쪽 치아
+        // 중앙 dead zone: 앞니(CENTER)
         val relativeX = (handX - mouthCenterX) / mouthWidth
         lastVecX = relativeX
-        val result = if (relativeX < -0.1f) MouthZone.RIGHT else MouthZone.LEFT
+        val result = when {
+            relativeX > 0.2f  -> MouthZone.LEFT
+            relativeX < -0.2f -> MouthZone.RIGHT
+            else              -> MouthZone.CENTER
+        }
         Log.d("BrushingAnalyzer", "classifyZone relativeX=${"%.4f".format(relativeX)} → $result")
         return result
     }

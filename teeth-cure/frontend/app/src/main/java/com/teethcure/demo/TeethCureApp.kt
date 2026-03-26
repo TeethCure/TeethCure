@@ -1447,9 +1447,7 @@ private fun BrushingScreen(
     DisposableEffect(brushing.active, tracker) {
         if (brushing.active) {
             tracker.start(
-                onStrokeDetected = { zone ->
-                    viewModel.applyStroke(zone)
-                },
+                onStrokeDetected = { },
                 onSkeletonDetected = { frame ->
                     debugSkeleton = frame
                     val zone = analyzer.analyzeFrame(frame, System.currentTimeMillis())
