@@ -87,6 +87,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -1992,15 +1993,24 @@ private fun CollectionScreen(
             ?: GameCatalog.regions.firstOrNull()?.id
             ?: -1L
     }
-    var selectedRegionId by rememberSaveable(uiState.selectedProfile?.id, unlockedRegionIds) {
+    var selectedRegionId by rememberSaveable(uiState.selectedProfile?.id) {
         mutableStateOf(initialRegionId)
     }
     val safeSelectedRegionId = selectedRegionId
-        .takeIf { it in unlockedRegionIds || unlockedRegionIds.isEmpty() }
-        ?: initialRegionId
     val selectedRegion = GameCatalog.regionById(safeSelectedRegionId) ?: GameCatalog.regions.firstOrNull()
-    val selectedRegionCharacters = remember(selectedRegion?.id, unlockedCharacters) {
-        unlockedCharacters.filter { it.regionId == selectedRegion?.id }
+    val selectedRegionCharacters = remember(selectedRegion?.id, characters, uiState.unlockedCharacterIds) {
+        characters.filter { it.regionId == selectedRegion?.id }
+            .sortedWith(
+                Comparator { a, b ->
+                    val aUnlocked = a.characterId in uiState.unlockedCharacterIds
+                    val bUnlocked = b.characterId in uiState.unlockedCharacterIds
+                    if (aUnlocked != bUnlocked) {
+                        if (aUnlocked) -1 else 1
+                    } else {
+                        a.characterId.compareTo(b.characterId)
+                    }
+                }
+            )
     }
     var pendingSelectedCharacterId by rememberSaveable(uiState.selectedProfile?.id, unlockedCharacters) {
         mutableStateOf(
@@ -2026,51 +2036,56 @@ private fun CollectionScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = Modifier.fillMaxSize()) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = R.drawable.main_bg),
+            contentDescription = "배경",
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp)
+                .offset(y = (-16).dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color(0xFFE2EEFF)),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "←",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF102033),
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.btn_back_pink),
+                    contentDescription = "뒤로가기",
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                            onClick = onBack
+                        )
                 )
-            }
             Text(
-                text = "해금 진행률 ${unlockedCharacters.size}/${characters.size}",
-                style = MaterialTheme.typography.titleSmall,
+                text = "구한 캐릭터 ${unlockedCharacters.size}/${characters.size}",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
                 color = Color(0xFF5C6B7A),
             )
-            IconButton(
-                onClick = { onSelectCharacter(pendingSelectedCharacterId) },
-                enabled = hasPendingSelection,
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(id = R.drawable.btn_check_pink),
+                contentDescription = "선택 완료",
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(
-                        if (hasPendingSelection) Color(0xFF1C6DD0) else Color(0xFFD3DCE6),
-                    ),
-            ) {
-                Text(
-                    text = "✓",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
-            }
+                    .size(68.dp)
+                    .alpha(if (hasPendingSelection) 1f else 0.5f)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        enabled = hasPendingSelection,
+                        onClick = { onSelectCharacter(pendingSelectedCharacterId) }
+                    )
+            )
         }
 
         when {
@@ -2092,7 +2107,7 @@ private fun CollectionScreen(
                         .fillMaxWidth()
                         .weight(1f)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFFF4F8FF)),
+                        .background(Color(0xFFFFF4DE)),
                 ) {
                     Column(
                         modifier = Modifier
@@ -2103,7 +2118,7 @@ private fun CollectionScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1.05f)
+                                .weight(1.3f)
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(Color(0xFF102033)),
                         ) {
@@ -2154,15 +2169,10 @@ private fun CollectionScreen(
                         }
 
                         Column(
-                            modifier = Modifier.weight(0.95f),
+                            modifier = Modifier.weight(0.7f),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text(
-                                text = selectedRegion?.name ?: "Region",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF102033),
-                            )
+
 
                             if (selectedRegionCharacters.isEmpty()) {
                                 Box(
@@ -2184,18 +2194,86 @@ private fun CollectionScreen(
                                         .fillMaxWidth()
                                         .weight(1f),
                                 ) {
-                                    val cardWidth = this.maxWidth * 0.29f
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier.fillMaxSize(),
-                                    ) {
-                                        lazyItems(items = selectedRegionCharacters, key = { it.characterId }) { character ->
-                                            CharacterCollectionCard(
-                                                character = character,
-                                                isSelected = character.characterId == pendingSelectedCharacterId,
-                                                cardWidth = cardWidth,
-                                                onClick = { pendingSelectedCharacterId = character.characterId },
-                                            )
+                                    val cardWidth = this.maxWidth * 0.32f
+                                    val listState = androidx.compose.foundation.lazy.rememberLazyListState(
+                                        initialFirstVisibleItemIndex = 0
+                                    )
+                                    // Reset scroll position when region changes
+                                    LaunchedEffect(selectedRegion?.id) {
+                                        listState.scrollToItem(0)
+                                    }
+                                    
+                                    val scrollRatio by remember {
+                                        androidx.compose.runtime.derivedStateOf {
+                                            val layoutInfo = listState.layoutInfo
+                                            val visibleItems = layoutInfo.visibleItemsInfo
+                                            if (visibleItems.isEmpty()) return@derivedStateOf 0f
+                                            
+                                            val itemSize = visibleItems.first().size.toFloat()
+                                            if (itemSize <= 0f) return@derivedStateOf 0f
+
+                                            val itemsThatFit = layoutInfo.viewportSize.width.toFloat() / itemSize
+                                            val maxScroll = layoutInfo.totalItemsCount.toFloat() - itemsThatFit
+                                            if (maxScroll <= 0f) return@derivedStateOf 0f
+                                            
+                                            val offset = listState.firstVisibleItemScrollOffset.toFloat() / itemSize
+                                            val current = listState.firstVisibleItemIndex.toFloat() + offset
+                                            (current / maxScroll).coerceIn(0f, 1f)
+                                        }
+                                    }
+
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        LazyRow(
+                                            state = listState,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.fillMaxWidth().weight(1f),
+                                        ) {
+                                            lazyItems(items = selectedRegionCharacters, key = { it.characterId }) { character ->
+                                                val isUnlocked = character.characterId in uiState.unlockedCharacterIds
+                                                CharacterCollectionCard(
+                                                    character = character,
+                                                    isSelected = character.characterId == pendingSelectedCharacterId && isUnlocked,
+                                                    isUnlocked = isUnlocked,
+                                                    cardWidth = cardWidth,
+                                                    onClick = { 
+                                                        if (isUnlocked) {
+                                                            pendingSelectedCharacterId = character.characterId 
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+
+                                        if (selectedRegionCharacters.isNotEmpty()) {
+                                            // Read in composable scope so Compose subscribes to state changes
+                                            val currentScrollRatio = scrollRatio
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            androidx.compose.foundation.Canvas(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(6.dp)
+                                                    .align(Alignment.CenterHorizontally)
+                                            ) {
+                                                val trackColor = Color(0xFFD3DCE6)
+                                                val thumbColor = Color(0xFF4FD3FF)
+                                                val cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+                                                
+                                                drawRoundRect(
+                                                    color = trackColor,
+                                                    cornerRadius = cornerRadius
+                                                )
+                                                
+                                                val handleWidth = size.width * 0.5f
+                                                val maxScrollX = size.width - handleWidth
+                                                val handleX = maxScrollX * currentScrollRatio
+                                                
+                                                drawRoundRect(
+                                                    color = thumbColor,
+                                                    topLeft = androidx.compose.ui.geometry.Offset(handleX, 0f),
+                                                    size = androidx.compose.ui.geometry.Size(handleWidth, size.height),
+                                                    cornerRadius = cornerRadius
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -2316,6 +2394,7 @@ private fun CollectionScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -2323,6 +2402,7 @@ private fun CollectionScreen(
 private fun CharacterCollectionCard(
     character: CharacterInfo,
     isSelected: Boolean,
+    isUnlocked: Boolean,
     cardWidth: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
 ) {
@@ -2330,21 +2410,24 @@ private fun CharacterCollectionCard(
 
     Card(
         modifier = Modifier
+            .padding(vertical = 8.dp)
             .width(cardWidth)
             .fillMaxSize()
             .border(
-                width = if (isSelected) 2.dp else 0.dp,
-                color = if (isSelected) Color(0xFF1C6DD0) else Color.Transparent,
+                width = if (isSelected) 3.dp else 0.dp,
+                color = if (isSelected) Color(0xFF4FD3FF) else Color.Transparent,
                 shape = RoundedCornerShape(18.dp),
             )
-            .clickable(onClick = onClick),
+            .clickable(enabled = isUnlocked, onClick = onClick),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = if (isSelected) Color(0xFFE2F6FF) else Color.Transparent),
+        elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
             Box(
                 modifier = Modifier
@@ -2358,19 +2441,12 @@ private fun CharacterCollectionCard(
                         contentDescription = character.name,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Fit,
+                        colorFilter = if (isUnlocked) null else ColorFilter.tint(Color.Black)
                     )
                 } else {
                     Text("...")
                 }
             }
-
-            Text(
-                text = if (isSelected) "${character.name}\n선택됨" else character.name,
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                color = if (isSelected) Color(0xFF1C6DD0) else Color(0xFF102033),
-            )
         }
     }
 }
@@ -2389,7 +2465,7 @@ private fun RowScope.RegionIconButton(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .weight(1f)
-            .clickable(enabled = isUnlocked, onClick = onClick),
+            .clickable(onClick = onClick),
     ) {
         Box(
             modifier = Modifier
@@ -2413,10 +2489,10 @@ private fun RowScope.RegionIconButton(
 
         Box(
             modifier = Modifier
-                .height(3.dp)
+                .height(4.dp)
                 .fillMaxWidth(0.7f)
                 .background(
-                    if (isSelected) Color(0xFF1C6DD0) else Color(0xFFD3DCE6),
+                    if (isSelected) Color(0xFF4FD3FF) else Color(0xFFD3DCE6),
                     RoundedCornerShape(999.dp),
                 ),
         )
