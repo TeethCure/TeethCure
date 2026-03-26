@@ -252,6 +252,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                 viewModel.selectTab(AppTab.MyPage)
                             },
                             onOpenInstructions = viewModel::openInstructions,
+                            onLogout = viewModel::logout,
                         )
 
                         AppTab.MyPage -> {
@@ -356,6 +357,7 @@ private fun MainScreen(
     onOpenCollection: () -> Unit,
     onOpenMyPage: () -> Unit,
     onOpenInstructions: () -> Unit,
+    onLogout: () -> Unit,
 ) {
     val mainCharacter = uiState.mainCharacter
     val infiniteTransition = rememberInfiniteTransition(label = "bounce_transition")
@@ -410,6 +412,15 @@ private fun MainScreen(
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                 ) {
                     Text("i", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                }
+            }
+
+            if (BuildConfig.DEBUG) {
+                TextButton(
+                    onClick = onLogout,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                ) {
+                    Text("개발용 로그아웃", color = Color.Red, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
             }
 
