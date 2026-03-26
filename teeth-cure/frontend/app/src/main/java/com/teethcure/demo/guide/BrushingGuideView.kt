@@ -37,6 +37,16 @@ class BrushingGuideView @JvmOverloads constructor(
         private const val ARROW_PULSE_DURATION_MS = 650L
 
         private const val GERM_LAUNCH_RADIUS_RATIO = 0.20f
+        private const val CLOSED_GERM_MIN_Y_RATIO = 0.85f
+        private const val CLOSED_GERM_MAX_Y_RATIO = 0.95f
+        private const val CLOSED_LEFT_MIN_X_RATIO = 0.08f
+        private const val CLOSED_LEFT_MAX_X_RATIO = 0.32f
+        private const val CLOSED_CENTER_MIN_X_RATIO = 0.34f
+        private const val CLOSED_CENTER_MAX_X_RATIO = 0.66f
+        private const val CLOSED_RIGHT_MIN_X_RATIO = 0.68f
+        private const val CLOSED_RIGHT_MAX_X_RATIO = 0.92f
+        private const val CLOSED_GERM_MIN_DISTANCE_RATIO = 0.03f
+        private const val CLOSED_GERM_MAX_GENERATION_ATTEMPTS = 200
     }
 
     private val germDrawableResIds = listOf(
@@ -62,6 +72,7 @@ class BrushingGuideView @JvmOverloads constructor(
     private val persistentGermViews = mutableMapOf<TargetArea, List<ImageView>>()
     private val foamViews = mutableMapOf<TargetArea, View>()
     private val visibleLandingCounts = mutableMapOf<TargetArea, Int>()
+    private val closedLandingCenters = mutableMapOf<TargetArea, List<Pair<Float, Float>>>()
     private var sessionKey: String? = null
     private var cleaningMissionReported = false
     private var arrowPulseAnimator: ObjectAnimator? = null
@@ -425,6 +436,7 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     private fun initialiseOverlayViews() {
+        closedLandingCenters.clear()
         backPersistentGermLayer.removeAllViews()
         backFoamLayer.removeAllViews()
         persistentGermLayer.removeAllViews()
@@ -571,44 +583,27 @@ class BrushingGuideView @JvmOverloads constructor(
 
     private fun landingCentersForArea(targetArea: TargetArea): List<Pair<Float, Float>> {
         return when (targetArea) {
-            TargetArea.CLOSED_RIGHT -> listOf(
-                0.92f to 0.85f,
-                0.92f to 0.95f,
-                0.87f to 0.85f,
-                0.87f to 0.95f,
-                0.82f to 0.85f,
-                0.82f to 0.95f,
-                0.77f to 0.85f,
-                0.77f to 0.95f,
-                0.72f to 0.85f,
-                0.72f to 0.95f,
-            )
-            TargetArea.CLOSED_CENTER -> listOf(
-                0.64f to 0.85f,
-                0.64f to 0.95f,
-                0.58f to 0.85f,
-                0.58f to 0.95f,
-                0.52f to 0.85f,
-                0.52f to 0.95f,
-                0.46f to 0.85f,
-                0.46f to 0.95f,
-                0.40f to 0.85f,
-                0.40f to 0.95f,
-                0.34f to 0.85f,
-                0.34f to 0.95f,
-            )
-            TargetArea.CLOSED_LEFT -> listOf(
-                0.28f to 0.85f,
-                0.28f to 0.95f,
-                0.23f to 0.85f,
-                0.23f to 0.95f,
-                0.18f to 0.85f,
-                0.18f to 0.95f,
-                0.13f to 0.85f,
-                0.13f to 0.95f,
-                0.08f to 0.85f,
-                0.08f to 0.95f,
-            )
+            TargetArea.CLOSED_RIGHT -> closedLandingCenters.getOrPut(targetArea) {
+                generateRandomClosedLandingCenters(
+                    count = 20,
+                    minXRatio = CLOSED_RIGHT_MIN_X_RATIO,
+                    maxXRatio = CLOSED_RIGHT_MAX_X_RATIO,
+                )
+            }
+            TargetArea.CLOSED_CENTER -> closedLandingCenters.getOrPut(targetArea) {
+                generateRandomClosedLandingCenters(
+                    count = 24,
+                    minXRatio = CLOSED_CENTER_MIN_X_RATIO,
+                    maxXRatio = CLOSED_CENTER_MAX_X_RATIO,
+                )
+            }
+            TargetArea.CLOSED_LEFT -> closedLandingCenters.getOrPut(targetArea) {
+                generateRandomClosedLandingCenters(
+                    count = 20,
+                    minXRatio = CLOSED_LEFT_MIN_X_RATIO,
+                    maxXRatio = CLOSED_LEFT_MAX_X_RATIO,
+                )
+            }
             TargetArea.OPEN_LOWER_RIGHT_MOLAR -> listOf(
                 0.86f to 0.72f,
                 0.82f to 0.76f,
@@ -714,9 +709,44 @@ class BrushingGuideView @JvmOverloads constructor(
 
     private fun dpToPxFloat(dp: Float): Float = dp * resources.displayMetrics.density
 
+    private fun generateRandomClosedLandingCenters(
+        count: Int,
+        minXRatio: Float,
+        maxXRatio: Float,
+    ): List<Pair<Float, Float>> {
+        val points = mutableListOf<Pair<Float, Float>>()
+        repeat(count) {
+            var selectedPoint: Pair<Float, Float>? = null
+            repeat(CLOSED_GERM_MAX_GENERATION_ATTEMPTS) {
+                val candidate = randomRatioBetween(minXRatio, maxXRatio) to
+                    randomRatioBetween(CLOSED_GERM_MIN_Y_RATIO, CLOSED_GERM_MAX_Y_RATIO)
+                if (points.none { existing -> existing.isCloseTo(candidate, CLOSED_GERM_MIN_DISTANCE_RATIO) }) {
+                    selectedPoint = candidate
+                    return@repeat
+                }
+            }
+
+            points += selectedPoint ?: (
+                randomRatioBetween(minXRatio, maxXRatio) to
+                    randomRatioBetween(CLOSED_GERM_MIN_Y_RATIO, CLOSED_GERM_MAX_Y_RATIO)
+                )
+        }
+        return points
+    }
+
+    private fun randomRatioBetween(min: Float, max: Float): Float {
+        return min + ((max - min) * Random.nextFloat())
+    }
+
     private fun randomGermDrawableResId(): Int {
         return germDrawableResIds[Random.nextInt(germDrawableResIds.size)]
     }
+}
+
+private fun Pair<Float, Float>.isCloseTo(other: Pair<Float, Float>, minDistance: Float): Boolean {
+    val dx = first - other.first
+    val dy = second - other.second
+    return (dx * dx) + (dy * dy) < (minDistance * minDistance)
 }
 
 private fun TargetArea.toToothState(): ToothState {
