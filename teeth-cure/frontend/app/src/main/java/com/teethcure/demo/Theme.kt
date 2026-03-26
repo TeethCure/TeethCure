@@ -8,30 +8,31 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 
-val HakgyoansimFont = FontFamily(
-    Font(R.font.hakgyoansim_r, FontWeight.Normal),
-    Font(R.font.hakgyoansim_b, FontWeight.Bold),
-    Font(R.font.hakgyoansim_b, FontWeight.ExtraBold),
-    Font(R.font.hakgyoansim_b, FontWeight.SemiBold),
-    Font(R.font.hakgyoansim_b, FontWeight.Medium),
+val NetmarbleFont = FontFamily(
+    Font(R.font.netmarble_l, FontWeight.Light),
+    Font(R.font.netmarble_m, FontWeight.Normal),
+    Font(R.font.netmarble_m, FontWeight.Medium),
+    Font(R.font.netmarble_b, FontWeight.SemiBold),
+    Font(R.font.netmarble_b, FontWeight.Bold),
+    Font(R.font.netmarble_b, FontWeight.ExtraBold),
 )
 
 private val AppTypography = Typography(
-    displayLarge = TextStyle(fontFamily = HakgyoansimFont),
-    displayMedium = TextStyle(fontFamily = HakgyoansimFont),
-    displaySmall = TextStyle(fontFamily = HakgyoansimFont),
-    headlineLarge = TextStyle(fontFamily = HakgyoansimFont),
-    headlineMedium = TextStyle(fontFamily = HakgyoansimFont),
-    headlineSmall = TextStyle(fontFamily = HakgyoansimFont),
-    titleLarge = TextStyle(fontFamily = HakgyoansimFont),
-    titleMedium = TextStyle(fontFamily = HakgyoansimFont),
-    titleSmall = TextStyle(fontFamily = HakgyoansimFont),
-    bodyLarge = TextStyle(fontFamily = HakgyoansimFont),
-    bodyMedium = TextStyle(fontFamily = HakgyoansimFont),
-    bodySmall = TextStyle(fontFamily = HakgyoansimFont),
-    labelLarge = TextStyle(fontFamily = HakgyoansimFont),
-    labelMedium = TextStyle(fontFamily = HakgyoansimFont),
-    labelSmall = TextStyle(fontFamily = HakgyoansimFont),
+    displayLarge = TextStyle(fontFamily = NetmarbleFont),
+    displayMedium = TextStyle(fontFamily = NetmarbleFont),
+    displaySmall = TextStyle(fontFamily = NetmarbleFont),
+    headlineLarge = TextStyle(fontFamily = NetmarbleFont),
+    headlineMedium = TextStyle(fontFamily = NetmarbleFont),
+    headlineSmall = TextStyle(fontFamily = NetmarbleFont),
+    titleLarge = TextStyle(fontFamily = NetmarbleFont),
+    titleMedium = TextStyle(fontFamily = NetmarbleFont),
+    titleSmall = TextStyle(fontFamily = NetmarbleFont),
+    bodyLarge = TextStyle(fontFamily = NetmarbleFont),
+    bodyMedium = TextStyle(fontFamily = NetmarbleFont),
+    bodySmall = TextStyle(fontFamily = NetmarbleFont),
+    labelLarge = TextStyle(fontFamily = NetmarbleFont),
+    labelMedium = TextStyle(fontFamily = NetmarbleFont),
+    labelSmall = TextStyle(fontFamily = NetmarbleFont),
 )
 
 @Composable
