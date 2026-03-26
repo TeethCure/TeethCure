@@ -2,7 +2,9 @@ package com.teethcure.demo
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -62,6 +64,7 @@ import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
@@ -105,6 +108,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -119,6 +123,9 @@ import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
 import androidx.compose.runtime.mutableIntStateOf
 import com.teethcure.demo.brushing.BrushingAnalyzer
+import com.teethcure.demo.brushing.BrushingFailureScreen
+import com.teethcure.demo.brushing.BrushingSuccessScreen
+import com.teethcure.demo.gargle.GargleScreen
 import com.teethcure.demo.filter.PngFilterOverlay
 import com.teethcure.demo.filter.config.FilterAnimConfigs
 import com.teethcure.demo.guide.BrushingGuideDefaults
@@ -132,14 +139,8 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val isInitialLoading = uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
     var hasMetMinimumSplashDuration by remember { mutableStateOf(false) }
+    var hasCompletedInitialLoad by remember { mutableStateOf(false) }
     var myPageDestination by rememberSaveable { mutableStateOf(MyPageDestination.Overview) }
-
-    LaunchedEffect(uiState.brushing.resultMessage) {
-        uiState.brushing.resultMessage?.let { message ->
-            snackbarHostState.showSnackbar(message)
-            viewModel.resetResultMessage()
-        }
-    }
 
     LaunchedEffect(uiState.mainCharacterUpdateMessage) {
         uiState.mainCharacterUpdateMessage?.let { message ->
@@ -153,7 +154,13 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
         hasMetMinimumSplashDuration = true
     }
 
-    if (isInitialLoading || !hasMetMinimumSplashDuration) {
+    LaunchedEffect(isInitialLoading, hasMetMinimumSplashDuration) {
+        if (!isInitialLoading && hasMetMinimumSplashDuration) {
+            hasCompletedInitialLoad = true
+        }
+    }
+
+    if (!hasCompletedInitialLoad) {
         SplashScreen()
         return
     }
@@ -168,6 +175,27 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                 .background(Color(0xFFEAF4FF)),
         ) {
             when {
+                uiState.isGargling -> {
+                    GargleScreen(onFinished = viewModel::finishGargle)
+                }
+
+                uiState.brushingResult is BrushingResult.Success -> {
+                    val result = uiState.brushingResult as BrushingResult.Success
+                    val unlockedCharacter = uiState.characterCatalog.characters
+                        .firstOrNull { it.characterId == result.unlockedCharacterId }
+                    BrushingSuccessScreen(
+                        unlockedCharacter = unlockedCharacter,
+                        onGoHome = viewModel::dismissBrushingResult,
+                    )
+                }
+
+                uiState.brushingResult is BrushingResult.Failure -> {
+                    BrushingFailureScreen(
+                        onRetry = viewModel::startSession,
+                        onGoHome = viewModel::dismissBrushingResult,
+                    )
+                }
+
                 !uiState.isLoggedIn -> {
                     AuthScreen(
                         authMode = uiState.authMode,
@@ -230,26 +258,45 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             val ctx = LocalContext.current
                             val photoRepository = remember(ctx) { BrushingPhotoRepository(ctx) }
                             val datesWithPhotos = remember(myPageDestination) { photoRepository.getDatesWithPhotos() }
-                            if (myPageDestination == MyPageDestination.Gallery) {
-                                val allPhotos = remember(myPageDestination) { photoRepository.getAllPhotos() }
-                                GalleryScreen(
-                                    onBack = { myPageDestination = MyPageDestination.Overview },
-                                    photos = allPhotos,
-                                )
-                            } else {
-                                MyPageScreen(
-                                    profileName = uiState.selectedProfile?.name.orEmpty(),
-                                    birthDate = uiState.selectedProfile?.birthDate,
-                                    onBack = { viewModel.selectTab(AppTab.Main) },
-                                    onChangeProfile = viewModel::resetSelectedProfile,
-                                    onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
-                                    datesWithPhotos = datesWithPhotos,
-                                    getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
-                                )
+                            when (myPageDestination) {
+                                MyPageDestination.Gallery -> {
+                                    val allPhotos = remember(myPageDestination) { photoRepository.getAllPhotos() }
+                                    GalleryScreen(
+                                        onBack = { myPageDestination = MyPageDestination.Overview },
+                                        photos = allPhotos,
+                                    )
+                                }
+                                MyPageDestination.Settings -> {
+                                    SettingsScreen(
+                                        onBack = { myPageDestination = MyPageDestination.Overview },
+                                        onLogout = viewModel::logout,
+                                    )
+                                }
+                                else -> {
+                                    val profiles = uiState.profileSelection.profiles
+                                    val profileIdx = profiles
+                                        .indexOfFirst { it.id == uiState.selectedProfile?.id }
+                                        .takeIf { it >= 0 } ?: 0
+                                    MyPageScreen(
+                                        profileName = uiState.selectedProfile?.name.orEmpty(),
+                                        birthDate = uiState.selectedProfile?.birthDate,
+                                        profileIndex = profileIdx + 1,
+                                        profiles = profiles,
+                                        currentProfileId = uiState.selectedProfile?.id ?: -1L,
+                                        onBack = { viewModel.selectTab(AppTab.Main) },
+                                        onSelectProfile = viewModel::selectProfile,
+                                        onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
+                                        onOpenSettings = { myPageDestination = MyPageDestination.Settings },
+                                        onOpenCreateProfile = viewModel::openCreateProfileDialog,
+                                        canCreateMore = uiState.profileSelection.canCreateMore,
+                                        datesWithPhotos = datesWithPhotos,
+                                        getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
+                                    )
+                                }
                             }
                         }
 
-                        AppTab.WorldMap -> WorldMapScreen(
+                        AppTab.WorldMap -> WorldMapJourneyScreen(
                             uiState = uiState,
                             onBack = { viewModel.selectTab(AppTab.Main) },
                         )
@@ -1273,13 +1320,18 @@ private fun WorldMapScreen(
                 .fillMaxSize()
                 .padding(horizontal = 12.dp, vertical = 20.dp),
         ) {
-            TextButton(
-                onClick = onBack,
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.2f))
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = "< 뒤로가기",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.back),
+                    contentDescription = "뒤로가기",
+                    modifier = Modifier.size(24.dp),
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -1364,7 +1416,6 @@ private fun BrushingScreen(
 
 
     var lastLeftStrokeCount by remember { mutableIntStateOf(0) }
-    var lastCenterStrokeCount by remember { mutableIntStateOf(0) }
     var lastRightStrokeCount by remember { mutableIntStateOf(0) }
 
     DisposableEffect(brushing.active, tracker) {
@@ -1431,7 +1482,6 @@ private fun BrushingScreen(
             guideViewRef?.resetGuide()
         }
         lastLeftStrokeCount = brushing.leftStrokes
-        lastCenterStrokeCount = brushing.centerStrokes
         lastRightStrokeCount = brushing.rightStrokes
     }
 
@@ -1445,15 +1495,6 @@ private fun BrushingScreen(
         lastLeftStrokeCount = brushing.leftStrokes
     }
 
-    LaunchedEffect(brushing.centerStrokes, guideViewRef) {
-        val delta = brushing.centerStrokes - lastCenterStrokeCount
-        repeat(delta.coerceAtLeast(0)) {
-            guideViewRef
-                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.CENTER)
-                ?.let { area -> guideViewRef?.onBrushDetected(area, isValidMotion = true) }
-        }
-        lastCenterStrokeCount = brushing.centerStrokes
-    }
 
     LaunchedEffect(brushing.rightStrokes, guideViewRef) {
         val delta = brushing.rightStrokes - lastRightStrokeCount
@@ -1468,18 +1509,23 @@ private fun BrushingScreen(
     val elapsed = brushing.elapsedSec
     val total = GameCatalog.SESSION_DURATION_SEC
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .background(Color(0xFF102033))
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInWindow()
+                val size = coords.size
+                cameraPreviewBounds = android.graphics.Rect(
+                    pos.x.toInt(), pos.y.toInt(),
+                    (pos.x + size.width).toInt(), (pos.y + size.height).toInt(),
+                )
+            },
     ) {
         Box(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFFD8EBFF)),
+                .fillMaxSize()
+                .zIndex(1f),
         ) {
             Column(
                 modifier = Modifier
@@ -1527,8 +1573,7 @@ private fun BrushingScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFFD8EBFF)),
+                        .background(Color.Transparent),
                 ) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
@@ -1575,18 +1620,9 @@ private fun BrushingScreen(
 
         Box(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .fillMaxSize()
                 .background(Color(0xFF102033))
-                .onGloballyPositioned { coords ->
-                    val pos = coords.positionInWindow()
-                    val size = coords.size
-                    cameraPreviewBounds = android.graphics.Rect(
-                        pos.x.toInt(), pos.y.toInt(),
-                        (pos.x + size.width).toInt(), (pos.y + size.height).toInt(),
-                    )
-                },
+                .zIndex(0f),
         ) {
             if (cameraGranted) {
                 CameraPreview(
@@ -1611,7 +1647,7 @@ private fun BrushingScreen(
                 // 2. isFist + stroke count 디버그 텍스트 ← 추가
                 Text(
                     text = "isFist: $currentIsFist\n" +
-                            "Strokes: L${brushing.leftStrokes} / C${brushing.centerStrokes} / R${brushing.rightStrokes}",
+                            "Strokes: L${brushing.leftStrokes} / R${brushing.rightStrokes}",
                     color = Color(0xFF00FF99),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
@@ -2117,7 +2153,7 @@ private fun CollectionScreen(
                                         .fillMaxWidth()
                                         .weight(1f),
                                 ) {
-                                    val cardWidth = maxWidth * 0.29f
+                                    val cardWidth = this.maxWidth * 0.29f
                                     LazyRow(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         modifier = Modifier.fillMaxSize(),
