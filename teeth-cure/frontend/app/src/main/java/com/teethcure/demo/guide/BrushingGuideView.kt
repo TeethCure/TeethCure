@@ -222,10 +222,10 @@ class BrushingGuideView @JvmOverloads constructor(
         if (step.toothState == ToothState.CLOSED) {
             arrowImageView.rotation = 0f
             if (toothOverlayContainer.width > 0 && toothOverlayContainer.height > 0) {
-                showClosedArrowForStep(step)
+                showClosedArrowForStep(step, completedThrowCount = 0, totalThrowCount = null)
             } else {
                 toothOverlayContainer.post {
-                    showClosedArrowForStep(step)
+                    showClosedArrowForStep(step, completedThrowCount = 0, totalThrowCount = null)
                 }
             }
         } else {
@@ -460,6 +460,7 @@ class BrushingGuideView @JvmOverloads constructor(
         }
         val landingCenter = landingCenters[index % landingCenters.size]
         runSingleGermThrow(step, landingCenter, index, requiredThrowCount) {
+            maybeUpdateClosedArrowForProgress(step, completedThrowCount = index + 1, totalThrowCount = requiredThrowCount)
             showPersistentGerm(
                 targetArea = step.targetArea,
                 step = step,
@@ -713,11 +714,15 @@ class BrushingGuideView @JvmOverloads constructor(
         }
     }
 
-    private fun showClosedArrowForStep(step: GuideStep) {
-        val frame = closedArrowFrameFor(step.targetArea) ?: return
+    private fun showClosedArrowForStep(
+        step: GuideStep,
+        completedThrowCount: Int,
+        totalThrowCount: Int?,
+    ) {
+        val frame = closedArrowFrameFor(step.targetArea, completedThrowCount, totalThrowCount) ?: return
         Log.d(
             ARROW_DEBUG_TAG,
-            "showClosedArrowForStep step=${step.id} target=${step.targetArea} overlay=${toothOverlayContainer.width}x${toothOverlayContainer.height}",
+            "showClosedArrowForStep step=${step.id} target=${step.targetArea} completed=$completedThrowCount total=$totalThrowCount overlay=${toothOverlayContainer.width}x${toothOverlayContainer.height}",
         )
         arrowImageView.visibility = View.VISIBLE
         arrowImageView.setImageResource(frame.drawableResId)
@@ -761,25 +766,46 @@ class BrushingGuideView @JvmOverloads constructor(
         closedArrowBlinkAnimator = null
     }
 
-    private fun closedArrowFrameFor(targetArea: TargetArea): ClosedArrowFrame? {
+    private fun maybeUpdateClosedArrowForProgress(
+        step: GuideStep,
+        completedThrowCount: Int,
+        totalThrowCount: Int,
+    ) {
+        if (step.toothState != ToothState.CLOSED) return
+        if (toothOverlayContainer.width > 0 && toothOverlayContainer.height > 0) {
+            showClosedArrowForStep(step, completedThrowCount, totalThrowCount)
+        } else {
+            toothOverlayContainer.post {
+                showClosedArrowForStep(step, completedThrowCount, totalThrowCount)
+            }
+        }
+    }
+
+    private fun closedArrowFrameFor(
+        targetArea: TargetArea,
+        completedThrowCount: Int,
+        totalThrowCount: Int?,
+    ): ClosedArrowFrame? {
+        val isHalfOrMore = totalThrowCount != null &&
+            completedThrowCount >= (totalThrowCount / 2f).roundToInt().coerceAtLeast(1)
         return when (targetArea) {
             TargetArea.CLOSED_RIGHT -> ClosedArrowFrame(
-                drawableResId = R.drawable.arrow_closed_extreme_side,
-                xRatio = 0.89f,
-                yRatio = 0.68f,
-                widthRatio = 0.18f,
+                drawableResId = if (isHalfOrMore) R.drawable.arrow_closed_side else R.drawable.arrow_closed_extreme_side,
+                xRatio = if (isHalfOrMore) 0.70f else 0.89f,
+                yRatio = 0.90f,
+                widthRatio = if (isHalfOrMore) 0.30f else 0.18f,
             )
             TargetArea.CLOSED_CENTER -> ClosedArrowFrame(
                 drawableResId = R.drawable.arrow_closed_center,
                 xRatio = 0.50f,
-                yRatio = 0.68f,
-                widthRatio = 0.56f,
+                yRatio = 0.90f,
+                widthRatio = 0.42f,
             )
             TargetArea.CLOSED_LEFT -> ClosedArrowFrame(
-                drawableResId = R.drawable.arrow_closed_extreme_side,
-                xRatio = 0.11f,
-                yRatio = 0.68f,
-                widthRatio = 0.18f,
+                drawableResId = if (isHalfOrMore) R.drawable.arrow_closed_extreme_side else R.drawable.arrow_closed_side,
+                xRatio = if (isHalfOrMore) 0.11f else 0.30f,
+                yRatio = 0.90f,
+                widthRatio = if (isHalfOrMore) 0.18f else 0.30f,
             )
             else -> null
         }
