@@ -32,7 +32,7 @@ class BrushingAnalyzer {
 
     // 입 위아래 허용 범위
     // toleranceDown을 크게 잡아 손 위치가 입보다 아래쪽이어도 인식
-    private val toleranceUp: Float = 0.7f
+    private val toleranceUp: Float = 1.2f
     private val toleranceDown: Float = 1.8f
 
     // 프레임 분석 → 스트로크 hit 여부와 zone 반환
@@ -126,7 +126,7 @@ class BrushingAnalyzer {
         // handX >= mouthCenterX → 손이 입 오른쪽 → 왼쪽 치아
         val relativeX = (handX - mouthCenterX) / mouthWidth
         lastVecX = relativeX
-        val result = if (relativeX < 0) MouthZone.RIGHT else MouthZone.LEFT
+        val result = if (relativeX < -0.1f) MouthZone.RIGHT else MouthZone.LEFT
         Log.d("BrushingAnalyzer", "classifyZone relativeX=${"%.4f".format(relativeX)} → $result")
         return result
     }
