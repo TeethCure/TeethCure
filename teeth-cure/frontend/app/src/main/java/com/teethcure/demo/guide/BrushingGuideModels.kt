@@ -87,15 +87,15 @@ object BrushingGuideDefaults {
         ToothState.OPEN to ToothSceneSpec(
             isCharacterVisible = true,
             characterAnchorXRatio = 0.5f,
-            characterAnchorYRatio = 0.70f,
-            characterSizeRatio = 0.56f,
-            upperToothTranslationYDp = -12f,
+            characterAnchorYRatio = 0.80f,
+            characterSizeRatio = 0.392f,
+            upperToothTranslationYDp = -30f,
             upperToothAlpha = 0.9f,
             tongueTranslationYDp = -40f,
             tongueScaleX = 0.78f,
             tongueScaleY = 1f,
             tongueAlpha = 0.7f,
-            lowerToothTranslationYDp = 10f,
+            lowerToothTranslationYDp = 60f,
             lowerToothAlpha = 0.9f,
             closedToothTranslationYDp = 0f,
             closedToothAlpha = 0f,
@@ -103,9 +103,9 @@ object BrushingGuideDefaults {
         ToothState.CLOSED to ToothSceneSpec(
             isCharacterVisible = false,
             characterAnchorXRatio = 0.5f,
-            characterAnchorYRatio = 0.56f,
+            characterAnchorYRatio = 0.80f,
             characterSizeRatio = 0.60f,
-            closedToothTranslationYDp = 0f,
+            closedToothTranslationYDp = 50f,
             closedToothAlpha = 1f,
             tongueTranslationYDp = 0f,
             tongueScaleX = 1f,
@@ -114,14 +114,14 @@ object BrushingGuideDefaults {
     )
 
     val areaVisualSpecs: Map<TargetArea, TargetAreaVisualSpec> = mapOf(
-        TargetArea.CLOSED_RIGHT to TargetAreaVisualSpec(0.78f, 0.61f, 0.16f),
-        TargetArea.CLOSED_CENTER to TargetAreaVisualSpec(0.50f, 0.60f, 0.17f),
-        TargetArea.CLOSED_LEFT to TargetAreaVisualSpec(0.22f, 0.61f, 0.16f),
+        TargetArea.CLOSED_RIGHT to TargetAreaVisualSpec(0.82f, 0.86f, 0.16f),
+        TargetArea.CLOSED_CENTER to TargetAreaVisualSpec(0.50f, 0.86f, 0.17f),
+        TargetArea.CLOSED_LEFT to TargetAreaVisualSpec(0.18f, 0.86f, 0.16f),
         TargetArea.OPEN_LOWER_RIGHT_MOLAR to TargetAreaVisualSpec(0.80f, 0.78f, 0.17f),
-        TargetArea.OPEN_LOWER_CENTER_INNER to TargetAreaVisualSpec(0.50f, 0.74f, 0.17f),
+        TargetArea.OPEN_LOWER_CENTER_INNER to TargetAreaVisualSpec(0.50f, 0.77f, 0.17f),
         TargetArea.OPEN_LOWER_LEFT_MOLAR to TargetAreaVisualSpec(0.20f, 0.78f, 0.17f),
         TargetArea.OPEN_UPPER_RIGHT_MOLAR to TargetAreaVisualSpec(0.80f, 0.23f, 0.16f),
-        TargetArea.OPEN_UPPER_CENTER_INNER to TargetAreaVisualSpec(0.50f, 0.24f, 0.16f),
+        TargetArea.OPEN_UPPER_CENTER_INNER to TargetAreaVisualSpec(0.50f, 0.21f, 0.16f),
         TargetArea.OPEN_UPPER_LEFT_MOLAR to TargetAreaVisualSpec(0.20f, 0.23f, 0.16f),
     )
 

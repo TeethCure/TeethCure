@@ -21,6 +21,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 
 class BrushingGuideView @JvmOverloads constructor(
     context: Context,
@@ -37,6 +38,11 @@ class BrushingGuideView @JvmOverloads constructor(
 
         private const val GERM_LAUNCH_RADIUS_RATIO = 0.20f
     }
+
+    private val germDrawableResIds = listOf(
+        R.drawable.germ1,
+        R.drawable.germ2,
+    )
 
     private val upperToothImageView: ImageView
     private val closedToothImageView: ImageView
@@ -262,6 +268,7 @@ class BrushingGuideView @JvmOverloads constructor(
         val endCenterX = landingCenter.first
         val endCenterY = landingCenter.second
 
+        temporaryGermView.setImageResource(randomGermDrawableResId())
         temporaryGermView.visibility = View.VISIBLE
         temporaryGermView.alpha = 1f
         temporaryGermView.animate().cancel()
@@ -432,7 +439,7 @@ class BrushingGuideView @JvmOverloads constructor(
             val foamParent = foamLayerForArea(area)
             val germViews = List(landingCount) {
                 ImageView(context).apply {
-                    setImageResource(R.drawable.germ)
+                    setImageResource(randomGermDrawableResId())
                     visibility = View.INVISIBLE
                     alpha = 1f
                     scaleType = ImageView.ScaleType.FIT_CENTER
@@ -565,26 +572,42 @@ class BrushingGuideView @JvmOverloads constructor(
     private fun landingCentersForArea(targetArea: TargetArea): List<Pair<Float, Float>> {
         return when (targetArea) {
             TargetArea.CLOSED_RIGHT -> listOf(
-                0.90f to 0.57f,
-                0.85f to 0.60f,
-                0.80f to 0.63f,
-                0.75f to 0.60f,
-                0.84f to 0.66f,
+                0.92f to 0.85f,
+                0.92f to 0.95f,
+                0.87f to 0.85f,
+                0.87f to 0.95f,
+                0.82f to 0.85f,
+                0.82f to 0.95f,
+                0.77f to 0.85f,
+                0.77f to 0.95f,
+                0.72f to 0.85f,
+                0.72f to 0.95f,
             )
             TargetArea.CLOSED_CENTER -> listOf(
-                0.60f to 0.56f,
-                0.55f to 0.60f,
-                0.50f to 0.63f,
-                0.45f to 0.60f,
-                0.40f to 0.56f,
-                0.50f to 0.68f,
+                0.64f to 0.85f,
+                0.64f to 0.95f,
+                0.58f to 0.85f,
+                0.58f to 0.95f,
+                0.52f to 0.85f,
+                0.52f to 0.95f,
+                0.46f to 0.85f,
+                0.46f to 0.95f,
+                0.40f to 0.85f,
+                0.40f to 0.95f,
+                0.34f to 0.85f,
+                0.34f to 0.95f,
             )
             TargetArea.CLOSED_LEFT -> listOf(
-                0.25f to 0.60f,
-                0.20f to 0.63f,
-                0.15f to 0.60f,
-                0.10f to 0.57f,
-                0.16f to 0.66f,
+                0.28f to 0.85f,
+                0.28f to 0.95f,
+                0.23f to 0.85f,
+                0.23f to 0.95f,
+                0.18f to 0.85f,
+                0.18f to 0.95f,
+                0.13f to 0.85f,
+                0.13f to 0.95f,
+                0.08f to 0.85f,
+                0.08f to 0.95f,
             )
             TargetArea.OPEN_LOWER_RIGHT_MOLAR -> listOf(
                 0.86f to 0.72f,
@@ -594,12 +617,12 @@ class BrushingGuideView @JvmOverloads constructor(
                 0.82f to 0.86f,
             )
             TargetArea.OPEN_LOWER_CENTER_INNER -> listOf(
-                0.66f to 0.73f,
-                0.60f to 0.75f,
-                0.54f to 0.76f,
-                0.48f to 0.77f,
-                0.42f to 0.76f,
-                0.36f to 0.75f,
+                0.66f to 0.87f,
+                0.60f to 0.88f,
+                0.54f to 0.89f,
+                0.48f to 0.89f,
+                0.42f to 0.88f,
+                0.36f to 0.87f,
             )
             TargetArea.OPEN_LOWER_LEFT_MOLAR -> listOf(
                 0.26f to 0.84f,
@@ -609,19 +632,19 @@ class BrushingGuideView @JvmOverloads constructor(
                 0.18f to 0.86f,
             )
             TargetArea.OPEN_UPPER_RIGHT_MOLAR -> listOf(
-                0.86f to 0.30f,
-                0.82f to 0.26f,
-                0.78f to 0.22f,
+                0.86f to 0.24f,
+                0.85f to 0.22f,
+                0.78f to 0.20f,
                 0.74f to 0.18f,
                 0.82f to 0.16f,
             )
             TargetArea.OPEN_UPPER_CENTER_INNER -> listOf(
-                0.66f to 0.28f,
-                0.60f to 0.26f,
-                0.54f to 0.24f,
-                0.48f to 0.23f,
-                0.42f to 0.24f,
-                0.36f to 0.26f,
+                0.66f to 0.10f,
+                0.60f to 0.09f,
+                0.54f to 0.08f,
+                0.48f to 0.08f,
+                0.42f to 0.09f,
+                0.36f to 0.10f,
             )
             TargetArea.OPEN_UPPER_LEFT_MOLAR -> listOf(
                 0.26f to 0.18f,
@@ -690,6 +713,10 @@ class BrushingGuideView @JvmOverloads constructor(
     private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).roundToInt()
 
     private fun dpToPxFloat(dp: Float): Float = dp * resources.displayMetrics.density
+
+    private fun randomGermDrawableResId(): Int {
+        return germDrawableResIds[Random.nextInt(germDrawableResIds.size)]
+    }
 }
 
 private fun TargetArea.toToothState(): ToothState {
