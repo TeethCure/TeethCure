@@ -100,6 +100,7 @@ class BrushingGuideView @JvmOverloads constructor(
     private var isClosedArrowSequenceRunning = false
     private var pendingClosedArrowHideAction: (() -> Unit)? = null
     private var lastOpenSideStrokeArea: TargetArea? = null
+    private var lastClosedSideStrokeArea: TargetArea? = null
     private var guideSteps: List<GuideStep> = BrushingGuideDefaults.sampleSteps
 
     var currentStepIndex: Int = -1
@@ -201,6 +202,7 @@ class BrushingGuideView @JvmOverloads constructor(
         lowerInnerArrowView.alpha = 0f
         lowerInnerArrowView.drawProgress = 0f
         lastOpenSideStrokeArea = null
+        lastClosedSideStrokeArea = null
         temporaryGermView.visibility = View.GONE
         temporaryGermView.alpha = 0f
         initialiseOverlayViews()
@@ -359,6 +361,7 @@ class BrushingGuideView @JvmOverloads constructor(
                 "effectiveVisible=$effectiveVisibleCount totalViews=${germViews.size}",
         )
         val orderedGermViews = orderedGermViewsForVisibility(targetArea, germViews)
+        logOrderedGermViews("updateFoamOverlay", targetArea, orderedGermViews, effectiveVisibleCount)
         foamView.visibility = if (clamped > 0f) View.VISIBLE else View.INVISIBLE
         foamView.alpha = 0.18f + (0.72f * clamped)
         foamView.scaleX = 0.65f + (0.55f * clamped)
@@ -373,19 +376,16 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     fun runRepeatedGermThrows(step: GuideStep, onComplete: () -> Unit) {
-        if (step.toothState == ToothState.OPEN) {
-            val landingCount = landingCentersForArea(step.targetArea).size
-            showPersistentGerm(
-                targetArea = step.targetArea,
-                step = step,
-                visibleLandingCount = landingCount,
-            )
-            temporaryGermView.visibility = View.GONE
-            temporaryGermView.alpha = 0f
-            postDelayed(onComplete, maxOf(step.throwDurationMs, 450L))
-            return
-        }
-        runThrowAt(step = step, index = 0, onComplete = onComplete)
+        val landingCount = landingCentersForArea(step.targetArea).size
+        showPersistentGerm(
+            targetArea = step.targetArea,
+            step = step,
+            visibleLandingCount = landingCount,
+        )
+        temporaryGermView.animate().cancel()
+        temporaryGermView.visibility = View.GONE
+        temporaryGermView.alpha = 0f
+        postDelayed(onComplete, maxOf(step.throwDurationMs, 450L))
     }
 
     fun runSingleGermThrow(
@@ -433,6 +433,9 @@ class BrushingGuideView @JvmOverloads constructor(
         if (!isValidMotion) return
         if (detectedArea.isOpenSideArea()) {
             lastOpenSideStrokeArea = detectedArea
+        }
+        if (detectedArea.isClosedSideArea()) {
+            lastClosedSideStrokeArea = detectedArea
         }
         val resolvedTarget = resolveBrushTarget(detectedArea)
         val increment = redirectedBrushIncrement(detectedArea, resolvedTarget)
@@ -586,6 +589,15 @@ class BrushingGuideView @JvmOverloads constructor(
                 return redirectedTarget
             }
         }
+        if (currentToothState == ToothState.CLOSED) {
+            resolveClosedCenterTarget(detectedArea)?.let { redirectedTarget ->
+                Log.d(
+                    TAG,
+                    "resolveBrushTarget closed-center redirect detected=$detectedArea -> $redirectedTarget lastClosed=$lastClosedSideStrokeArea",
+                )
+                return redirectedTarget
+            }
+        }
         val detectedStatus = targetAreaStatusMap.getValue(detectedArea)
         if (!detectedStatus.isCompleted) {
             Log.d(TAG, "resolveBrushTarget direct=$detectedArea completed=false")
@@ -653,8 +665,23 @@ class BrushingGuideView @JvmOverloads constructor(
         return centerStatus.hasBeenIntroducedByGuide && !centerStatus.isCompleted
     }
 
+    private fun resolveClosedCenterTarget(detectedArea: TargetArea): TargetArea? {
+        if (!detectedArea.isClosedSideArea()) return null
+        val detectedStatus = targetAreaStatusMap.getValue(detectedArea)
+        if (!detectedStatus.isCompleted) return null
+        return if (canRedirectToCenter(TargetArea.CLOSED_CENTER)) {
+            TargetArea.CLOSED_CENTER
+        } else {
+            null
+        }
+    }
+
     private fun redirectedBrushIncrement(detectedArea: TargetArea, resolvedTarget: TargetArea): Float {
-        if (resolvedTarget == TargetArea.OPEN_LOWER_CENTER_INNER || resolvedTarget == TargetArea.OPEN_UPPER_CENTER_INNER) {
+        if (
+            resolvedTarget == TargetArea.OPEN_LOWER_CENTER_INNER ||
+            resolvedTarget == TargetArea.OPEN_UPPER_CENTER_INNER ||
+            resolvedTarget == TargetArea.CLOSED_CENTER
+        ) {
             val germCount = landingCentersForArea(resolvedTarget).size.coerceAtLeast(1)
             return BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD / germCount
         }
@@ -857,6 +884,7 @@ class BrushingGuideView @JvmOverloads constructor(
             val visibleLandingCount = visibleLandingCounts[area] ?: 0
             val germViews = persistentGermViews[area].orEmpty()
             val orderedGermViews = orderedGermViewsForVisibility(area, germViews)
+            logOrderedGermViews("updateOverlayVisibility", area, orderedGermViews, visibleLandingCount)
             germViews.forEach { germView ->
                 germView.visibility = View.INVISIBLE
             }
@@ -1000,14 +1028,74 @@ class BrushingGuideView @JvmOverloads constructor(
         targetArea: TargetArea,
         germViews: List<ImageView>,
     ): List<ImageView> {
+        val landingCenters = landingCentersForArea(targetArea)
+        return germViews.withIndex()
+            .sortedWith { a, b ->
+                val aCenter = landingCenters.getOrNull(a.index) ?: (0f to 0f)
+                val bCenter = landingCenters.getOrNull(b.index) ?: (0f to 0f)
+                compareLandingCenters(targetArea, aCenter, bCenter)
+            }
+            .map { it.value }
+    }
+
+    private fun logOrderedGermViews(
+        phase: String,
+        targetArea: TargetArea,
+        orderedGermViews: List<ImageView>,
+        visibleLandingCount: Int,
+    ) {
+        if (
+            targetArea != TargetArea.CLOSED_LEFT &&
+            targetArea != TargetArea.CLOSED_CENTER &&
+            targetArea != TargetArea.CLOSED_RIGHT
+        ) {
+            return
+        }
+        val landingCenters = landingCentersForArea(targetArea)
+        val viewIndexMap = persistentGermViews[targetArea]
+            .orEmpty()
+            .withIndex()
+            .associate { it.value to it.index }
+        val summary = orderedGermViews.mapIndexed { index, germView ->
+            val landingIndex = viewIndexMap[germView] ?: -1
+            val landingCenter = landingCenters.getOrNull(landingIndex) ?: (0f to 0f)
+            val centerX = ratioToX(landingCenter.first).roundToInt()
+            val centerY = ratioToY(landingCenter.second).roundToInt()
+            "${index}:${centerX},${centerY}"
+        }.joinToString(" | ")
+        Log.d(
+            TAG,
+            "$phase orderedGerms area=$targetArea visible=$visibleLandingCount total=${orderedGermViews.size} $summary",
+        )
+    }
+
+    private fun compareLandingCenters(
+        targetArea: TargetArea,
+        first: Pair<Float, Float>,
+        second: Pair<Float, Float>,
+    ): Int {
         return when (targetArea) {
-            TargetArea.OPEN_LOWER_CENTER_INNER -> germViews.sortedWith(
-                compareBy<ImageView> { it.y }.thenBy { kotlin.math.abs((it.x + (it.width / 2f)) - ratioToX(0.5f)) },
+            TargetArea.CLOSED_RIGHT -> compareValuesBy(first, second, { it.first }, { it.second })
+            TargetArea.CLOSED_CENTER -> compareValuesBy(
+                first,
+                second,
+                { -kotlin.math.abs(it.first - 0.5f) },
+                { it.second },
             )
-            TargetArea.OPEN_UPPER_CENTER_INNER -> germViews.sortedWith(
-                compareByDescending<ImageView> { it.y }.thenBy { kotlin.math.abs((it.x + (it.width / 2f)) - ratioToX(0.5f)) },
+            TargetArea.CLOSED_LEFT -> compareValuesBy(first, second, { -it.first }, { it.second })
+            TargetArea.OPEN_LOWER_CENTER_INNER -> compareValuesBy(
+                first,
+                second,
+                { it.second },
+                { kotlin.math.abs(it.first - 0.5f) },
             )
-            else -> germViews
+            TargetArea.OPEN_UPPER_CENTER_INNER -> compareValuesBy(
+                first,
+                second,
+                { -it.second },
+                { kotlin.math.abs(it.first - 0.5f) },
+            )
+            else -> 0
         }
     }
 
@@ -1459,6 +1547,10 @@ private fun TargetArea.isLeftOpenSideArea(): Boolean {
 
 private fun TargetArea.isRightOpenSideArea(): Boolean {
     return this == TargetArea.OPEN_LOWER_RIGHT_MOLAR || this == TargetArea.OPEN_UPPER_RIGHT_MOLAR
+}
+
+private fun TargetArea.isClosedSideArea(): Boolean {
+    return this == TargetArea.CLOSED_LEFT || this == TargetArea.CLOSED_RIGHT
 }
 
 private fun Pair<Float, Float>.isCloseTo(other: Pair<Float, Float>, minDistance: Float): Boolean {
