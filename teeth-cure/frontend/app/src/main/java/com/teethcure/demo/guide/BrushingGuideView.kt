@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.util.Log
 import android.util.AttributeSet
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -400,12 +401,12 @@ class BrushingGuideView @JvmOverloads constructor(
         val sceneSpec = BrushingGuideDefaults.sceneSpecFor(toothState)
         characterImageView.visibility = if (sceneSpec.isCharacterVisible) View.VISIBLE else View.GONE
         if (!sceneSpec.isCharacterVisible) return
-        placeViewByRatio(
-            characterImageView,
-            sceneSpec.characterAnchorXRatio,
-            sceneSpec.characterAnchorYRatio,
-            sceneSpec.characterSizeRatio,
+        placeCharacterByRatio(
+            xRatio = sceneSpec.characterAnchorXRatio,
+            yRatio = sceneSpec.characterAnchorYRatio,
+            sizeRatio = sceneSpec.characterSizeRatio,
         )
+        bringCharacterToFront()
     }
 
     fun checkCleaningMissionCompletion() {
@@ -828,6 +829,26 @@ class BrushingGuideView @JvmOverloads constructor(
         )
     }
 
+    private fun placeCharacterByRatio(xRatio: Float, yRatio: Float, sizeRatio: Float) {
+        if (toothOverlayContainer.width == 0 || toothOverlayContainer.height == 0) {
+            toothOverlayContainer.doOnLayout {
+                placeCharacterByRatio(xRatio, yRatio, sizeRatio)
+            }
+            return
+        }
+        val size = (toothOverlayContainer.width * sizeRatio).roundToInt().coerceAtLeast(dpToPx(18))
+        val left = (ratioToX(xRatio) - (size / 2f)).roundToInt().coerceAtLeast(0)
+        val top = (ratioToY(yRatio) - (size / 2f)).roundToInt().coerceAtLeast(0)
+        characterImageView.layoutParams = LayoutParams(size, size).apply {
+            gravity = Gravity.TOP or Gravity.START
+            leftMargin = left
+            topMargin = top
+        }
+        characterImageView.translationX = 0f
+        characterImageView.translationY = 0f
+        characterImageView.requestLayout()
+    }
+
     private fun placeClosedArrowFrame(view: ImageView, xRatio: Float, yRatio: Float, widthRatio: Float) {
         if (toothOverlayContainer.width == 0 || toothOverlayContainer.height == 0) {
             toothOverlayContainer.doOnLayout {
@@ -914,6 +935,14 @@ class BrushingGuideView @JvmOverloads constructor(
         arrowImageView.elevation = dpToPxFloat(48f)
         arrowImageView.translationZ = dpToPxFloat(48f)
         arrowImageView.invalidate()
+    }
+
+    private fun bringCharacterToFront() {
+        characterImageView.bringToFront()
+        toothOverlayContainer.bringChildToFront(characterImageView)
+        characterImageView.elevation = dpToPxFloat(20f)
+        characterImageView.translationZ = dpToPxFloat(20f)
+        characterImageView.invalidate()
     }
 
     private fun applyViewBounds(
