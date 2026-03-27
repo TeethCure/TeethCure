@@ -211,10 +211,15 @@ class BrushingGuideView @JvmOverloads constructor(
 
     fun runNextStep() {
         val nextIndex = currentStepIndex + 1
+        Log.d(
+            TAG,
+            "runNextStep currentStepIndex=$currentStepIndex nextIndex=$nextIndex currentState=$currentToothState",
+        )
         if (nextIndex >= guideSteps.size) {
             currentStepIndex = guideSteps.lastIndex
             currentTargetArea = null
             isGuidePresentationFinished = true
+            Log.d(TAG, "runNextStep finished guide at index=$currentStepIndex")
             onGuidePresentationFinished?.invoke()
             checkCleaningMissionCompletion()
             return
@@ -222,9 +227,19 @@ class BrushingGuideView @JvmOverloads constructor(
         val nextStep = guideSteps[nextIndex]
         if (shouldWaitForToothStateCompletion(nextStep)) {
             currentTargetArea = null
+            Log.d(
+                TAG,
+                "runNextStep waiting currentState=$currentToothState nextState=${nextStep.toothState} " +
+                    "introducedCompleted=${areIntroducedAreasCompletedForState(currentToothState)} " +
+                    "introducedCleared=${areIntroducedAreasClearedForState(currentToothState)}",
+            )
             return
         }
         currentStepIndex = nextIndex
+        Log.d(
+            TAG,
+            "runNextStep advancing to step=${nextStep.id} target=${nextStep.targetArea} toothState=${nextStep.toothState}",
+        )
         runStep(nextStep)
     }
 
@@ -505,23 +520,44 @@ class BrushingGuideView @JvmOverloads constructor(
         val nextIndex = currentStepIndex + 1
         if (nextIndex !in guideSteps.indices) return
         val nextStep = guideSteps[nextIndex]
-        if (!shouldWaitForToothStateCompletion(nextStep)) return
-        if (areIntroducedAreasClearedForState(currentToothState)) {
+        val isStateTransition = nextStep.toothState != currentToothState
+        val isCleared = areIntroducedAreasClearedForState(currentToothState)
+        Log.d(
+            TAG,
+            "maybeAdvanceToNextSequence currentStepIndex=$currentStepIndex nextStep=${nextStep.id}/${nextStep.targetArea} " +
+                "currentState=$currentToothState nextState=${nextStep.toothState} " +
+                "completed=${areIntroducedAreasCompletedForState(currentToothState)} " +
+                "cleared=$isCleared stateTransition=$isStateTransition",
+        )
+        if (isStateTransition && isCleared) {
+            Log.d(TAG, "maybeAdvanceToNextSequence posting runNextStep")
             post { runNextStep() }
         }
     }
 
     private fun shouldWaitForToothStateCompletion(nextStep: GuideStep): Boolean {
-        return currentStepIndex >= 0 &&
+        val shouldWait = currentStepIndex >= 0 &&
             nextStep.toothState != currentToothState &&
             !areIntroducedAreasClearedForState(currentToothState)
+        Log.d(
+            TAG,
+            "shouldWaitForToothStateCompletion currentStepIndex=$currentStepIndex " +
+                "currentState=$currentToothState nextState=${nextStep.toothState} result=$shouldWait",
+        )
+        return shouldWait
     }
 
     private fun areIntroducedAreasCompletedForState(toothState: ToothState): Boolean {
         val matchingAreas = targetAreaStatusMap.values.filter { status ->
             status.targetArea.toToothState() == toothState && status.hasBeenIntroducedByGuide
         }
-        return matchingAreas.isNotEmpty() && matchingAreas.all { it.isCompleted }
+        val result = matchingAreas.isNotEmpty() && matchingAreas.all { it.isCompleted }
+        Log.d(
+            TAG,
+            "areIntroducedAreasCompletedForState toothState=$toothState result=$result " +
+                "areas=${matchingAreas.joinToString { "${it.targetArea}:${it.isCompleted}" }}",
+        )
+        return result
     }
 
     private fun areIntroducedAreasClearedForState(toothState: ToothState): Boolean {
@@ -529,9 +565,15 @@ class BrushingGuideView @JvmOverloads constructor(
             status.targetArea.toToothState() == toothState && status.hasBeenIntroducedByGuide
         }
         if (matchingAreas.isEmpty()) return false
-        return matchingAreas.all { status ->
+        val result = matchingAreas.all { status ->
             status.isCompleted || (visibleLandingCounts[status.targetArea] ?: 0) == 0
         }
+        Log.d(
+            TAG,
+            "areIntroducedAreasClearedForState toothState=$toothState result=$result " +
+                "areas=${matchingAreas.joinToString { "${it.targetArea}:completed=${it.isCompleted},visible=${visibleLandingCounts[it.targetArea] ?: 0}" }}",
+        )
+        return result
     }
 
     private fun resolveBrushTarget(detectedArea: TargetArea): TargetArea {
