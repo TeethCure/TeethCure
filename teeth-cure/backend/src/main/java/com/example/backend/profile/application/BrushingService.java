@@ -11,12 +11,12 @@ import com.example.backend.profile.domain.ProfileRepository;
 import com.example.backend.profile.presentation.dto.BrushingDtos.BrushingLogCreateRequest;
 import com.example.backend.profile.presentation.dto.BrushingDtos.BrushingLogCreateResponse;
 import com.example.backend.profile.presentation.dto.BrushingDtos.BrushingLogResponse;
+import com.example.backend.profile.presentation.dto.BrushingDtos.BrushingSessionResponse;
 import com.example.backend.profile.presentation.dto.BrushingDtos.lastBrushingTime;
 import com.example.backend.region.application.CharacterService;
 import com.example.backend.region.domain.Character;
 import com.example.backend.region.domain.CharacterRepository;
 import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +47,44 @@ public class BrushingService {
         return new lastBrushingTime(brushingTime, isRewardAvailable);
     }
 
+    @Transactional
+    public BrushingSessionResponse createBrushingSession(Long profileId) {
+        Profile profile = profileRepository.getByProfileId(profileId);
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime lastBrushingAt = profile.getLastBrushingAt();
+
+        boolean RewardAvailable = lastBrushingAt == null
+                || lastBrushingAt.isBefore(now.minusHours(REWARD_COOLTIME_HOURS));
+
+        ProfileCharacter mainPc =
+                profileCharacterRepository.findByProfile_profileIdAndIsSelectedTrue(profileId);
+        Character main = mainPc.getCharacter();
+        Character rescue = null;
+
+        if (RewardAvailable) {
+            rescue = characterService.getUnlockableCharacter(profileId);
+        }
+
+        Long rescueCharacterId = rescue != null ? rescue.getCharacterId()
+                : null;
+        String rescueCharacterMainImageUrl = rescue != null
+                ? rescue.getCharacterMainImageUrl()
+                : null;
+        boolean canRescue = rescue != null;
+
+        BrushingSessionResponse response = new BrushingSessionResponse(
+                profileId,
+                main.getCharacterId(),
+                main.getCharacterMainImageUrl(),
+                rescueCharacterId,
+                rescueCharacterMainImageUrl,
+                canRescue
+        );
+
+        return response;
+    }
+
+
     // 양치 결과 저장 + 보상 로직
     @Transactional
     public BrushingLogCreateResponse createBrushingLog(BrushingLogCreateRequest request) {
@@ -71,9 +109,6 @@ public class BrushingService {
         );
         brushingLogRepository.save(log);
 
-        String message;
-        LocalDateTime nextRewardAvailableAt = null;
-
         if (RewardAvailable) {
             // 보상이 가능한 양치라면, 성공/실패와 관계 없이 마지막 양치 시간 갱신
             profileRepository.updateLastBrushingAt(profile.getProfileId(), now);
@@ -87,29 +122,15 @@ public class BrushingService {
                 }
                 characterService.unlockNewCharacter(request.profileId(),
                         request.characterId());
-                message = "양치가 성공적으로 완료되었고, 보상이 지급되었습니다.";
-            } else {
-                // 실패지만 보상 쿨타임은 초기화됨
-                message = "양치가 완료되었지만 정화 퍼센트가 부족하여 보상이 지급되지 않았습니다.";
             }
             lastBrushingAt = profileRepository.getByProfileId(request.profileId())
                     .getLastBrushingAt();
-        } else {
-            // 3시간 쿨타임 미충족 → 보상 처리만 스킵
-            message = "양치는 완료되었지만 마지막 양치 이후 3시간이 지나지 않아 보상을 획득할 수 없습니다.";
-
-        }
-
-        if (lastBrushingAt != null) {
-            nextRewardAvailableAt = lastBrushingAt.plusHours(REWARD_COOLTIME_HOURS)
-                    .truncatedTo(ChronoUnit.SECONDS);
         }
 
         return new BrushingLogCreateResponse(
                 succeed,
                 RewardAvailable,
-                message,
-                nextRewardAvailableAt
+                lastBrushingAt
         );
     }
 

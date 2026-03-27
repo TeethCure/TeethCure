@@ -8,6 +8,7 @@ import com.example.backend.global.exception.errorcode.ProfileExceptionCode;
 import com.example.backend.profile.domain.Profile;
 import com.example.backend.profile.domain.ProfileRepository;
 import com.example.backend.region.application.CharacterService;
+import com.example.backend.region.domain.RegionRepository;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class ProfileService {
     private final ProfileRepository profileRepository;
     private final AccountRepository accountRepository;
     private final CharacterService characterService;
+    private final RegionRepository regionRepository;
 
     @Transactional(readOnly = true)
     public List<Profile> getProfilesByAccountId(Long accountId) {
@@ -40,8 +42,10 @@ public class ProfileService {
         }
 
         Profile profile = new Profile(account, profileName, birthDate);
+        profile.updateCurrentRegion(regionRepository.getByRegionId(1L));
         profileRepository.save(profile);
-        characterService.unlockNewCharacter(profile.getProfileId());
+        characterService.unlockDefaultCharacter(profile.getProfileId());
+
         return profile;
     }
 

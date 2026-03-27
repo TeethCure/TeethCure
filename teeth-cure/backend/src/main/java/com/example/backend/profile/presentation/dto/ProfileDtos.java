@@ -23,12 +23,20 @@ public class ProfileDtos {
 
     //프로필 수정 요청
     public record ProfileUpdateRequest(
+            @NotNull(message = "프로필 ID는 필수 입력값입니다.")
+            Long profileId,
             @NotBlank(message = "프로필 이름은 필수 입력값입니다.")
             String profileName,
-
             @NotNull(message = "생년월일은 필수 입력값입니다.")
             @Past(message = "생년월일은 과거 날짜여야 합니다.")
             LocalDate birthDate
+    ) {
+
+    }
+
+    public record TutorialCompleteRequest(
+            @NotNull(message = "프로필 ID는 필수 입력값입니다.")
+            Long profileId
     ) {
 
     }
@@ -44,9 +52,16 @@ public class ProfileDtos {
 
     }
 
+    public record ProfileItem(
+            Long profileId,
+            String profileName
+    ) {
+
+    }
+
     //프로필 목록 응답
     public record ProfileListResponse(
-            List<ProfileResponse> profiles
+            List<ProfileItem> profiles
     ) {
 
     }

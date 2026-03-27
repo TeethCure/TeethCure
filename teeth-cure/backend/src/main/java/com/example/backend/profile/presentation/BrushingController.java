@@ -5,16 +5,17 @@ import static com.example.backend.profile.presentation.dto.BrushingDtos.Brushing
 import static com.example.backend.profile.presentation.dto.BrushingDtos.BrushingLogListResponse;
 
 import com.example.backend.profile.application.BrushingService;
+import com.example.backend.profile.presentation.dto.BrushingDtos.BrushingSessionResponse;
 import com.example.backend.profile.presentation.dto.BrushingDtos.lastBrushingTime;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @Controller
 @RequiredArgsConstructor
@@ -23,10 +24,17 @@ public class BrushingController {
 
     private final BrushingService brushingService;
 
+    @GetMapping("/ready")
+    public ResponseEntity<BrushingSessionResponse> getBrushingSession(
+            @RequestParam @Valid Long profileId
+    ) {
+        return ResponseEntity.ok(brushingService.createBrushingSession(profileId));
+    }
+
     //해당 프로필의 마지막 양치 시간 조회
-    @GetMapping("/status/{profileId}")
+    @GetMapping("/status")
     public ResponseEntity<lastBrushingTime> getLastBrushing(
-            @PathVariable Long profileId
+            @RequestParam @Valid Long profileId
     ) {
         return ResponseEntity.ok(brushingService.getLastBrushing(profileId));
     }
@@ -41,9 +49,9 @@ public class BrushingController {
     }
 
     //양치 로그 목록 조회
-    @GetMapping("/logs/{profileId}")
+    @GetMapping("/logs")
     public ResponseEntity<BrushingLogListResponse> getBrushingLogs(
-            @PathVariable Long profileId
+            @RequestParam @Valid Long profileId
     ) {
         var logs = brushingService.getBrushingLogs(profileId);
         return ResponseEntity.ok(new BrushingLogListResponse(logs));
