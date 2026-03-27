@@ -258,9 +258,13 @@ class TeethCureViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val characters = characterRepository.fetchCharacters()
-                val unlockedCharacterIds = _uiState.value.selectedProfile
-                    ?.let { profile -> characterRepository.fetchUnlockedCharacterIds(profile.id) }
-                    ?: setOf(GameCatalog.DEFAULT_MAIN_CHARACTER_ID)
+                val unlockedCharacterIds = if (BuildConfig.DEBUG && _uiState.value.accessToken == "debug-all-token") {
+                    characters.map { it.characterId }.toSet()
+                } else {
+                    _uiState.value.selectedProfile
+                        ?.let { profile -> characterRepository.fetchUnlockedCharacterIds(profile.id) }
+                        ?: setOf(GameCatalog.DEFAULT_MAIN_CHARACTER_ID)
+                }
                 characters to unlockedCharacterIds
             }
                 .onSuccess { (characters, unlockedCharacterIds) ->
@@ -406,6 +410,21 @@ class TeethCureViewModel(
                 loadCharacters()
                 return@launch
             }
+            if (BuildConfig.DEBUG && userId == "all" && password == "all") {
+                profileRepository.updateAccessToken("debug-all-token")
+                characterRepository.updateAccessToken("debug-all-token")
+                accessTokenRepository.saveAccessToken("debug-all-token")
+                _uiState.update {
+                    it.copy(
+                        isLoggedIn = true,
+                        isLoggingIn = false,
+                        accessToken = "debug-all-token",
+                    )
+                }
+                loadProfiles()
+                loadCharacters()
+                return@launch
+            }
 
             runCatching { profileRepository.login(userId = userId, password = password) }
                 .onSuccess { loginResponse ->
@@ -509,8 +528,9 @@ class TeethCureViewModel(
             if (instructionPreferenceRepository.shouldShowInstructions(profile.id)) 0 else null
 
         _uiState.update {
+            val isSwitch = it.selectedProfile != null
             it.copy(
-                selectedTab = AppTab.Main,
+                selectedTab = if (isSwitch) it.selectedTab else AppTab.Main,
                 selectedMainCharacterId = -1L,
                 selectedProfile = profile,
                 instructionPage = initialInstructionPage,

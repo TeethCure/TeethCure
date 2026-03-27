@@ -50,6 +50,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
@@ -69,6 +70,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +87,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -132,6 +140,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val isInitialLoading = uiState.profileSelection.isLoading || uiState.characterCatalog.isLoading
     var hasMetMinimumSplashDuration by remember { mutableStateOf(false) }
+    var hasCompletedInitialLoad by remember { mutableStateOf(false) }
     var myPageDestination by rememberSaveable { mutableStateOf(MyPageDestination.Overview) }
 
     LaunchedEffect(uiState.mainCharacterUpdateMessage) {
@@ -146,7 +155,13 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
         hasMetMinimumSplashDuration = true
     }
 
-    if (isInitialLoading || !hasMetMinimumSplashDuration) {
+    LaunchedEffect(isInitialLoading, hasMetMinimumSplashDuration) {
+        if (!isInitialLoading && hasMetMinimumSplashDuration) {
+            hasCompletedInitialLoad = true
+        }
+    }
+
+    if (!hasCompletedInitialLoad) {
         SplashScreen()
         return
     }
@@ -238,28 +253,48 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                 viewModel.selectTab(AppTab.MyPage)
                             },
                             onOpenInstructions = viewModel::openInstructions,
+                            onLogout = viewModel::logout,
                         )
 
                         AppTab.MyPage -> {
                             val ctx = LocalContext.current
                             val photoRepository = remember(ctx) { BrushingPhotoRepository(ctx) }
                             val datesWithPhotos = remember(myPageDestination) { photoRepository.getDatesWithPhotos() }
-                            if (myPageDestination == MyPageDestination.Gallery) {
-                                val allPhotos = remember(myPageDestination) { photoRepository.getAllPhotos() }
-                                GalleryScreen(
-                                    onBack = { myPageDestination = MyPageDestination.Overview },
-                                    photos = allPhotos,
-                                )
-                            } else {
-                                MyPageScreen(
-                                    profileName = uiState.selectedProfile?.name.orEmpty(),
-                                    birthDate = uiState.selectedProfile?.birthDate,
-                                    onBack = { viewModel.selectTab(AppTab.Main) },
-                                    onChangeProfile = viewModel::resetSelectedProfile,
-                                    onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
-                                    datesWithPhotos = datesWithPhotos,
-                                    getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
-                                )
+                            when (myPageDestination) {
+                                MyPageDestination.Gallery -> {
+                                    val allPhotos = remember(myPageDestination) { photoRepository.getAllPhotos() }
+                                    GalleryScreen(
+                                        onBack = { myPageDestination = MyPageDestination.Overview },
+                                        photos = allPhotos,
+                                    )
+                                }
+                                MyPageDestination.Settings -> {
+                                    SettingsScreen(
+                                        onBack = { myPageDestination = MyPageDestination.Overview },
+                                        onLogout = viewModel::logout,
+                                    )
+                                }
+                                else -> {
+                                    val profiles = uiState.profileSelection.profiles
+                                    val profileIdx = profiles
+                                        .indexOfFirst { it.id == uiState.selectedProfile?.id }
+                                        .takeIf { it >= 0 } ?: 0
+                                    MyPageScreen(
+                                        profileName = uiState.selectedProfile?.name.orEmpty(),
+                                        birthDate = uiState.selectedProfile?.birthDate,
+                                        profileIndex = profileIdx + 1,
+                                        profiles = profiles,
+                                        currentProfileId = uiState.selectedProfile?.id ?: -1L,
+                                        onBack = { viewModel.selectTab(AppTab.Main) },
+                                        onSelectProfile = viewModel::selectProfile,
+                                        onOpenGallery = { myPageDestination = MyPageDestination.Gallery },
+                                        onOpenSettings = { myPageDestination = MyPageDestination.Settings },
+                                        onOpenCreateProfile = viewModel::openCreateProfileDialog,
+                                        canCreateMore = uiState.profileSelection.canCreateMore,
+                                        datesWithPhotos = datesWithPhotos,
+                                        getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
+                                    )
+                                }
                             }
                         }
 
@@ -282,6 +317,38 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
     }
 }
 
+class SpeechBubbleShape(
+    private val cornerRadius: androidx.compose.ui.unit.Dp = 20.dp,
+    private val tailWidth: androidx.compose.ui.unit.Dp = 16.dp,
+    private val tailHeight: androidx.compose.ui.unit.Dp = 12.dp
+) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density
+    ): androidx.compose.ui.graphics.Outline {
+        val tw = with(density) { tailWidth.toPx() }
+        val th = with(density) { tailHeight.toPx() }
+
+        val ovalPath = androidx.compose.ui.graphics.Path().apply {
+            addOval(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height - th))
+        }
+
+        val tailPath = androidx.compose.ui.graphics.Path().apply {
+            val tailStartX = (size.width - tw) / 2f
+            moveTo(tailStartX, size.height - th - 5f)
+            lineTo(tailStartX + tw / 2f, size.height)
+            lineTo(tailStartX + tw, size.height - th - 5f)
+            close()
+        }
+
+        val finalPath = androidx.compose.ui.graphics.Path()
+        finalPath.op(ovalPath, tailPath, androidx.compose.ui.graphics.PathOperation.Union)
+        
+        return androidx.compose.ui.graphics.Outline.Generic(finalPath)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainScreen(
@@ -291,20 +358,39 @@ private fun MainScreen(
     onOpenCollection: () -> Unit,
     onOpenMyPage: () -> Unit,
     onOpenInstructions: () -> Unit,
+    onLogout: () -> Unit,
 ) {
     val mainCharacter = uiState.mainCharacter
+    val infiniteTransition = rememberInfiniteTransition(label = "bounce_transition")
+    val bounceOffset by infiniteTransition.animateFloat(
+        initialValue = -12f,
+        targetValue = 12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "bounce_offset"
+    )
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = R.drawable.main_bg),
+            contentDescription = "메인 배경",
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding(),
+                .statusBarsPadding()
+                .offset(y = (-12).dp),
         ) {
             TooltipBox(
                 positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
@@ -320,50 +406,76 @@ private fun MainScreen(
                     onClick = onOpenInstructions,
                     modifier = Modifier.size(56.dp),
                     shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFFF4DE),
+                        contentColor = Color(0xFF16324F)
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                 ) {
-                    Text("i")
+                    Text("i", fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 }
             }
 
-            Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = uiState.selectedProfile?.name ?: "",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF16324F),
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "현재 선택한 메인 캐릭터",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFF5C7792),
-                )
+            if (BuildConfig.DEBUG) {
+                TextButton(
+                    onClick = onLogout,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                ) {
+                    Text("개발용 로그아웃", color = Color.Red, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
             }
 
-            Button(
-                onClick = onOpenMyPage,
+            val profiles = uiState.profileSelection.profiles
+            val profileIdx = profiles
+                .indexOfFirst { it.id == uiState.selectedProfile?.id }
+                .takeIf { it >= 0 } ?: 0
+            val profileRes = when (profileIdx + 1) {
+                2 -> R.drawable.profile_2
+                3 -> R.drawable.profile_3
+                else -> R.drawable.profile_1
+            }
+
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(id = profileRes),
+                contentDescription = "마이페이지",
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .size(56.dp),
-                shape = CircleShape,
-            ) {
-                Text("MY")
-            }
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, Color(0xFFFFF4DE), CircleShape)
+                    .clickable(onClick = onOpenMyPage)
+            )
         }
 
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y = (-30).dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
+                    .padding(bottom = 16.dp)
+                    .clip(SpeechBubbleShape(cornerRadius = 100.dp, tailWidth = 36.dp, tailHeight = 28.dp))
+                    .background(Color.White)
+                    .border(4.dp, Color(0xFFFFF4DE), SpeechBubbleShape(cornerRadius = 100.dp, tailWidth = 36.dp, tailHeight = 28.dp))
+                    .padding(start = 64.dp, end = 64.dp, top = 56.dp, bottom = 84.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val userName = uiState.selectedProfile?.name ?: "친구"
+                Text(
+                    text = "${userName}, 안녕?",
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF16324F),
+                )
+            }
+            Box(
+                modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 260.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(Color(0xFFFFFFFF)),
+                    .heightIn(min = 260.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 if (mainCharacter != null) {
@@ -371,8 +483,9 @@ private fun MainScreen(
                         model = mainCharacter.imageUrl.toImageModel(),
                         contentDescription = mainCharacter.name,
                         modifier = Modifier
-                            .fillMaxWidth(0.75f)
-                            .aspectRatio(1f),
+                            .fillMaxWidth(0.9f)
+                            .aspectRatio(1f)
+                            .offset(y = bounceOffset.dp),
                         contentScale = ContentScale.Fit,
                     )
                 } else {
@@ -383,13 +496,7 @@ private fun MainScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = mainCharacter?.name ?: "Sparkyis",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF16324F),
-            )
+
             if (uiState.isUpdatingMainCharacter) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
@@ -401,7 +508,9 @@ private fun MainScreen(
         }
 
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Button(
@@ -410,10 +519,16 @@ private fun MainScreen(
                     .fillMaxWidth()
                     .height(68.dp),
                 shape = RoundedCornerShape(24.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF4FD3FF),
+                    contentColor = Color.White
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp)
             ) {
                 Text(
                     text = "양치하기",
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -429,8 +544,13 @@ private fun MainScreen(
                         .weight(1f)
                         .height(56.dp),
                     shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFFA1DB),
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
                 ) {
-                    Text("월드맵")
+                    Text("월드맵", fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 }
                 Button(
                     onClick = onOpenCollection,
@@ -438,11 +558,17 @@ private fun MainScreen(
                         .weight(1f)
                         .height(56.dp),
                     shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFFA1DB),
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
                 ) {
-                    Text("캐릭터 변경")
+                    Text("캐릭터 변경", fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 }
             }
         }
+    }
     }
 }
 
@@ -1221,13 +1347,18 @@ private fun WorldMapScreen(
                 .fillMaxSize()
                 .padding(horizontal = 12.dp, vertical = 20.dp),
         ) {
-            TextButton(
-                onClick = onBack,
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.2f))
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = "< 뒤로가기",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.back),
+                    contentDescription = "뒤로가기",
+                    modifier = Modifier.size(24.dp),
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -1317,9 +1448,7 @@ private fun BrushingScreen(
     DisposableEffect(brushing.active, tracker) {
         if (brushing.active) {
             tracker.start(
-                onStrokeDetected = { zone ->
-                    viewModel.applyStroke(zone)
-                },
+                onStrokeDetected = { },
                 onSkeletonDetected = { frame ->
                     debugSkeleton = frame
                     val zone = analyzer.analyzeFrame(frame, System.currentTimeMillis())
@@ -1454,7 +1583,11 @@ private fun BrushingScreen(
                         )
                         // 카메라 Box 안에 디버그 텍스트 추가
                         Text(
-                            text = "isFist: $currentIsFist\nZone: $currentZone",
+                            text = "isFist: $currentIsFist\n" +
+                                   "handX: ${"%.2f".format(analyzer.lastHandX)}\n" +
+                                   "mouthCX: ${"%.2f".format(analyzer.lastMouthCenterX)}\n" +
+                                   "zone: ${analyzer.lastZone}\n" +
+                                   "Strokes: L${brushing.leftStrokes}/R${brushing.rightStrokes}",
                             color = Color(0xFF00FF99),
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
@@ -1543,7 +1676,10 @@ private fun BrushingScreen(
                 // 2. isFist + stroke count 디버그 텍스트 ← 추가
                 Text(
                     text = "isFist: $currentIsFist\n" +
-                            "Strokes: L${brushing.leftStrokes} / R${brushing.rightStrokes}",
+                           "handX: ${"%.2f".format(analyzer.lastHandX)}\n" +
+                           "mouthCX: ${"%.2f".format(analyzer.lastMouthCenterX)}\n" +
+                           "zone: ${analyzer.lastZone}\n" +
+                           "Strokes: L${brushing.leftStrokes}/R${brushing.rightStrokes}",
                     color = Color(0xFF00FF99),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
@@ -1857,15 +1993,24 @@ private fun CollectionScreen(
             ?: GameCatalog.regions.firstOrNull()?.id
             ?: -1L
     }
-    var selectedRegionId by rememberSaveable(uiState.selectedProfile?.id, unlockedRegionIds) {
+    var selectedRegionId by rememberSaveable(uiState.selectedProfile?.id) {
         mutableStateOf(initialRegionId)
     }
     val safeSelectedRegionId = selectedRegionId
-        .takeIf { it in unlockedRegionIds || unlockedRegionIds.isEmpty() }
-        ?: initialRegionId
     val selectedRegion = GameCatalog.regionById(safeSelectedRegionId) ?: GameCatalog.regions.firstOrNull()
-    val selectedRegionCharacters = remember(selectedRegion?.id, unlockedCharacters) {
-        unlockedCharacters.filter { it.regionId == selectedRegion?.id }
+    val selectedRegionCharacters = remember(selectedRegion?.id, characters, uiState.unlockedCharacterIds) {
+        characters.filter { it.regionId == selectedRegion?.id }
+            .sortedWith(
+                Comparator { a, b ->
+                    val aUnlocked = a.characterId in uiState.unlockedCharacterIds
+                    val bUnlocked = b.characterId in uiState.unlockedCharacterIds
+                    if (aUnlocked != bUnlocked) {
+                        if (aUnlocked) -1 else 1
+                    } else {
+                        a.characterId.compareTo(b.characterId)
+                    }
+                }
+            )
     }
     var pendingSelectedCharacterId by rememberSaveable(uiState.selectedProfile?.id, unlockedCharacters) {
         mutableStateOf(
@@ -1891,51 +2036,56 @@ private fun CollectionScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = Modifier.fillMaxSize()) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = R.drawable.main_bg),
+            contentDescription = "배경",
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp)
+                .offset(y = (-16).dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color(0xFFE2EEFF)),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "←",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF102033),
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.btn_back_pink),
+                    contentDescription = "뒤로가기",
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                            onClick = onBack
+                        )
                 )
-            }
             Text(
-                text = "해금 진행률 ${unlockedCharacters.size}/${characters.size}",
-                style = MaterialTheme.typography.titleSmall,
+                text = "구한 캐릭터 ${unlockedCharacters.size}/${characters.size}",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
                 color = Color(0xFF5C6B7A),
             )
-            IconButton(
-                onClick = { onSelectCharacter(pendingSelectedCharacterId) },
-                enabled = hasPendingSelection,
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(id = R.drawable.btn_check_pink),
+                contentDescription = "선택 완료",
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(
-                        if (hasPendingSelection) Color(0xFF1C6DD0) else Color(0xFFD3DCE6),
-                    ),
-            ) {
-                Text(
-                    text = "✓",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
-            }
+                    .size(68.dp)
+                    .alpha(if (hasPendingSelection) 1f else 0.5f)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        enabled = hasPendingSelection,
+                        onClick = { onSelectCharacter(pendingSelectedCharacterId) }
+                    )
+            )
         }
 
         when {
@@ -1957,7 +2107,7 @@ private fun CollectionScreen(
                         .fillMaxWidth()
                         .weight(1f)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFFF4F8FF)),
+                        .background(Color(0xFFFFF4DE)),
                 ) {
                     Column(
                         modifier = Modifier
@@ -1968,7 +2118,7 @@ private fun CollectionScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1.05f)
+                                .weight(1.3f)
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(Color(0xFF102033)),
                         ) {
@@ -2019,15 +2169,10 @@ private fun CollectionScreen(
                         }
 
                         Column(
-                            modifier = Modifier.weight(0.95f),
+                            modifier = Modifier.weight(0.7f),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text(
-                                text = selectedRegion?.name ?: "Region",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF102033),
-                            )
+
 
                             if (selectedRegionCharacters.isEmpty()) {
                                 Box(
@@ -2049,18 +2194,86 @@ private fun CollectionScreen(
                                         .fillMaxWidth()
                                         .weight(1f),
                                 ) {
-                                    val cardWidth = this.maxWidth * 0.29f
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier.fillMaxSize(),
-                                    ) {
-                                        lazyItems(items = selectedRegionCharacters, key = { it.characterId }) { character ->
-                                            CharacterCollectionCard(
-                                                character = character,
-                                                isSelected = character.characterId == pendingSelectedCharacterId,
-                                                cardWidth = cardWidth,
-                                                onClick = { pendingSelectedCharacterId = character.characterId },
-                                            )
+                                    val cardWidth = this.maxWidth * 0.32f
+                                    val listState = androidx.compose.foundation.lazy.rememberLazyListState(
+                                        initialFirstVisibleItemIndex = 0
+                                    )
+                                    // Reset scroll position when region changes
+                                    LaunchedEffect(selectedRegion?.id) {
+                                        listState.scrollToItem(0)
+                                    }
+                                    
+                                    val scrollRatio by remember {
+                                        androidx.compose.runtime.derivedStateOf {
+                                            val layoutInfo = listState.layoutInfo
+                                            val visibleItems = layoutInfo.visibleItemsInfo
+                                            if (visibleItems.isEmpty()) return@derivedStateOf 0f
+                                            
+                                            val itemSize = visibleItems.first().size.toFloat()
+                                            if (itemSize <= 0f) return@derivedStateOf 0f
+
+                                            val itemsThatFit = layoutInfo.viewportSize.width.toFloat() / itemSize
+                                            val maxScroll = layoutInfo.totalItemsCount.toFloat() - itemsThatFit
+                                            if (maxScroll <= 0f) return@derivedStateOf 0f
+                                            
+                                            val offset = listState.firstVisibleItemScrollOffset.toFloat() / itemSize
+                                            val current = listState.firstVisibleItemIndex.toFloat() + offset
+                                            (current / maxScroll).coerceIn(0f, 1f)
+                                        }
+                                    }
+
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        LazyRow(
+                                            state = listState,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.fillMaxWidth().weight(1f),
+                                        ) {
+                                            lazyItems(items = selectedRegionCharacters, key = { it.characterId }) { character ->
+                                                val isUnlocked = character.characterId in uiState.unlockedCharacterIds
+                                                CharacterCollectionCard(
+                                                    character = character,
+                                                    isSelected = character.characterId == pendingSelectedCharacterId && isUnlocked,
+                                                    isUnlocked = isUnlocked,
+                                                    cardWidth = cardWidth,
+                                                    onClick = { 
+                                                        if (isUnlocked) {
+                                                            pendingSelectedCharacterId = character.characterId 
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+
+                                        if (selectedRegionCharacters.isNotEmpty()) {
+                                            // Read in composable scope so Compose subscribes to state changes
+                                            val currentScrollRatio = scrollRatio
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            androidx.compose.foundation.Canvas(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(6.dp)
+                                                    .align(Alignment.CenterHorizontally)
+                                            ) {
+                                                val trackColor = Color(0xFFD3DCE6)
+                                                val thumbColor = Color(0xFF4FD3FF)
+                                                val cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+                                                
+                                                drawRoundRect(
+                                                    color = trackColor,
+                                                    cornerRadius = cornerRadius
+                                                )
+                                                
+                                                val handleWidth = size.width * 0.5f
+                                                val maxScrollX = size.width - handleWidth
+                                                val handleX = maxScrollX * currentScrollRatio
+                                                
+                                                drawRoundRect(
+                                                    color = thumbColor,
+                                                    topLeft = androidx.compose.ui.geometry.Offset(handleX, 0f),
+                                                    size = androidx.compose.ui.geometry.Size(handleWidth, size.height),
+                                                    cornerRadius = cornerRadius
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -2181,6 +2394,7 @@ private fun CollectionScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -2188,6 +2402,7 @@ private fun CollectionScreen(
 private fun CharacterCollectionCard(
     character: CharacterInfo,
     isSelected: Boolean,
+    isUnlocked: Boolean,
     cardWidth: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
 ) {
@@ -2195,21 +2410,24 @@ private fun CharacterCollectionCard(
 
     Card(
         modifier = Modifier
+            .padding(vertical = 8.dp)
             .width(cardWidth)
             .fillMaxSize()
             .border(
-                width = if (isSelected) 2.dp else 0.dp,
-                color = if (isSelected) Color(0xFF1C6DD0) else Color.Transparent,
+                width = if (isSelected) 3.dp else 0.dp,
+                color = if (isSelected) Color(0xFF4FD3FF) else Color.Transparent,
                 shape = RoundedCornerShape(18.dp),
             )
-            .clickable(onClick = onClick),
+            .clickable(enabled = isUnlocked, onClick = onClick),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = if (isSelected) Color(0xFFE2F6FF) else Color.Transparent),
+        elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
             Box(
                 modifier = Modifier
@@ -2223,19 +2441,12 @@ private fun CharacterCollectionCard(
                         contentDescription = character.name,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Fit,
+                        colorFilter = if (isUnlocked) null else ColorFilter.tint(Color.Black)
                     )
                 } else {
                     Text("...")
                 }
             }
-
-            Text(
-                text = if (isSelected) "${character.name}\n선택됨" else character.name,
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                color = if (isSelected) Color(0xFF1C6DD0) else Color(0xFF102033),
-            )
         }
     }
 }
@@ -2254,7 +2465,7 @@ private fun RowScope.RegionIconButton(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .weight(1f)
-            .clickable(enabled = isUnlocked, onClick = onClick),
+            .clickable(onClick = onClick),
     ) {
         Box(
             modifier = Modifier
@@ -2278,10 +2489,10 @@ private fun RowScope.RegionIconButton(
 
         Box(
             modifier = Modifier
-                .height(3.dp)
+                .height(4.dp)
                 .fillMaxWidth(0.7f)
                 .background(
-                    if (isSelected) Color(0xFF1C6DD0) else Color(0xFFD3DCE6),
+                    if (isSelected) Color(0xFF4FD3FF) else Color(0xFFD3DCE6),
                     RoundedCornerShape(999.dp),
                 ),
         )
