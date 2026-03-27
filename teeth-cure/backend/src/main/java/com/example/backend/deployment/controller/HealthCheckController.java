@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/healthcheck")
 public class HealthCheckController {
 
-    @Value("${server.port}")
+    @Value("${server.port:8080}")
     private String port;
 
     @GetMapping
