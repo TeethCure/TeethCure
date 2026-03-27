@@ -47,6 +47,13 @@
                     android:src="@drawable/tongue" />
 
                 <ImageView
+                    android:id="@+id/characterImageView"
+                    android:layout_width="80dp"
+                    android:layout_height="80dp"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter" />
+
+                <ImageView
                     android:id="@+id/upperToothImageView"
                     android:layout_width="match_parent"
                     android:layout_height="220dp"
@@ -56,6 +63,16 @@
                     android:layout_gravity="top"
                     android:scaleType="fitCenter"
                     android:src="@drawable/teeth_open_upper" />
+
+                <FrameLayout
+                    android:id="@+id/midPersistentGermLayer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <FrameLayout
+                    android:id="@+id/midFoamLayer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
 
                 <ImageView
                     android:id="@+id/lowerToothImageView"
@@ -86,13 +103,6 @@
                     android:src="@drawable/teeth_closed" />
             </FrameLayout>
         </FrameLayout>
-
-        <ImageView
-            android:id="@+id/characterImageView"
-            android:layout_width="80dp"
-            android:layout_height="80dp"
-            android:contentDescription="@null"
-            android:scaleType="fitCenter" />
 
         <FrameLayout
             android:id="@+id/persistentGermLayer"

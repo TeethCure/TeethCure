@@ -71,6 +71,8 @@ class BrushingGuideView @JvmOverloads constructor(
     private val characterImageView: ImageView
     private val backPersistentGermLayer: FrameLayout
     private val backFoamLayer: FrameLayout
+    private val midPersistentGermLayer: FrameLayout
+    private val midFoamLayer: FrameLayout
     private val persistentGermLayer: FrameLayout
     private val foamLayer: FrameLayout
     private val temporaryGermView: ImageView
@@ -119,6 +121,8 @@ class BrushingGuideView @JvmOverloads constructor(
         characterImageView = findViewById(R.id.characterImageView)
         backPersistentGermLayer = findViewById(R.id.backPersistentGermLayer)
         backFoamLayer = findViewById(R.id.backFoamLayer)
+        midPersistentGermLayer = findViewById(R.id.midPersistentGermLayer)
+        midFoamLayer = findViewById(R.id.midFoamLayer)
         persistentGermLayer = findViewById(R.id.persistentGermLayer)
         foamLayer = findViewById(R.id.foamLayer)
         temporaryGermView = findViewById(R.id.temporaryGermView)
@@ -478,6 +482,8 @@ class BrushingGuideView @JvmOverloads constructor(
         closedLandingCenters.clear()
         backPersistentGermLayer.removeAllViews()
         backFoamLayer.removeAllViews()
+        midPersistentGermLayer.removeAllViews()
+        midFoamLayer.removeAllViews()
         persistentGermLayer.removeAllViews()
         foamLayer.removeAllViews()
         persistentGermViews.clear()
@@ -518,11 +524,17 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     private fun germLayerForArea(targetArea: TargetArea): FrameLayout {
-        return persistentGermLayer
+        return when (targetArea) {
+            TargetArea.OPEN_LOWER_CENTER_INNER -> midPersistentGermLayer
+            else -> persistentGermLayer
+        }
     }
 
     private fun foamLayerForArea(targetArea: TargetArea): FrameLayout {
-        return foamLayer
+        return when (targetArea) {
+            TargetArea.OPEN_LOWER_CENTER_INNER -> midFoamLayer
+            else -> foamLayer
+        }
     }
 
     private fun updateSceneForToothState(toothState: ToothState) {
@@ -530,6 +542,10 @@ class BrushingGuideView @JvmOverloads constructor(
         val isOpen = toothState == ToothState.OPEN
         openToothContainer.visibility = if (isOpen) View.VISIBLE else View.INVISIBLE
         closedToothContainer.visibility = if (isOpen) View.INVISIBLE else View.VISIBLE
+
+        if (isOpen) {
+            applyOpenLayerOrder()
+        }
 
         if (!isOpen) {
             closedToothContainer.bringToFront()
@@ -558,6 +574,27 @@ class BrushingGuideView @JvmOverloads constructor(
         lowerToothImageView.alpha = sceneSpec.lowerToothAlpha
         closedToothImageView.translationY = dpToPxFloat(sceneSpec.closedToothTranslationYDp)
         closedToothImageView.alpha = sceneSpec.closedToothAlpha
+    }
+
+    private fun applyOpenLayerOrder() {
+        tongueImageView.elevation = dpToPxFloat(8f)
+        tongueImageView.translationZ = dpToPxFloat(8f)
+
+        characterImageView.elevation = dpToPxFloat(16f)
+        characterImageView.translationZ = dpToPxFloat(16f)
+
+        midPersistentGermLayer.elevation = dpToPxFloat(24f)
+        midPersistentGermLayer.translationZ = dpToPxFloat(24f)
+        midFoamLayer.elevation = dpToPxFloat(24f)
+        midFoamLayer.translationZ = dpToPxFloat(24f)
+
+        persistentGermLayer.elevation = dpToPxFloat(28f)
+        persistentGermLayer.translationZ = dpToPxFloat(28f)
+        temporaryGermView.elevation = dpToPxFloat(28f)
+        temporaryGermView.translationZ = dpToPxFloat(28f)
+
+        lowerToothImageView.elevation = dpToPxFloat(32f)
+        lowerToothImageView.translationZ = dpToPxFloat(32f)
     }
 
     private fun updateOverlayVisibilityForToothState(toothState: ToothState) {
@@ -938,10 +975,15 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     private fun bringCharacterToFront() {
-        characterImageView.bringToFront()
-        toothOverlayContainer.bringChildToFront(characterImageView)
-        characterImageView.elevation = dpToPxFloat(20f)
-        characterImageView.translationZ = dpToPxFloat(20f)
+        if (currentToothState == ToothState.OPEN) {
+            characterImageView.elevation = dpToPxFloat(16f)
+            characterImageView.translationZ = dpToPxFloat(16f)
+        } else {
+            characterImageView.bringToFront()
+            toothOverlayContainer.bringChildToFront(characterImageView)
+            characterImageView.elevation = dpToPxFloat(20f)
+            characterImageView.translationZ = dpToPxFloat(20f)
+        }
         characterImageView.invalidate()
     }
 
