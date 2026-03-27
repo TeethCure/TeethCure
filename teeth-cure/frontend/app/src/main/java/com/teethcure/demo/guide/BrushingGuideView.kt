@@ -21,6 +21,7 @@ import coil.load
 import com.teethcure.demo.R
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -58,6 +59,7 @@ class BrushingGuideView @JvmOverloads constructor(
         private const val CLOSED_RIGHT_MAX_X_RATIO = 0.92f
         private const val CLOSED_GERM_MIN_DISTANCE_RATIO = 0.03f
         private const val CLOSED_GERM_MAX_GENERATION_ATTEMPTS = 200
+        private const val OPEN_GERM_MIN_DISTANCE_RATIO = 0.035f
     }
 
     private val germDrawableResIds = listOf(
@@ -87,6 +89,7 @@ class BrushingGuideView @JvmOverloads constructor(
     private val foamViews = mutableMapOf<TargetArea, View>()
     private val visibleLandingCounts = mutableMapOf<TargetArea, Int>()
     private val closedLandingCenters = mutableMapOf<TargetArea, List<Pair<Float, Float>>>()
+    private val openLandingCenters = mutableMapOf<TargetArea, List<Pair<Float, Float>>>()
     private var sessionKey: String? = null
     private var cleaningMissionReported = false
     private var arrowPulseAnimator: ObjectAnimator? = null
@@ -212,8 +215,13 @@ class BrushingGuideView @JvmOverloads constructor(
             checkCleaningMissionCompletion()
             return
         }
+        val nextStep = guideSteps[nextIndex]
+        if (shouldWaitForToothStateCompletion(nextStep)) {
+            currentTargetArea = null
+            return
+        }
         currentStepIndex = nextIndex
-        runStep(guideSteps[nextIndex])
+        runStep(nextStep)
     }
 
     fun runStep(step: GuideStep) {
@@ -322,13 +330,15 @@ class BrushingGuideView @JvmOverloads constructor(
         val clamped = progress.coerceIn(0f, BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD)
         val foamView = foamViews[targetArea] ?: return
         val germViews = persistentGermViews[targetArea].orEmpty()
+        val introducedCount = visibleLandingCounts[targetArea] ?: germViews.size
+        val effectiveVisibleCount = effectiveVisibleGermCount(introducedCount, clamped)
         foamView.visibility = if (clamped > 0f) View.VISIBLE else View.INVISIBLE
         foamView.alpha = 0.18f + (0.72f * clamped)
         foamView.scaleX = 0.65f + (0.55f * clamped)
         foamView.scaleY = 0.65f + (0.55f * clamped)
-        germViews.forEach { germView ->
+        germViews.forEachIndexed { index, germView ->
             germView.alpha = (1f - clamped).coerceAtLeast(0.18f)
-            if (clamped >= BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD) {
+            if (clamped >= BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD || index >= effectiveVisibleCount) {
                 germView.visibility = View.INVISIBLE
             }
         }
@@ -336,6 +346,18 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     fun runRepeatedGermThrows(step: GuideStep, onComplete: () -> Unit) {
+        if (step.toothState == ToothState.OPEN) {
+            val landingCount = landingCentersForArea(step.targetArea).size
+            showPersistentGerm(
+                targetArea = step.targetArea,
+                step = step,
+                visibleLandingCount = landingCount,
+            )
+            temporaryGermView.visibility = View.GONE
+            temporaryGermView.alpha = 0f
+            postDelayed(onComplete, maxOf(step.throwDurationMs, 450L))
+            return
+        }
         runThrowAt(step = step, index = 0, onComplete = onComplete)
     }
 
@@ -382,7 +404,9 @@ class BrushingGuideView @JvmOverloads constructor(
 
     fun onBrushDetected(detectedArea: TargetArea, isValidMotion: Boolean) {
         if (!isValidMotion) return
-        increaseFoamProgress(detectedArea, BrushingGuideDefaults.DEFAULT_FOAM_INCREMENT)
+        val resolvedTarget = resolveBrushTarget(detectedArea)
+        val increment = redirectedBrushIncrement(detectedArea, resolvedTarget)
+        increaseFoamProgress(resolvedTarget, increment)
     }
 
     fun increaseFoamProgress(targetArea: TargetArea, amount: Float) {
@@ -421,6 +445,7 @@ class BrushingGuideView @JvmOverloads constructor(
             }
         }
         checkCleaningMissionCompletion()
+        maybeAdvanceToNextSequence()
     }
 
     fun updateToothState(toothState: ToothState) {
@@ -449,6 +474,68 @@ class BrushingGuideView @JvmOverloads constructor(
             cleaningMissionReported = true
             onCleaningMissionFinished?.invoke(true)
         }
+    }
+
+    private fun maybeAdvanceToNextSequence() {
+        val nextIndex = currentStepIndex + 1
+        if (nextIndex !in guideSteps.indices) return
+        val nextStep = guideSteps[nextIndex]
+        if (!shouldWaitForToothStateCompletion(nextStep)) return
+        if (areIntroducedAreasCompletedForState(currentToothState)) {
+            post { runNextStep() }
+        }
+    }
+
+    private fun shouldWaitForToothStateCompletion(nextStep: GuideStep): Boolean {
+        return currentStepIndex >= 0 &&
+            nextStep.toothState != currentToothState &&
+            !areIntroducedAreasCompletedForState(currentToothState)
+    }
+
+    private fun areIntroducedAreasCompletedForState(toothState: ToothState): Boolean {
+        val matchingAreas = targetAreaStatusMap.values.filter { status ->
+            status.targetArea.toToothState() == toothState && status.hasBeenIntroducedByGuide
+        }
+        return matchingAreas.isNotEmpty() && matchingAreas.all { it.isCompleted }
+    }
+
+    private fun resolveBrushTarget(detectedArea: TargetArea): TargetArea {
+        val detectedStatus = targetAreaStatusMap.getValue(detectedArea)
+        if (!detectedStatus.isCompleted) return detectedArea
+        val redirectedTarget = when (detectedArea) {
+            TargetArea.OPEN_LOWER_LEFT_MOLAR,
+            TargetArea.OPEN_LOWER_RIGHT_MOLAR,
+            -> TargetArea.OPEN_LOWER_CENTER_INNER
+            TargetArea.OPEN_UPPER_LEFT_MOLAR,
+            TargetArea.OPEN_UPPER_RIGHT_MOLAR,
+            -> TargetArea.OPEN_UPPER_CENTER_INNER
+            else -> detectedArea
+        }
+        val redirectedStatus = targetAreaStatusMap.getValue(redirectedTarget)
+        return if (
+            redirectedTarget != detectedArea &&
+            redirectedStatus.hasBeenIntroducedByGuide &&
+            !redirectedStatus.isCompleted
+        ) {
+            redirectedTarget
+        } else {
+            detectedArea
+        }
+    }
+
+    private fun redirectedBrushIncrement(detectedArea: TargetArea, resolvedTarget: TargetArea): Float {
+        if (detectedArea == resolvedTarget) {
+            return BrushingGuideDefaults.DEFAULT_FOAM_INCREMENT
+        }
+        val germCount = landingCentersForArea(resolvedTarget).size.coerceAtLeast(1)
+        return BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD / germCount
+    }
+
+    private fun effectiveVisibleGermCount(introducedCount: Int, progress: Float): Int {
+        if (introducedCount <= 0) return 0
+        if (progress >= BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD) return 0
+        val hiddenCount = floor(progress * introducedCount).toInt().coerceIn(0, introducedCount)
+        return (introducedCount - hiddenCount).coerceAtLeast(1)
     }
 
     fun getSuggestedTargetAreaForZone(zone: LegacyBrushZone): TargetArea? {
@@ -510,6 +597,7 @@ class BrushingGuideView @JvmOverloads constructor(
 
     private fun initialiseOverlayViews() {
         closedLandingCenters.clear()
+        openLandingCenters.clear()
         backPersistentGermLayer.removeAllViews()
         backFoamLayer.removeAllViews()
         midPersistentGermLayer.removeAllViews()
@@ -631,7 +719,8 @@ class BrushingGuideView @JvmOverloads constructor(
         TargetArea.entries.forEach { area ->
             val status = targetAreaStatusMap.getValue(area)
             val isMatchingState = area.toToothState() == toothState
-            val visibleLandingCount = visibleLandingCounts[area] ?: 0
+            val introducedLandingCount = visibleLandingCounts[area] ?: 0
+            val visibleLandingCount = effectiveVisibleGermCount(introducedLandingCount, status.foamProgress)
             persistentGermViews[area]?.forEach { germView ->
                 germView.visibility = View.INVISIBLE
             }
@@ -710,50 +799,60 @@ class BrushingGuideView @JvmOverloads constructor(
                     maxXRatio = CLOSED_LEFT_MAX_X_RATIO,
                 )
             }
-            TargetArea.OPEN_LOWER_RIGHT_MOLAR -> listOf(
-                0.86f to 0.72f,
-                0.82f to 0.76f,
-                0.78f to 0.80f,
-                0.74f to 0.84f,
-                0.82f to 0.86f,
-            )
-            TargetArea.OPEN_LOWER_CENTER_INNER -> listOf(
-                0.66f to 0.87f,
-                0.60f to 0.88f,
-                0.54f to 0.89f,
-                0.48f to 0.89f,
-                0.42f to 0.88f,
-                0.36f to 0.87f,
-            )
-            TargetArea.OPEN_LOWER_LEFT_MOLAR -> listOf(
-                0.26f to 0.84f,
-                0.22f to 0.80f,
-                0.18f to 0.76f,
-                0.14f to 0.72f,
-                0.18f to 0.86f,
-            )
-            TargetArea.OPEN_UPPER_RIGHT_MOLAR -> listOf(
-                0.86f to 0.24f,
-                0.85f to 0.22f,
-                0.78f to 0.20f,
-                0.74f to 0.18f,
-                0.82f to 0.16f,
-            )
-            TargetArea.OPEN_UPPER_CENTER_INNER -> listOf(
-                0.66f to 0.10f,
-                0.60f to 0.09f,
-                0.54f to 0.08f,
-                0.48f to 0.08f,
-                0.42f to 0.09f,
-                0.36f to 0.10f,
-            )
-            TargetArea.OPEN_UPPER_LEFT_MOLAR -> listOf(
-                0.26f to 0.18f,
-                0.22f to 0.22f,
-                0.18f to 0.26f,
-                0.14f to 0.30f,
-                0.18f to 0.14f,
-            )
+            TargetArea.OPEN_LOWER_RIGHT_MOLAR -> openLandingCenters.getOrPut(targetArea) {
+                generateRandomOpenLandingCenters(
+                    count = 10,
+                    minXRatio = 0.70f,
+                    maxXRatio = 0.88f,
+                    minYRatio = 0.70f,
+                    maxYRatio = 0.88f,
+                )
+            }
+            TargetArea.OPEN_LOWER_CENTER_INNER -> openLandingCenters.getOrPut(targetArea) {
+                generateRandomOpenLandingCenters(
+                    count = 12,
+                    minXRatio = 0.34f,
+                    maxXRatio = 0.66f,
+                    minYRatio = 0.85f,
+                    maxYRatio = 0.90f,
+                )
+            }
+            TargetArea.OPEN_LOWER_LEFT_MOLAR -> openLandingCenters.getOrPut(targetArea) {
+                generateRandomOpenLandingCenters(
+                    count = 10,
+                    minXRatio = 0.12f,
+                    maxXRatio = 0.30f,
+                    minYRatio = 0.70f,
+                    maxYRatio = 0.88f,
+                )
+            }
+            TargetArea.OPEN_UPPER_RIGHT_MOLAR -> openLandingCenters.getOrPut(targetArea) {
+                generateRandomOpenLandingCenters(
+                    count = 10,
+                    minXRatio = 0.70f,
+                    maxXRatio = 0.88f,
+                    minYRatio = 0.12f,
+                    maxYRatio = 0.28f,
+                )
+            }
+            TargetArea.OPEN_UPPER_CENTER_INNER -> openLandingCenters.getOrPut(targetArea) {
+                generateRandomOpenLandingCenters(
+                    count = 12,
+                    minXRatio = 0.34f,
+                    maxXRatio = 0.66f,
+                    minYRatio = 0.07f,
+                    maxYRatio = 0.12f,
+                )
+            }
+            TargetArea.OPEN_UPPER_LEFT_MOLAR -> openLandingCenters.getOrPut(targetArea) {
+                generateRandomOpenLandingCenters(
+                    count = 10,
+                    minXRatio = 0.12f,
+                    maxXRatio = 0.30f,
+                    minYRatio = 0.12f,
+                    maxYRatio = 0.28f,
+                )
+            }
         }
     }
 
@@ -1086,6 +1185,32 @@ class BrushingGuideView @JvmOverloads constructor(
             points += selectedPoint ?: (
                 randomRatioBetween(minXRatio, maxXRatio) to
                     randomRatioBetween(CLOSED_GERM_MIN_Y_RATIO, CLOSED_GERM_MAX_Y_RATIO)
+                )
+        }
+        return points
+    }
+
+    private fun generateRandomOpenLandingCenters(
+        count: Int,
+        minXRatio: Float,
+        maxXRatio: Float,
+        minYRatio: Float,
+        maxYRatio: Float,
+    ): List<Pair<Float, Float>> {
+        val points = mutableListOf<Pair<Float, Float>>()
+        repeat(count) {
+            var selectedPoint: Pair<Float, Float>? = null
+            repeat(CLOSED_GERM_MAX_GENERATION_ATTEMPTS) {
+                val candidate = randomRatioBetween(minXRatio, maxXRatio) to
+                    randomRatioBetween(minYRatio, maxYRatio)
+                if (points.none { existing -> existing.isCloseTo(candidate, OPEN_GERM_MIN_DISTANCE_RATIO) }) {
+                    selectedPoint = candidate
+                    return@repeat
+                }
+            }
+            points += selectedPoint ?: (
+                randomRatioBetween(minXRatio, maxXRatio) to
+                    randomRatioBetween(minYRatio, maxYRatio)
                 )
         }
         return points
