@@ -4,6 +4,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -38,6 +39,10 @@ class BrushingGuideView @JvmOverloads constructor(
         private const val ARROW_PULSE_MIN_SCALE = 0.92f
         private const val ARROW_PULSE_MAX_SCALE = 1.12f
         private const val ARROW_PULSE_DURATION_MS = 650L
+        private const val LOWER_INNER_ARROW_WIDTH_RATIO = 0.15f
+        private const val LOWER_INNER_ARROW_HEIGHT_RATIO = 0.12f
+        private const val LOWER_INNER_ARROW_X_RATIO = 0.50f
+        private const val LOWER_INNER_ARROW_DRAW_DURATION_MS = 720L
         private const val CLOSED_ARROW_POSITION_DURATION_MS = 3000L
         private const val CLOSED_ARROW_TRANSITION_GAP_MS = 180L
         private const val CLOSED_ARROW_BLINK_DURATION_MS = 320L
@@ -64,6 +69,7 @@ class BrushingGuideView @JvmOverloads constructor(
     private val closedToothImageView: ImageView
     private val tongueImageView: ImageView
     private val lowerToothImageView: ImageView
+    private val lowerInnerArrowView: LowerInnerArrowView
     private val openToothContainer: FrameLayout
     private val closedToothContainer: FrameLayout
     private val toothBackOverlayContainer: FrameLayout
@@ -84,6 +90,7 @@ class BrushingGuideView @JvmOverloads constructor(
     private var sessionKey: String? = null
     private var cleaningMissionReported = false
     private var arrowPulseAnimator: ObjectAnimator? = null
+    private var lowerInnerArrowAnimator: ValueAnimator? = null
     private var closedArrowFrameRunnable: Runnable? = null
     private var closedArrowBlinkAnimator: ObjectAnimator? = null
     private var isClosedArrowSequenceRunning = false
@@ -114,6 +121,7 @@ class BrushingGuideView @JvmOverloads constructor(
         closedToothImageView = findViewById(R.id.closedToothImageView)
         tongueImageView = findViewById(R.id.tongueImageView)
         lowerToothImageView = findViewById(R.id.lowerToothImageView)
+        lowerInnerArrowView = findViewById(R.id.lowerInnerArrowView)
         openToothContainer = findViewById(R.id.openToothContainer)
         closedToothContainer = findViewById(R.id.closedToothContainer)
         toothBackOverlayContainer = findViewById(R.id.toothBackOverlayContainer)
@@ -127,6 +135,8 @@ class BrushingGuideView @JvmOverloads constructor(
         foamLayer = findViewById(R.id.foamLayer)
         temporaryGermView = findViewById(R.id.temporaryGermView)
         arrowImageView = findViewById(R.id.arrowImageView)
+        lowerInnerArrowView.elevation = dpToPxFloat(31f)
+        lowerInnerArrowView.translationZ = dpToPxFloat(31f)
         arrowImageView.elevation = dpToPxFloat(32f)
         arrowImageView.translationZ = dpToPxFloat(32f)
         temporaryGermView.elevation = dpToPxFloat(24f)
@@ -174,12 +184,16 @@ class BrushingGuideView @JvmOverloads constructor(
         temporaryGermView.animate().cancel()
         arrowImageView.animate().cancel()
         arrowPulseAnimator?.cancel()
+        lowerInnerArrowAnimator?.cancel()
         stopClosedArrowBlink()
         stopClosedArrowPulse()
         arrowImageView.visibility = View.GONE
         arrowImageView.alpha = 0f
         arrowImageView.scaleX = 1f
         arrowImageView.scaleY = 1f
+        lowerInnerArrowView.visibility = View.GONE
+        lowerInnerArrowView.alpha = 0f
+        lowerInnerArrowView.drawProgress = 0f
         temporaryGermView.visibility = View.GONE
         temporaryGermView.alpha = 0f
         initialiseOverlayViews()
@@ -216,8 +230,20 @@ class BrushingGuideView @JvmOverloads constructor(
     fun showArrow(step: GuideStep) {
         arrowPulseAnimator?.cancel()
         arrowImageView.animate().cancel()
+        lowerInnerArrowAnimator?.cancel()
         stopClosedArrowBlink()
         stopClosedArrowPulse()
+        val useLowerInnerArrow = shouldUseLowerInnerArrow(step)
+        Log.d(
+            ARROW_DEBUG_TAG,
+            "showArrow target=${step.targetArea} state=${step.toothState} useLowerInnerArrow=$useLowerInnerArrow",
+        )
+        if (useLowerInnerArrow) {
+            arrowImageView.visibility = View.GONE
+            arrowImageView.alpha = 0f
+            showLowerInnerArrow()
+            return
+        }
         arrowImageView.visibility = View.VISIBLE
         arrowImageView.alpha = 1f
         arrowImageView.scaleX = 1f
@@ -246,6 +272,10 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     fun hideArrow(onHidden: (() -> Unit)? = null) {
+        if (lowerInnerArrowView.visibility == View.VISIBLE) {
+            hideLowerInnerArrow(onHidden)
+            return
+        }
         arrowPulseAnimator?.cancel()
         arrowImageView.animate().cancel()
         stopClosedArrowBlink()
@@ -752,6 +782,52 @@ class BrushingGuideView @JvmOverloads constructor(
         }
     }
 
+    private fun showLowerInnerArrow() {
+        if (toothOverlayContainer.width == 0 || toothOverlayContainer.height == 0) {
+            toothOverlayContainer.doOnLayout { showLowerInnerArrow() }
+            return
+        }
+        lowerInnerArrowAnimator?.cancel()
+        lowerInnerArrowView.animate().cancel()
+        placeLowerInnerArrow(
+            LOWER_INNER_ARROW_X_RATIO,
+            LOWER_INNER_ARROW_WIDTH_RATIO,
+            LOWER_INNER_ARROW_HEIGHT_RATIO,
+        )
+        lowerInnerArrowView.visibility = View.VISIBLE
+        lowerInnerArrowView.alpha = 1f
+        lowerInnerArrowView.drawProgress = 0f
+        lowerInnerArrowView.bringToFront()
+        logLowerInnerArrowState("showLowerInnerArrow-beforeAnim")
+        lowerInnerArrowView.post {
+            logLowerInnerArrowState("showLowerInnerArrow-afterLayout")
+        }
+        lowerInnerArrowAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = LOWER_INNER_ARROW_DRAW_DURATION_MS
+            interpolator = AccelerateDecelerateInterpolator()
+            addUpdateListener { animator ->
+                lowerInnerArrowView.drawProgress = animator.animatedValue as Float
+            }
+            start()
+        }
+    }
+
+    private fun hideLowerInnerArrow(onHidden: (() -> Unit)? = null) {
+        lowerInnerArrowAnimator?.cancel()
+        lowerInnerArrowView.animate().cancel()
+        lowerInnerArrowView.animate()
+            .alpha(0f)
+            .setDuration(120L)
+            .withEndAction {
+                lowerInnerArrowView.visibility = View.GONE
+                lowerInnerArrowView.alpha = 0f
+                lowerInnerArrowView.drawProgress = 0f
+                logLowerInnerArrowState("hideLowerInnerArrow-end")
+                onHidden?.invoke()
+            }
+            .start()
+    }
+
     private fun showClosedArrowForStep(
         step: GuideStep,
         completedThrowCount: Int,
@@ -802,6 +878,63 @@ class BrushingGuideView @JvmOverloads constructor(
     private fun stopClosedArrowPulse() {
         closedArrowBlinkAnimator?.cancel()
         closedArrowBlinkAnimator = null
+    }
+
+    private fun shouldUseLowerInnerArrow(step: GuideStep): Boolean {
+        return step.toothState == ToothState.OPEN &&
+            (
+                step.targetArea == TargetArea.OPEN_LOWER_CENTER_INNER ||
+                    step.targetArea.name == "OPEN_LOWER_CENTER_INNER" ||
+                    step.id == 2
+                )
+    }
+
+    private fun logLowerInnerArrowState(phase: String) {
+        Log.d(
+            ARROW_DEBUG_TAG,
+            "$phase lowerInner vis=${lowerInnerArrowView.visibility} alpha=${lowerInnerArrowView.alpha} " +
+                "progress=${lowerInnerArrowView.drawProgress} x=${lowerInnerArrowView.x} y=${lowerInnerArrowView.y} " +
+                "w=${lowerInnerArrowView.width} h=${lowerInnerArrowView.height} " +
+                "measured=${lowerInnerArrowView.measuredWidth}x${lowerInnerArrowView.measuredHeight} " +
+                "layoutParams=${lowerInnerArrowView.layoutParams?.width}x${lowerInnerArrowView.layoutParams?.height} " +
+                "overlay=${toothOverlayContainer.width}x${toothOverlayContainer.height}",
+        )
+    }
+
+    private fun placeLowerInnerArrow(
+        xRatio: Float,
+        widthRatio: Float,
+        heightRatio: Float,
+    ) {
+        val width = (toothOverlayContainer.width * widthRatio).roundToInt().coerceAtLeast(dpToPx(18))
+        val height = (toothOverlayContainer.height * heightRatio).roundToInt().coerceAtLeast(dpToPx(36))
+        val landingCenters = landingCentersForArea(TargetArea.OPEN_LOWER_CENTER_INNER)
+        val averageLandingCenter = landingCenters.averageCenter()
+        val maxLeft = (toothOverlayContainer.width - width).coerceAtLeast(0)
+        val left = (ratioToX(xRatio) - (width / 2f)).roundToInt().coerceIn(0, maxLeft)
+        val lowerToothBottom = (lowerToothImageView.y + lowerToothImageView.height).roundToInt()
+        val maxTop = (toothOverlayContainer.height - height).coerceAtLeast(0)
+        val visibleLift = dpToPx(20)
+        val top = (lowerToothBottom - height - visibleLift).coerceIn(0, maxTop)
+        lowerInnerArrowView.layoutParams = FrameLayout.LayoutParams(width, height).apply {
+            gravity = Gravity.TOP or Gravity.START
+            leftMargin = left
+            topMargin = top
+        }
+        lowerInnerArrowView.measure(
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+        )
+        lowerInnerArrowView.layout(left, top, left + width, top + height)
+        lowerInnerArrowView.x = left.toFloat()
+        lowerInnerArrowView.y = top.toFloat()
+        Log.d(
+            ARROW_DEBUG_TAG,
+            "placeLowerInnerArrow left=$left top=$top width=$width height=$height " +
+                "landingCenter=${averageLandingCenter.first.roundToInt()}x${averageLandingCenter.second.roundToInt()} " +
+                "lowerTooth(y=${lowerToothImageView.y}, h=${lowerToothImageView.height}, ty=${lowerToothImageView.translationY}) " +
+                "overlay=${toothOverlayContainer.width}x${toothOverlayContainer.height}",
+        )
     }
 
     private fun maybeUpdateClosedArrowForProgress(
