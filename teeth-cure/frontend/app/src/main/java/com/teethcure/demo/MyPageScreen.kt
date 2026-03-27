@@ -93,16 +93,15 @@ private data class MyPageColors(
 
 @Composable
 private fun rememberMyPageColors(): MyPageColors {
-    val scheme = MaterialTheme.colorScheme
-    return remember(scheme) {
+    return remember {
         MyPageColors(
-            pageBackground = scheme.background,
-            card = scheme.surface,
-            primaryText = scheme.onSurface,
-            secondaryText = scheme.onSurfaceVariant,
-            subtleBorder = scheme.outline.copy(alpha = 0.22f),
-            calendarCell = Color(0xFFF1F3F8),
-            calendarCellBorder = Color(0xFFD7DCEA),
+            pageBackground = Color(0xFFEAF4FF),
+            card = Color.White.copy(alpha = 0.9f),
+            primaryText = Color(0xFF16324F),
+            secondaryText = Color(0xFF5C7792),
+            subtleBorder = Color(0xFFE2F6FF),
+            calendarCell = Color(0xFFEAF4FF),
+            calendarCellBorder = Color.Transparent,
             calendarPhotoPlaceholder = Color(0xFFD7E6F7),
         )
     }
@@ -144,10 +143,14 @@ fun MyPageScreen(
     val density = LocalDensity.current
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.pageBackground),
+        modifier = Modifier.fillMaxSize()
     ) {
+        Image(
+            painter = painterResource(id = R.drawable.main_bg),
+            contentDescription = "배경",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -159,7 +162,11 @@ fun MyPageScreen(
             Spacer(modifier = Modifier.height(18.dp))
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(colors.card)
+                    .padding(20.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -202,8 +209,27 @@ fun MyPageScreen(
                     }
                 }
 
-                // 아이콘 버튼 + 이름 + 생일
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // 이름 | 생년월일 + 아이콘 버튼
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = profileName.ifBlank { "이름 없음" },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.primaryText,
+                        )
+                        Text(
+                            text = "  |  ",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Light,
+                            color = colors.secondaryText,
+                        )
+                        Text(
+                            text = formatBirthDateLabel(birthDate),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.secondaryText,
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SmallIconButton(colors = colors, onClick = onOpenGallery) {
                             Icon(
@@ -222,17 +248,6 @@ fun MyPageScreen(
                             )
                         }
                     }
-                    Text(
-                        text = profileName.ifBlank { "이름 없음" },
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.primaryText,
-                    )
-                    Text(
-                        text = formatBirthDateLabel(birthDate),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.secondaryText,
-                    )
                 }
             }
 
@@ -246,9 +261,10 @@ fun MyPageScreen(
             ) {
                 Text(
                     text = "${currentMonth.year}.${currentMonth.monthValue.toString().padStart(2, '0')}",
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = colors.primaryText,
+                    fontSize = 28.sp,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
                 Spacer(modifier = Modifier.height(16.dp))
@@ -404,13 +420,19 @@ fun SettingsScreen(
 ) {
     val colors = rememberMyPageColors()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.pageBackground)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(id = R.drawable.main_bg),
+            contentDescription = "배경",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
         BackArrowButton(onClick = onBack, colors = colors)
         Spacer(modifier = Modifier.height(16.dp))
         Text(
@@ -436,6 +458,7 @@ fun SettingsScreen(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -445,13 +468,19 @@ fun GalleryScreen(
 ) {
     val colors = rememberMyPageColors()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.pageBackground)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(id = R.drawable.main_bg),
+            contentDescription = "배경",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
         BackArrowButton(onClick = onBack, colors = colors)
         Spacer(modifier = Modifier.height(16.dp))
         Text(
@@ -502,6 +531,7 @@ fun GalleryScreen(
                 )
             }
         }
+    }
     }
 }
 
@@ -566,10 +596,10 @@ private fun SmallIconButton(
 ) {
     Box(
         modifier = Modifier
-            .size(40.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .size(44.dp)
+            .clip(RoundedCornerShape(16.dp))
             .background(colors.card)
-            .border(1.dp, colors.subtleBorder, RoundedCornerShape(12.dp))
+            .border(2.5.dp, colors.subtleBorder, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -579,21 +609,13 @@ private fun SmallIconButton(
 
 @Composable
 private fun BackArrowButton(onClick: () -> Unit, colors: MyPageColors) {
-    Box(
+    Image(
+        painter = painterResource(id = R.drawable.back),
+        contentDescription = "뒤로가기",
         modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(colors.card)
-            .border(1.dp, colors.subtleBorder, CircleShape)
+            .size(36.dp)
             .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            painter = painterResource(id = R.drawable.back),
-            contentDescription = "뒤로가기",
-            modifier = Modifier.size(24.dp),
-        )
-    }
+    )
 }
 
 @Composable
@@ -605,10 +627,10 @@ private fun CalendarGrid(days: List<CalendarDayUiModel>, colors: MyPageColors) {
                 Box(modifier = Modifier.weight(1f).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = colors.secondaryText,
-                        fontSize = 11.sp,
+                        fontSize = 15.sp,
                     )
                 }
             }
