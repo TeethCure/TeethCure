@@ -184,9 +184,6 @@ class TeethCureViewModel(
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     init {
-        loadProfiles()
-        loadCharacters()
-        // 로그인 후 프로필 로드를 수행합니다.
         val savedAccessToken = accessTokenRepository.getAccessToken()
         profileRepository.updateAccessToken(savedAccessToken)
         characterRepository.updateAccessToken(savedAccessToken)
@@ -198,10 +195,9 @@ class TeethCureViewModel(
                     accessToken = savedAccessToken,
                 )
             }
-            loadProfiles()
-            loadCharacters()
         }
-
+        loadProfiles()
+        loadCharacters()
     }
 
     constructor(application: Application) : this(
@@ -484,7 +480,7 @@ class TeethCureViewModel(
 
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { profileRepository.signup(userId = userId, password = password) }
-                .onSuccess { signupResponse ->
+                .onSuccess { _ ->
                     _uiState.update {
                         it.copy(
                             authMode = AuthMode.LOGIN,
@@ -495,11 +491,8 @@ class TeethCureViewModel(
                             signupPassword = "",
                             signupPasswordConfirm = "",
                             signupErrorMessage = null,
-                            signupSuccessMessage = "회원가입이 완료되었습니다. 계정 ID: ${signupResponse.accountId}",
+                            signupSuccessMessage = "회원가입이 완료되었습니다. 로그인해 주세요.",
                         )
-                    }
-                    _uiState.update {
-                        it.copy(signupSuccessMessage = "회원가입이 완료되었습니다. 로그인해 주세요.")
                     }
                 }
                 .onFailure { throwable ->
@@ -515,6 +508,7 @@ class TeethCureViewModel(
 
     fun logout() {
         profileRepository.updateAccessToken(null)
+        characterRepository.updateAccessToken(null)
         accessTokenRepository.clearAccessToken()
         _uiState.update {
             AppUiState(

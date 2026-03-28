@@ -38,13 +38,13 @@ class ProfileRepository(
                     )
                 }
 
-                parseProfiles(responseBody).ifEmpty { mockProfiles() }
+                parseProfiles(responseBody)
             } finally {
                 connection.disconnect()
             }
         }.getOrElse { e ->
-            android.util.Log.e("ProfileRepo", "fetchProfiles 실패, mock 반환: ${e.message}", e)
-            mockProfiles()
+            android.util.Log.e("ProfileRepo", "fetchProfiles 실패: ${e.message}", e)
+            emptyList()
         }
     }
 
@@ -251,18 +251,4 @@ class ProfileRepository(
         return JSONArray()
     }
 
-    private fun mockProfiles(): List<ProfileSummary> {
-        return listOf(
-            ProfileSummary(
-                id = 1L,
-                name = "\uBBFC\uC9C0",
-                birthDate = "2018-05-12",
-            ),
-            ProfileSummary(
-                id = 2L,
-                name = "\uC900\uD638",
-                birthDate = "2020-09-03",
-            ),
-        )
-    }
 }
