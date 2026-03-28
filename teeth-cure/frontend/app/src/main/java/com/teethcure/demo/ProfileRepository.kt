@@ -18,10 +18,12 @@ class ProfileRepository(
     private var accessToken: String? = null
 
     fun updateAccessToken(token: String?) {
+        android.util.Log.d("ProfileRepo", "updateAccessToken: ${if (token.isNullOrBlank()) "없음(null/빈값)" else "설정됨(길이=${token.length})"}")
         accessToken = token
     }
 
     fun fetchProfiles(): List<ProfileSummary> {
+        android.util.Log.d("ProfileRepo", "fetchProfiles 호출 - token 존재: ${!accessToken.isNullOrBlank()}")
         return runCatching {
             val endpoint = URL("${baseUrl.trimEnd('/')}/api/profiles")
             val connection = openJsonConnection(endpoint, "GET")
@@ -40,7 +42,8 @@ class ProfileRepository(
             } finally {
                 connection.disconnect()
             }
-        }.getOrElse {
+        }.getOrElse { e ->
+            android.util.Log.e("ProfileRepo", "fetchProfiles 실패, mock 반환: ${e.message}", e)
             mockProfiles()
         }
     }
