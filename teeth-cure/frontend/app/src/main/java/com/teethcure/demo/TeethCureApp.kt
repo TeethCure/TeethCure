@@ -510,7 +510,7 @@ private fun MainScreen(
                         model = mainCharacter.imageUrl.toImageModel(),
                         contentDescription = mainCharacter.name,
                         modifier = Modifier
-                            .fillMaxWidth(0.72f)
+                            .fillMaxWidth(0.80f)
                             .aspectRatio(1f)
                             .offset(y = bounceOffset.dp),
                         contentScale = ContentScale.Fit,
