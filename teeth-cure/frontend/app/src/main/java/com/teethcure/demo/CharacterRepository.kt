@@ -123,10 +123,10 @@ class CharacterRepository(
         }
 
         val payload = JSONObject()
-            .put("profileId", profileId.toString())
-            .put("characterId", characterId.toString())
-            .put("durationSec", durationSec.toString())
-            .put("purificationPercent", purificationPercent.toString())
+            .put("profileId", profileId)
+            .put("characterId", characterId)
+            .put("durationSec", durationSec)
+            .put("purificationPercent", purificationPercent)
             .toString()
 
         try {

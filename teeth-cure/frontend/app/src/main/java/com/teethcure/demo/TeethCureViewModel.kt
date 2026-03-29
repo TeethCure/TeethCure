@@ -14,8 +14,14 @@ import kotlinx.coroutines.launch
 enum class MouthZone { LEFT, CENTER, RIGHT }
 
 sealed class BrushingResult {
-    data class Success(val unlockedCharacterId: Long) : BrushingResult()
+    data class Success(val unlockedCharacterId: Long?) : BrushingResult()
     object Failure : BrushingResult()
+}
+
+sealed class PhotoFlowState {
+    object Idle : PhotoFlowState()
+    data class Story(val character: CharacterInfo, val videoUrl: String?) : PhotoFlowState()
+    data class Camera(val character: CharacterInfo) : PhotoFlowState()
 }
 
 enum class AppTab(val label: String) {
@@ -99,6 +105,7 @@ data class AppUiState(
     val signupSuccessMessage: String? = null,
     val accessToken: String? = null,
     val mainCharacterUpdateMessage: String? = null,
+    val photoFlow: PhotoFlowState = PhotoFlowState.Idle,
 ) {
     val mainCharacter: CharacterInfo?
         get() = characterCatalog.characters.firstOrNull { it.characterId == selectedMainCharacterId }
@@ -784,6 +791,7 @@ class TeethCureViewModel(
     private fun submitBrushingResult(state: AppUiState, brushing: BrushingState) {
         val profileId = state.selectedProfile?.id ?: return
         val targetCharacterId = brushing.targetCharacterId
+        android.util.Log.d("BrushingSubmit", "전송: profileId=$profileId, targetCharacterId=$targetCharacterId, elapsedSec=${brushing.elapsedSec}, complete=${brushing.complete}")
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val response = characterRepository.submitBrushingResult(
@@ -792,14 +800,24 @@ class TeethCureViewModel(
                     durationSec = brushing.elapsedSec,
                     purificationPercent = if (brushing.complete) 100 else 0,
                 )
-                // 서버가 rewardAvailable: true를 반환할 때만 캐릭터 해금 - API 명세 따름
-                if (response.rewardAvailable) {
-                    _uiState.update {
-                        it.copy(unlockedCharacterIds = it.unlockedCharacterIds + targetCharacterId)
-                    }
+                android.util.Log.d("BrushingSubmit", "응답: succeed=${response.succeed}, rewardAvailable=${response.rewardAvailable}")
+                // TODO: 검증 완료 후 response.rewardAvailable 조건으로 교체
+                _uiState.update { state ->
+                    val updatedUnlocked = state.unlockedCharacterIds + targetCharacterId
+                    val updatedPending = if (state.pendingBrushingResult is BrushingResult.Success) {
+                        (state.pendingBrushingResult as BrushingResult.Success).copy(unlockedCharacterId = targetCharacterId)
+                    } else state.pendingBrushingResult
+                    val updatedResult = if (state.brushingResult is BrushingResult.Success) {
+                        (state.brushingResult as BrushingResult.Success).copy(unlockedCharacterId = targetCharacterId)
+                    } else state.brushingResult
+                    state.copy(
+                        unlockedCharacterIds = updatedUnlocked,
+                        pendingBrushingResult = updatedPending,
+                        brushingResult = updatedResult,
+                    )
                 }
-            } catch (_: Exception) {
-                // 전송 실패 시 무시
+            } catch (e: Exception) {
+                android.util.Log.e("BrushingSubmit", "전송 실패: ${e.message}", e)
             }
         }
     }
@@ -850,6 +868,30 @@ class TeethCureViewModel(
         }
     }
 
+    // 포토 플로우: 성공 화면 → 스토리 → 카메라
+    fun startPhotoFlow(character: CharacterInfo) {
+        val profileId = _uiState.value.selectedProfile?.id ?: return
+        _uiState.update { it.copy(brushingResult = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val videoUrl = runCatching {
+                characterRepository.fetchCharacterCollectionDetail(profileId, character.characterId)
+                    .characterStoryVideoUrl
+            }.getOrNull()
+            _uiState.update {
+                it.copy(photoFlow = PhotoFlowState.Story(character = character, videoUrl = videoUrl))
+            }
+        }
+    }
+
+    fun proceedToPhotoCamera() {
+        val story = _uiState.value.photoFlow as? PhotoFlowState.Story ?: return
+        _uiState.update { it.copy(photoFlow = PhotoFlowState.Camera(story.character)) }
+    }
+
+    fun finishPhotoFlow() {
+        _uiState.update { it.copy(photoFlow = PhotoFlowState.Idle, selectedTab = AppTab.MyPage) }
+    }
+
     fun resetMainCharacterUpdateMessage() {
         _uiState.update { it.copy(mainCharacterUpdateMessage = null) }
     }
@@ -863,7 +905,7 @@ class TeethCureViewModel(
                 targetCharacterId = state.selectedMainCharacterId,
             ),
             brushingResult = BrushingResult.Success(
-                unlockedCharacterId = brushing.targetCharacterId,
+                unlockedCharacterId = null,
             ),
         )
     }
