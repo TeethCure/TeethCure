@@ -25,6 +25,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -477,23 +478,23 @@ private fun MainScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset(y = (-30).dp),
+                .offset(y = (-55).dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .padding(bottom = 16.dp)
-                    .clip(SpeechBubbleShape(cornerRadius = 100.dp, tailWidth = 36.dp, tailHeight = 28.dp))
+                    .padding(bottom = 12.dp)
+                    .clip(SpeechBubbleShape(cornerRadius = 80.dp, tailWidth = 28.dp, tailHeight = 22.dp))
                     .background(Color.White)
-                    .border(4.dp, Color(0xFFFFF4DE), SpeechBubbleShape(cornerRadius = 100.dp, tailWidth = 36.dp, tailHeight = 28.dp))
-                    .padding(start = 64.dp, end = 64.dp, top = 56.dp, bottom = 84.dp),
+                    .border(3.dp, Color(0xFFFFF4DE), SpeechBubbleShape(cornerRadius = 80.dp, tailWidth = 28.dp, tailHeight = 22.dp))
+                    .padding(start = 50.dp, end = 50.dp, top = 45.dp, bottom = 68.dp),
                 contentAlignment = Alignment.Center
             ) {
                 val userName = uiState.selectedProfile?.name ?: "친구"
                 Text(
                     text = "${userName}, 안녕?",
                     style = MaterialTheme.typography.headlineLarge,
-                    fontSize = 36.sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF16324F),
                 )
@@ -501,7 +502,7 @@ private fun MainScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 260.dp),
+                    .heightIn(min = 210.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 if (mainCharacter != null) {
@@ -509,7 +510,7 @@ private fun MainScreen(
                         model = mainCharacter.imageUrl.toImageModel(),
                         contentDescription = mainCharacter.name,
                         modifier = Modifier
-                            .fillMaxWidth(0.9f)
+                            .fillMaxWidth(0.72f)
                             .aspectRatio(1f)
                             .offset(y = bounceOffset.dp),
                         contentScale = ContentScale.Fit,
@@ -568,7 +569,7 @@ private fun MainScreen(
                     onClick = onOpenWorldMap,
                     modifier = Modifier
                         .weight(1f)
-                        .height(60.dp),
+                        .height(68.dp),
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFFFA1DB),
@@ -589,7 +590,7 @@ private fun MainScreen(
                     onClick = onOpenCollection,
                     modifier = Modifier
                         .weight(1f)
-                        .height(60.dp),
+                        .height(68.dp),
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFFFA1DB),
