@@ -410,13 +410,13 @@ class BrushingGuideView @JvmOverloads constructor(
     fun runRepeatedGermThrows(step: GuideStep, onComplete: () -> Unit) {
         if (step.toothState == ToothState.CLOSED) {
             showAllClosedPersistentGerms()
-        } else {
-            showOpenPersistentGermsFor(step.targetArea)
+            temporaryGermView.animate().cancel()
+            temporaryGermView.visibility = View.GONE
+            temporaryGermView.alpha = 0f
+            postDelayed(onComplete, maxOf(step.throwDurationMs, 450L))
+            return
         }
-        temporaryGermView.animate().cancel()
-        temporaryGermView.visibility = View.GONE
-        temporaryGermView.alpha = 0f
-        postDelayed(onComplete, maxOf(step.throwDurationMs, 450L))
+        introduceOpenPersistentGermsFor(step, onComplete)
     }
 
     private fun showAllClosedPersistentGerms() {
@@ -440,24 +440,58 @@ class BrushingGuideView @JvmOverloads constructor(
         }
     }
 
-    private fun showOpenPersistentGermsFor(targetArea: TargetArea) {
-        val openAreas = if (targetArea.isOpenCenterArea()) {
+    private fun introduceOpenPersistentGermsFor(step: GuideStep, onComplete: () -> Unit) {
+        temporaryGermView.animate().cancel()
+        temporaryGermView.visibility = View.GONE
+        temporaryGermView.alpha = 0f
+        val openAreas = if (step.targetArea.isOpenCenterArea()) {
             openCenterAreas()
         } else {
             openSideAreas()
         }
-        val alreadyIntroduced = openAreas.all { area ->
+        val pendingAreas = openAreas.filterNot { area ->
             targetAreaStatusMap.getValue(area).hasBeenIntroducedByGuide
         }
-        if (alreadyIntroduced) return
+        if (pendingAreas.isEmpty()) {
+            postDelayed(onComplete, maxOf(step.throwDurationMs, 450L))
+            return
+        }
+        runOpenAreaThrowSequence(
+            targetAreas = pendingAreas,
+            index = 0,
+            onComplete = onComplete,
+        )
+    }
 
-        openAreas.forEach { area ->
-            val landingCount = landingCentersForArea(area).size
-            val stepForArea = guideSteps.firstOrNull { it.targetArea == area }
-            showPersistentGerm(
-                targetArea = area,
-                step = stepForArea,
-                visibleLandingCount = landingCount,
+    private fun runOpenAreaThrowSequence(
+        targetAreas: List<TargetArea>,
+        index: Int,
+        onComplete: () -> Unit,
+    ) {
+        if (index >= targetAreas.size) {
+            postDelayed(onComplete, 150L)
+            return
+        }
+        val targetArea = targetAreas[index]
+        val stepForArea = guideSteps.firstOrNull { it.targetArea == targetArea }
+        if (stepForArea == null) {
+            runOpenAreaThrowSequence(
+                targetAreas = targetAreas,
+                index = index + 1,
+                onComplete = onComplete,
+            )
+            return
+        }
+        runThrowAt(stepForArea, index = 0) {
+            postDelayed(
+                {
+                    runOpenAreaThrowSequence(
+                        targetAreas = targetAreas,
+                        index = index + 1,
+                        onComplete = onComplete,
+                    )
+                },
+                90L,
             )
         }
     }
