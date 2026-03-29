@@ -523,6 +523,25 @@ class TeethCureViewModel(
         }
     }
 
+    fun updateProfile(name: String, birthDate: String, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val updated = profileRepository.updateProfile(name, birthDate)
+                _uiState.update { state ->
+                    state.copy(
+                        selectedProfile = state.selectedProfile?.copy(
+                            name = updated.name,
+                            birthDate = updated.birthDate,
+                        ),
+                    )
+                }
+                onResult(true, "프로필이 수정되었습니다.")
+            } catch (e: Exception) {
+                onResult(false, e.message ?: "프로필 수정에 실패했습니다.")
+            }
+        }
+    }
+
     fun selectProfile(profile: ProfileSummary) {
         val initialInstructionPage =
             if (instructionPreferenceRepository.shouldShowInstructions(profile.id)) 0 else null

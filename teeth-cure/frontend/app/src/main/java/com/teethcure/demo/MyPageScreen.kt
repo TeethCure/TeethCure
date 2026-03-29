@@ -35,15 +35,32 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.SyncAlt
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Alignment
@@ -413,12 +430,50 @@ fun MyPageScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
     onLogout: () -> Unit,
+    currentName: String = "",
+    currentBirthDate: String? = null,
+    onSaveProfile: (name: String, birthDate: String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _, _ -> },
 ) {
     val colors = rememberMyPageColors()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    var name by remember(currentName) { mutableStateOf(currentName) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
+
+    // Parse initial birthDate to millis for DatePicker
+    val initialMillis = remember(currentBirthDate) {
+        if (currentBirthDate.isNullOrBlank()) null
+        else runCatching {
+            SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(currentBirthDate)?.time
+        }.getOrNull()
+    }
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+    val selectedBirthDate = remember(datePickerState.selectedDateMillis) {
+        datePickerState.selectedDateMillis?.let {
+            SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(it))
+        } ?: currentBirthDate.orEmpty()
+    }
+
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("확인") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("취소") }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Image(
@@ -433,31 +488,127 @@ fun SettingsScreen(
                 .statusBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
-        BackArrowButton(onClick = onBack, colors = colors)
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "설정",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.ExtraBold,
-            color = colors.primaryText,
-        )
-        Spacer(modifier = Modifier.height(24.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.card)
-                .clickable(onClick = onLogout)
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-        ) {
-            Text(
-                text = "로그아웃",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFE53935),
-            )
+            Column {
+                BackArrowButton(onClick = onBack, colors = colors)
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = "프로필 수정",
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.primaryText,
+                    fontSize = 32.sp,
+                )
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // Form Card
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colors.card)
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    // 이름 필드
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("이름") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF5CC8FF),
+                            focusedLabelColor = Color(0xFF5CC8FF),
+                            cursorColor = Color(0xFF5CC8FF),
+                            unfocusedBorderColor = colors.subtleBorder,
+                            unfocusedLabelColor = colors.secondaryText,
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+
+                    // 생년월일 필드 (DatePicker 트리거)
+                    OutlinedTextField(
+                        value = selectedBirthDate,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("생년월일") },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.CalendarMonth,
+                                contentDescription = "날짜 선택",
+                                tint = Color(0xFF5CC8FF),
+                                modifier = Modifier.clickable { showDatePicker = true },
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showDatePicker = true },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF5CC8FF),
+                            focusedLabelColor = Color(0xFF5CC8FF),
+                            unfocusedBorderColor = colors.subtleBorder,
+                            unfocusedLabelColor = colors.secondaryText,
+                            disabledBorderColor = colors.subtleBorder,
+                            disabledLabelColor = colors.secondaryText,
+                            disabledTextColor = colors.primaryText,
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        enabled = false,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // 확인 버튼
+                Button(
+                    onClick = {
+                        if (!isSaving && name.isNotBlank() && selectedBirthDate.isNotBlank()) {
+                            isSaving = true
+                            onSaveProfile(name, selectedBirthDate) { success, message ->
+                                isSaving = false
+                                scope.launch { snackbarHostState.showSnackbar(message) }
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .clip(RoundedCornerShape(28.dp)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF5CC8FF),
+                    ),
+                    shape = RoundedCornerShape(28.dp),
+                ) {
+                    Text(
+                        text = if (isSaving) "저장 중..." else "확인",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 로그아웃 버튼 (확인 버튼 바로 아래)
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "로그아웃",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 13.sp,
+                    color = Color(0xFFFF7A7A),
+                    modifier = Modifier.clickable(onClick = onLogout),
+                )
+            }
         }
-    }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 }
 

@@ -272,6 +272,9 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                     SettingsScreen(
                                         onBack = { myPageDestination = MyPageDestination.Overview },
                                         onLogout = viewModel::logout,
+                                        currentName = uiState.selectedProfile?.name.orEmpty(),
+                                        currentBirthDate = uiState.selectedProfile?.birthDate,
+                                        onSaveProfile = viewModel::updateProfile,
                                     )
                                 }
                                 else -> {
