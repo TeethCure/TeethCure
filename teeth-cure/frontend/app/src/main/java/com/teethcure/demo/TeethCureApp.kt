@@ -1605,12 +1605,14 @@ private fun BrushingScreen(
                                 guideViewRef = this
                                 bindCharacter(guideCharacter)
                                 onGuidePresentationFinished = {}
-                                onCleaningMissionFinished = {}
+                                onCleaningMissionFinished = viewModel::updateCleaningMissionResult
                             }
                         },
                         update = { guideView ->
                             guideViewRef = guideView
                             guideView.bindCharacter(guideCharacter)
+                            guideView.onGuidePresentationFinished = {}
+                            guideView.onCleaningMissionFinished = viewModel::updateCleaningMissionResult
                             if (brushing.active) {
                                 guideView.startGuide(newSessionKey = brushing.sessionId.toString())
                             } else {
