@@ -27,6 +27,7 @@ enum class AreaCleanState {
 
 data class CharacterUiModel(
     val characterId: String,
+    val characterName: String? = null,
     val remoteImageUrl: String?,
     val fallbackDrawableResId: Int,
     val isSilhouette: Boolean = false,
