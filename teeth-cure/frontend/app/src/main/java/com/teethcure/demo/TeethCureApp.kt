@@ -478,7 +478,7 @@ private fun MainScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset(y = (-55).dp),
+                .offset(y = (-40).dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
