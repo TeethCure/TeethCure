@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,6 +49,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -233,16 +236,30 @@ private fun RegionDetailScreen(
         detail = null
         if (characterId == null || profileId <= 0L) {
             isDetailLoading = false
+            android.util.Log.d("TeethCureDebug", "RegionDetailScreen: skip fetch characterId=$characterId, profileId=$profileId")
             return@LaunchedEffect
         }
 
         isDetailLoading = true
         repository.updateAccessToken(accessToken)
+        android.util.Log.d("TeethCureDebug", "RegionDetailScreen: fetching detail for profileId=$profileId, characterId=$characterId")
         detail = runCatching {
-            repository.fetchCharacterCollectionDetail(
-                profileId = profileId,
-                characterId = characterId,
-            )
+            withContext(Dispatchers.IO) {
+                val result = repository.fetchCharacterCollectionDetail(
+                    profileId = profileId,
+                    characterId = characterId,
+                )
+                // 영상 URL 상태 진단 로그 추가
+                result.characterStoryVideoUrl?.let { url ->
+                    val status = repository.checkUrlStatus(url)
+                    android.util.Log.d("TeethCureDebug", "Video URL Status: $status, URL: $url")
+                }
+                result
+            }
+        }.onSuccess { 
+            android.util.Log.d("TeethCureDebug", "RegionDetailScreen: fetch success, videoUrl=${it.characterStoryVideoUrl}")
+        }.onFailure {
+            android.util.Log.e("TeethCureDebug", "RegionDetailScreen: fetch failed", it)
         }.getOrNull()
         isDetailLoading = false
     }
@@ -288,6 +305,7 @@ private fun RegionDetailScreen(
                         StoryVideoPanel(
                             title = detail?.characterName ?: selectedCharacter.name,
                             videoUrl = detail?.characterStoryVideoUrl,
+                            accessToken = accessToken,
                             isLoading = isDetailLoading,
                         )
                     }
@@ -583,32 +601,63 @@ private fun HomeDrawableButton(
 private fun StoryVideoPanel(
     title: String,
     videoUrl: String?,
+    accessToken: String?,
     isLoading: Boolean,
 ) {
+    var isPrepared by remember { mutableStateOf(false) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(28.dp))
             .background(Color(0xFF102033)),
+        contentAlignment = Alignment.Center
     ) {
+        android.util.Log.d("TeethCureDebug", "StoryVideoPanel: videoUrl=$videoUrl")
         if (!videoUrl.isNullOrBlank()) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
                     VideoView(context).apply {
-                        setVideoURI(Uri.parse(videoUrl))
+                        android.util.Log.d("TeethCureDebug", "VideoView: setting URI=$videoUrl")
+                        val uri = Uri.parse(videoUrl)
+                        val headers = mutableMapOf<String, String>()
+                        accessToken?.takeIf { it.isNotBlank() }?.let {
+                            headers["Authorization"] = "Bearer $it"
+                        }
+                        
+                        setVideoURI(uri, headers)
+                        
                         setOnPreparedListener { mediaPlayer ->
+                            android.util.Log.d("TeethCureDebug", "VideoView: onPrepared")
                             mediaPlayer.isLooping = true
+                            isPrepared = true
                             start()
+                        }
+                        setOnInfoListener { _, what, extra ->
+                            android.util.Log.d("TeethCureDebug", "VideoView: onInfo what=$what, extra=$extra")
+                            if (what == android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                                isPrepared = true
+                            }
+                            false
+                        }
+                        setOnErrorListener { _, what, extra ->
+                            android.util.Log.e("TeethCureDebug", "VideoView: onError what=$what, extra=$extra")
+                            isPrepared = false
+                            false
                         }
                     }
                 },
-                update = { videoView ->
-                    if (!videoView.isPlaying) {
-                        videoView.start()
-                    }
-                },
+                update = { _ -> }
             )
+
+            if (!isPrepared) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(48.dp),
+                    color = Color.White,
+                    strokeWidth = 4.dp
+                )
+            }
         } else {
             Column(
                 modifier = Modifier
