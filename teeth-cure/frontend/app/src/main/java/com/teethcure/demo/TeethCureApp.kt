@@ -1063,6 +1063,13 @@ private fun ProfileSelectionScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
             )
+            TextButton(onClick = onLogout) {
+                Text(
+                    text = "로그아웃",
+                    color = Color(0xFFFF7A7A),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
         Text(
             text = "등록된 프로필을 선택해 주세요. 처음 접속하는 프로필은 사용 시 유의사항 안내가 먼저 표시됩니다.",
@@ -1693,7 +1700,7 @@ private fun BrushingScreen(
                         .padding(8.dp)
                 )
 
-                val filterId = FilterAnimConfigs.getConfigByDbId(target.characterId)?.characterId
+                val filterId = FilterAnimConfigs.getConfigByDbId(uiState.selectedMainCharacterId)?.characterId
                 if (filterId != null) {
                     PngFilterOverlay(
                         faceOverlay = faceOverlay,
