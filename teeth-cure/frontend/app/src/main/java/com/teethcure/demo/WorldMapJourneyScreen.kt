@@ -357,6 +357,7 @@ private fun AssetVideoOverlay(
 ) {
     val context = LocalContext.current
     var isPreparing by remember { mutableStateOf(true) }
+    var videoAspectRatio by remember { mutableStateOf(16f / 9f) }
     var textureView by remember { mutableStateOf<TextureView?>(null) }
 
     DisposableEffect(context, assetPath, textureView) {
@@ -387,8 +388,16 @@ private fun AssetVideoOverlay(
                             setSurface(surface)
                             isLooping = false
                             setOnPreparedListener {
+                                if (it.videoWidth > 0 && it.videoHeight > 0) {
+                                    videoAspectRatio = it.videoWidth.toFloat() / it.videoHeight.toFloat()
+                                }
                                 isPreparing = false
                                 it.start()
+                            }
+                            setOnVideoSizeChangedListener { _, width, height ->
+                                if (width > 0 && height > 0) {
+                                    videoAspectRatio = width.toFloat() / height.toFloat()
+                                }
                             }
                             setOnCompletionListener {
                                 releasePlayer()
@@ -444,18 +453,45 @@ private fun AssetVideoOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black),
-        contentAlignment = Alignment.Center,
     ) {
-        AndroidView(
-            factory = { viewContext ->
-                TextureView(viewContext).also { textureView = it }
-            },
-            modifier = Modifier.fillMaxSize(),
-            update = { textureView = it },
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = "티스티스 왕국의 스파키스가 도움을 청하러 왔어요",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(videoAspectRatio)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
+                AndroidView(
+                    factory = { viewContext ->
+                        TextureView(viewContext).also { textureView = it }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    update = { textureView = it },
+                )
 
-        if (isPreparing) {
-            CircularProgressIndicator(color = Color.White)
+                if (isPreparing) {
+                    CircularProgressIndicator(color = Color.White)
+                }
+            }
+            Spacer(modifier = Modifier.weight(1.2f))
         }
     }
 }
