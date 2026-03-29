@@ -1,6 +1,5 @@
 package com.teethcure.demo
 
-import com.teethcure.demo.BuildConfig
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -14,7 +13,7 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import com.teethcure.demo.photo.BrushingPhotoCapture
-import com.teethcure.demo.photo.PhotoApiRepository
+import com.teethcure.demo.photo.BrushingPhotoRepository
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
@@ -121,9 +120,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.Executors
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import android.annotation.SuppressLint
 import androidx.compose.runtime.mutableIntStateOf
 import com.teethcure.demo.brushing.BrushingAnalyzer
@@ -260,51 +257,15 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                         )
 
                         AppTab.MyPage -> {
-                            val profileId = uiState.selectedProfile?.id
-                            val token = uiState.accessToken
-                            val photoApiRepo = remember(token) {
-                                PhotoApiRepository(BuildConfig.PROFILE_API_BASE_URL, token)
-                            }
-
-                            // 갤러리 전체 사진 (/api/photos)
-                            var serverPhotos by remember(myPageDestination, profileId) {
-                                mutableStateOf<List<com.teethcure.demo.photo.PhotoInfo>>(emptyList())
-                            }
-                            LaunchedEffect(myPageDestination, profileId) {
-                                if (profileId != null) {
-                                    val photos = withContext(Dispatchers.IO) {
-                                        photoApiRepo.getPhotos(profileId)
-                                    }
-                                    serverPhotos = photos
-                                }
-                            }
-
-                            // 달력 날짜별 사진 (/api/photos/by-date)
-                            val datesWithPhotos = remember(serverPhotos) {
-                                serverPhotos.map { it.createdAt.toLocalDate() }.toSet()
-                            }
-                            var photosByDate by remember(profileId) {
-                                mutableStateOf<Map<java.time.LocalDate, List<String>>>(emptyMap())
-                            }
-                            LaunchedEffect(datesWithPhotos, profileId) {
-                                if (profileId != null && datesWithPhotos.isNotEmpty()) {
-                                    val map = mutableMapOf<java.time.LocalDate, List<String>>()
-                                    withContext(Dispatchers.IO) {
-                                        datesWithPhotos.forEach { date ->
-                                            val urls = photoApiRepo.getPhotosByDate(profileId, date)
-                                                .map { it.photoUrl }
-                                            if (urls.isNotEmpty()) map[date] = urls
-                                        }
-                                    }
-                                    photosByDate = map
-                                }
-                            }
-
+                            val ctx = LocalContext.current
+                            val photoRepository = remember(ctx) { BrushingPhotoRepository(ctx) }
+                            val datesWithPhotos = remember(myPageDestination) { photoRepository.getDatesWithPhotos() }
                             when (myPageDestination) {
                                 MyPageDestination.Gallery -> {
+                                    val allPhotos = remember(myPageDestination) { photoRepository.getAllPhotos() }
                                     GalleryScreen(
                                         onBack = { myPageDestination = MyPageDestination.Overview },
-                                        photos = serverPhotos.map { it.photoUrl },
+                                        photos = allPhotos,
                                     )
                                 }
                                 MyPageDestination.Settings -> {
@@ -334,7 +295,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                         onOpenCreateProfile = viewModel::openCreateProfileDialog,
                                         canCreateMore = uiState.profileSelection.canCreateMore,
                                         datesWithPhotos = datesWithPhotos,
-                                        getPhotosForDate = { date -> photosByDate[date] ?: emptyList() },
+                                        getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
                                     )
                                 }
                             }
@@ -1066,18 +1027,10 @@ private fun ProfileSelectionScreen(
     var profileBirthDateInput by rememberSaveable(profileState.isCreateDialogVisible) {
         mutableStateOf("")
     }
-    val today = remember { java.time.LocalDate.now() }
-    val todayMillis = remember {
-        today.atStartOfDay().toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
-    }
     val datePickerState = androidx.compose.material3.rememberDatePickerState(
         initialSelectedDateMillis = profileBirthDateInput
             .takeIf { it.isNotBlank() }
             ?.let(::birthDateToEpochMillis),
-        yearRange = (today.year - 70)..today.year,
-        selectableDates = object : androidx.compose.material3.SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis < todayMillis
-        },
     )
 
     LaunchedEffect(profileState.isCreateDialogVisible) {
@@ -1536,10 +1489,7 @@ private fun BrushingScreen(
             photoCapture.captureScreen(
                 window = activity.window,
                 bounds = cameraPreviewBounds,
-                onSuccess = { file ->
-                    photoTakenThisSession = true
-                    viewModel.onPhotoCaptured(file)
-                },
+                onSuccess = { photoTakenThisSession = true },
             )
         }
     }
@@ -1655,14 +1605,12 @@ private fun BrushingScreen(
                                 guideViewRef = this
                                 bindCharacter(guideCharacter)
                                 onGuidePresentationFinished = {}
-                                onCleaningMissionFinished = viewModel::updateCleaningMissionResult
+                                onCleaningMissionFinished = {}
                             }
                         },
                         update = { guideView ->
                             guideViewRef = guideView
                             guideView.bindCharacter(guideCharacter)
-                            guideView.onGuidePresentationFinished = {}
-                            guideView.onCleaningMissionFinished = viewModel::updateCleaningMissionResult
                             if (brushing.active) {
                                 guideView.startGuide(newSessionKey = brushing.sessionId.toString())
                             } else {
