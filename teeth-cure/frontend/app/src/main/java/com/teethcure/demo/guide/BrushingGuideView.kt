@@ -375,6 +375,7 @@ class BrushingGuideView @JvmOverloads constructor(
         val foamAreaViews = foamViews[targetArea].orEmpty()
         val introducedCount = introducedLandingCounts[targetArea] ?: germViews.size
         val effectiveVisibleCount = effectiveVisibleGermCount(introducedCount, clamped)
+        val shouldShowFoam = targetArea.toToothState() != ToothState.CLOSED
         visibleLandingCounts[targetArea] = effectiveVisibleCount
         Log.d(
             TAG,
@@ -385,16 +386,23 @@ class BrushingGuideView @JvmOverloads constructor(
         val orderedFoamViews = orderedFoamViewsForVisibility(targetArea, foamAreaViews)
         logOrderedGermViews("updateFoamOverlay", targetArea, orderedGermViews, effectiveVisibleCount)
         orderedGermViews.forEachIndexed { index, germView ->
-            germView.alpha = (GERM_BASE_ALPHA - ((GERM_BASE_ALPHA - GERM_MIN_ALPHA) * clamped))
-                .coerceAtLeast(GERM_MIN_ALPHA)
+            germView.alpha = if (shouldShowFoam) {
+                (GERM_BASE_ALPHA - ((GERM_BASE_ALPHA - GERM_MIN_ALPHA) * clamped))
+                    .coerceAtLeast(GERM_MIN_ALPHA)
+            } else {
+                GERM_BASE_ALPHA
+            }
             if (clamped >= BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD || index >= effectiveVisibleCount) {
                 germView.visibility = View.INVISIBLE
             }
         }
         orderedFoamViews.forEachIndexed { index, foamView ->
-            val shouldShowFoam = index < introducedCount && index >= effectiveVisibleCount && clamped > 0f
-            foamView.visibility = if (shouldShowFoam) View.VISIBLE else View.INVISIBLE
-            foamView.alpha = if (shouldShowFoam) 1f else 0f
+            val shouldShowFoamForIndex = shouldShowFoam &&
+                index < introducedCount &&
+                index >= effectiveVisibleCount &&
+                clamped > 0f
+            foamView.visibility = if (shouldShowFoamForIndex) View.VISIBLE else View.INVISIBLE
+            foamView.alpha = if (shouldShowFoamForIndex) 1f else 0f
         }
         updateOverlayVisibilityForToothState(currentToothState)
     }
@@ -1104,10 +1112,11 @@ class BrushingGuideView @JvmOverloads constructor(
                 .drop(visibleLandingCount)
                 .forEach { germView ->
                     germView.visibility = View.INVISIBLE
-                }
+            }
             val orderedFoamViews = orderedFoamViewsForVisibility(area, foamViews[area].orEmpty())
             orderedFoamViews.forEachIndexed { index, foamView ->
-                val shouldShowFoam = isMatchingState &&
+                val shouldShowFoam = area.toToothState() != ToothState.CLOSED &&
+                    isMatchingState &&
                     status.foamProgress > 0f &&
                     index < (introducedLandingCounts[area] ?: 0) &&
                     index >= visibleLandingCount
