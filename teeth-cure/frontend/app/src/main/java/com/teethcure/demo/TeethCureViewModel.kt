@@ -185,9 +185,6 @@ class TeethCureViewModel(
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     init {
-        loadProfiles()
-        loadCharacters()
-        // 로그인 후 프로필 로드를 수행합니다.
         val savedAccessToken = accessTokenRepository.getAccessToken()
         profileRepository.updateAccessToken(savedAccessToken)
         characterRepository.updateAccessToken(savedAccessToken)
@@ -199,10 +196,9 @@ class TeethCureViewModel(
                     accessToken = savedAccessToken,
                 )
             }
-            loadProfiles()
-            loadCharacters()
         }
-
+        loadProfiles()
+        loadCharacters()
     }
 
     constructor(application: Application) : this(
@@ -485,7 +481,7 @@ class TeethCureViewModel(
 
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { profileRepository.signup(userId = userId, password = password) }
-                .onSuccess { signupResponse ->
+                .onSuccess { _ ->
                     _uiState.update {
                         it.copy(
                             authMode = AuthMode.LOGIN,
@@ -496,11 +492,8 @@ class TeethCureViewModel(
                             signupPassword = "",
                             signupPasswordConfirm = "",
                             signupErrorMessage = null,
-                            signupSuccessMessage = "회원가입이 완료되었습니다. 계정 ID: ${signupResponse.accountId}",
+                            signupSuccessMessage = "회원가입이 완료되었습니다. 로그인해 주세요.",
                         )
-                    }
-                    _uiState.update {
-                        it.copy(signupSuccessMessage = "회원가입이 완료되었습니다. 로그인해 주세요.")
                     }
                 }
                 .onFailure { throwable ->
@@ -516,6 +509,7 @@ class TeethCureViewModel(
 
     fun logout() {
         profileRepository.updateAccessToken(null)
+        characterRepository.updateAccessToken(null)
         accessTokenRepository.clearAccessToken()
         _uiState.update {
             AppUiState(
@@ -722,9 +716,13 @@ class TeethCureViewModel(
         }
 
         viewModelScope.launch(Dispatchers.IO) {
+            android.util.Log.d("BrushingReady", "profileId: ${profile.id}")
             val readyInfo = runCatching {
                 characterRepository.fetchBrushingReady(profile.id)
+            }.onFailure { e ->
+                android.util.Log.e("BrushingReady", "fetchBrushingReady 실패: ${e.message}", e)
             }.getOrNull()
+            android.util.Log.d("BrushingReady", "readyInfo: $readyInfo")
 
             val guideCharacterId = when {
                 readyInfo?.canRescue == true && readyInfo.rescueCharacterId != null -> readyInfo.rescueCharacterId
@@ -739,11 +737,16 @@ class TeethCureViewModel(
             }
             val isSilhouette = readyInfo?.canRescue == true
 
+            val targetCharacterId = if (readyInfo?.canRescue == true && readyInfo.rescueCharacterId != null)
+                readyInfo.rescueCharacterId
+            else
+                state.selectedMainCharacterId
+
             _uiState.update {
                 it.copy(
                     selectedTab = AppTab.Brushing,
                     brushing = BrushingState(
-                        targetCharacterId = state.selectedMainCharacterId,
+                        targetCharacterId = targetCharacterId,
                         sessionId = System.currentTimeMillis(),
                         active = true,
                         isPreparing = false,
@@ -780,14 +783,21 @@ class TeethCureViewModel(
 
     private fun submitBrushingResult(state: AppUiState, brushing: BrushingState) {
         val profileId = state.selectedProfile?.id ?: return
+        val targetCharacterId = brushing.targetCharacterId
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                characterRepository.submitBrushingResult(
+                val response = characterRepository.submitBrushingResult(
                     profileId = profileId,
-                    characterId = brushing.targetCharacterId,
+                    characterId = targetCharacterId,
                     durationSec = brushing.elapsedSec,
                     purificationPercent = if (brushing.complete) 100 else 0,
                 )
+                // 서버가 rewardAvailable: true를 반환할 때만 캐릭터 해금 - API 명세 따름
+                if (response.rewardAvailable) {
+                    _uiState.update {
+                        it.copy(unlockedCharacterIds = it.unlockedCharacterIds + targetCharacterId)
+                    }
+                }
             } catch (_: Exception) {
                 // 전송 실패 시 무시
             }
@@ -845,9 +855,7 @@ class TeethCureViewModel(
     }
 
     private fun onSuccess(state: AppUiState, brushing: BrushingState): AppUiState {
-        val unlocked = state.unlockedCharacterIds + brushing.targetCharacterId
         return state.copy(
-            unlockedCharacterIds = unlocked,
             brushing = brushing.copy(
                 active = false,
                 isPreparing = false,

@@ -1027,10 +1027,18 @@ private fun ProfileSelectionScreen(
     var profileBirthDateInput by rememberSaveable(profileState.isCreateDialogVisible) {
         mutableStateOf("")
     }
+    val today = remember { java.time.LocalDate.now() }
+    val todayMillis = remember {
+        today.atStartOfDay().toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
+    }
     val datePickerState = androidx.compose.material3.rememberDatePickerState(
         initialSelectedDateMillis = profileBirthDateInput
             .takeIf { it.isNotBlank() }
             ?.let(::birthDateToEpochMillis),
+        yearRange = (today.year - 70)..today.year,
+        selectableDates = object : androidx.compose.material3.SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis < todayMillis
+        },
     )
 
     LaunchedEffect(profileState.isCreateDialogVisible) {

@@ -236,6 +236,7 @@ class CharacterRepository(
     }
 
     private fun parseBrushingReady(rawJson: String): BrushingReadyInfo {
+        android.util.Log.d("BrushingReady", "raw response: $rawJson")
         val root = JSONObject(rawJson)
         val profileId = root.optLongAny("profileId", "profile_id")
             ?: throw IllegalStateException("양치 준비 정보에 profileId가 없습니다.")
