@@ -128,8 +128,7 @@ public class CharacterService {
         }
 
         int index = ThreadLocalRandom.current().nextInt(unlockable.size());
-        Character chosen = unlockable.get(index);
-        return chosen;
+        return unlockable.get(index);
     }
 
     /**
@@ -142,6 +141,7 @@ public class CharacterService {
 
         ProfileCharacter newCharacter = new ProfileCharacter(profile, character);
         newCharacter.setSelected(true);
+        profileCharacterRepository.save(newCharacter);
     }
 
     /**
@@ -175,5 +175,6 @@ public class CharacterService {
         if (owned.size() == allCharacters.size()) {
             profile.updateCurrentRegion(regionRepository.getByRegionId(currentRegionId + 1L));
         }
+        profileRepository.save(profile);
     }
 }
