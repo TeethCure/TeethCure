@@ -109,9 +109,6 @@ public class BrushingService {
         );
         brushingLogRepository.save(log);
 
-        // 테스트용 코드
-        RewardAvailable = true;
-        
         if (RewardAvailable) {
             // 보상이 가능한 양치라면, 성공/실패와 관계 없이 마지막 양치 시간 갱신
             profileRepository.updateLastBrushingAt(profile.getProfileId(), now);
