@@ -1,6 +1,10 @@
 package com.teethcure.demo
 
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
 import android.net.Uri
+import android.view.Surface as AndroidSurface
+import android.view.TextureView
 import android.widget.VideoView
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -35,10 +39,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +63,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -104,6 +114,7 @@ private fun WorldMapOverviewScreen(
     onBack: () -> Unit,
     onOpenRegion: (Long) -> Unit,
 ) {
+    var showIntroVideo by rememberSaveable { mutableStateOf(false) }
     val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
     val basicPlanetBitmap = rememberImageBitmap("world_map/BasicPlanet.png")
     val regionLayers = (1..5).map { rememberImageBitmap("world_map/World${it}.png") }
@@ -298,6 +309,189 @@ private fun WorldMapOverviewScreen(
                 text = "Progress: ${unlockedCharacterIds.size}/${characters.size}",
                 color = Color.White,
             )
+        }
+
+        WorldMapInfoButton(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 8.dp, end = 12.dp),
+            onClick = { showIntroVideo = true },
+        )
+
+        if (showIntroVideo) {
+            AssetVideoOverlay(
+                assetPath = "world_map/intro.mp4",
+                onFinished = { showIntroVideo = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorldMapInfoButton(
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier.size(42.dp),
+        shape = CircleShape,
+        color = Color.White.copy(alpha = 0.2f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.8f)),
+        onClick = onClick,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Default.Info,
+                contentDescription = "World map introduction",
+                tint = Color.White,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AssetVideoOverlay(
+    assetPath: String,
+    onFinished: () -> Unit,
+) {
+    val context = LocalContext.current
+    var isPreparing by remember { mutableStateOf(true) }
+    var videoAspectRatio by remember { mutableStateOf(16f / 9f) }
+    var textureView by remember { mutableStateOf<TextureView?>(null) }
+
+    DisposableEffect(context, assetPath, textureView) {
+        val currentTextureView = textureView
+        var mediaPlayer: MediaPlayer? = null
+        var surface: AndroidSurface? = null
+
+        fun releasePlayer() {
+            mediaPlayer?.setSurface(null)
+            mediaPlayer?.release()
+            mediaPlayer = null
+            surface?.release()
+            surface = null
+        }
+
+        if (currentTextureView != null) {
+            val listener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(
+                    surfaceTexture: SurfaceTexture,
+                    width: Int,
+                    height: Int,
+                ) {
+                    runCatching {
+                        val afd = context.assets.openFd(assetPath)
+                        surface = AndroidSurface(surfaceTexture)
+                        mediaPlayer = MediaPlayer().apply {
+                            setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                            setSurface(surface)
+                            isLooping = false
+                            setOnPreparedListener {
+                                if (it.videoWidth > 0 && it.videoHeight > 0) {
+                                    videoAspectRatio = it.videoWidth.toFloat() / it.videoHeight.toFloat()
+                                }
+                                isPreparing = false
+                                it.start()
+                            }
+                            setOnVideoSizeChangedListener { _, width, height ->
+                                if (width > 0 && height > 0) {
+                                    videoAspectRatio = width.toFloat() / height.toFloat()
+                                }
+                            }
+                            setOnCompletionListener {
+                                releasePlayer()
+                                onFinished()
+                            }
+                            setOnErrorListener { _, _, _ ->
+                                releasePlayer()
+                                onFinished()
+                                true
+                            }
+                            prepareAsync()
+                        }
+                        afd.close()
+                    }.getOrElse {
+                        isPreparing = false
+                        releasePlayer()
+                        onFinished()
+                    }
+                }
+
+                override fun onSurfaceTextureSizeChanged(
+                    surface: SurfaceTexture,
+                    width: Int,
+                    height: Int,
+                ) = Unit
+
+                override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
+                    releasePlayer()
+                    return true
+                }
+
+                override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+            }
+
+            currentTextureView.surfaceTextureListener = listener
+            if (currentTextureView.isAvailable) {
+                currentTextureView.surfaceTexture?.let { availableTexture ->
+                    listener.onSurfaceTextureAvailable(
+                        availableTexture,
+                        currentTextureView.width,
+                        currentTextureView.height,
+                    )
+                }
+            }
+        }
+
+        onDispose {
+            releasePlayer()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = "티스티스 왕국의 스파키스가 도움을 청하러 왔어요",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(videoAspectRatio)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
+                AndroidView(
+                    factory = { viewContext ->
+                        TextureView(viewContext).also { textureView = it }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    update = { textureView = it },
+                )
+
+                if (isPreparing) {
+                    CircularProgressIndicator(color = Color.White)
+                }
+            }
+            Spacer(modifier = Modifier.weight(1.2f))
         }
     }
 }
