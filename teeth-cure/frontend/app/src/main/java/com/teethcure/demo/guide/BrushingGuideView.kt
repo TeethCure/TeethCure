@@ -35,6 +35,8 @@ class BrushingGuideView @JvmOverloads constructor(
     companion object {
         private const val TAG = "BrushingGuideView"
         private const val ARROW_DEBUG_TAG = "BrushingGuideArrow"
+        private const val GERM_BASE_ALPHA = 0.6f
+        private const val GERM_MIN_ALPHA = 0.18f
         private const val ARROW_SIZE_RATIO = 0.14f
         private const val ARROW_PULSE_MIN_SCALE = 0.92f
         private const val ARROW_PULSE_MAX_SCALE = 1.12f
@@ -363,7 +365,8 @@ class BrushingGuideView @JvmOverloads constructor(
         val orderedFoamViews = orderedFoamViewsForVisibility(targetArea, foamAreaViews)
         logOrderedGermViews("updateFoamOverlay", targetArea, orderedGermViews, effectiveVisibleCount)
         orderedGermViews.forEachIndexed { index, germView ->
-            germView.alpha = (1f - clamped).coerceAtLeast(0.18f)
+            germView.alpha = (GERM_BASE_ALPHA - ((GERM_BASE_ALPHA - GERM_MIN_ALPHA) * clamped))
+                .coerceAtLeast(GERM_MIN_ALPHA)
             if (clamped >= BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD || index >= effectiveVisibleCount) {
                 germView.visibility = View.INVISIBLE
             }
@@ -377,16 +380,42 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     fun runRepeatedGermThrows(step: GuideStep, onComplete: () -> Unit) {
-        val landingCount = landingCentersForArea(step.targetArea).size
-        showPersistentGerm(
-            targetArea = step.targetArea,
-            step = step,
-            visibleLandingCount = landingCount,
-        )
+        if (step.toothState == ToothState.CLOSED) {
+            showAllClosedPersistentGerms()
+        } else {
+            val landingCount = landingCentersForArea(step.targetArea).size
+            showPersistentGerm(
+                targetArea = step.targetArea,
+                step = step,
+                visibleLandingCount = landingCount,
+            )
+        }
         temporaryGermView.animate().cancel()
         temporaryGermView.visibility = View.GONE
         temporaryGermView.alpha = 0f
         postDelayed(onComplete, maxOf(step.throwDurationMs, 450L))
+    }
+
+    private fun showAllClosedPersistentGerms() {
+        val closedAreas = listOf(
+            TargetArea.CLOSED_LEFT,
+            TargetArea.CLOSED_CENTER,
+            TargetArea.CLOSED_RIGHT,
+        )
+        val alreadyIntroduced = closedAreas.all { area ->
+            targetAreaStatusMap.getValue(area).hasBeenIntroducedByGuide
+        }
+        if (alreadyIntroduced) return
+
+        closedAreas.forEach { area ->
+            val landingCount = landingCentersForArea(area).size
+            val stepForArea = guideSteps.firstOrNull { it.targetArea == area }
+            showPersistentGerm(
+                targetArea = area,
+                step = stepForArea,
+                visibleLandingCount = landingCount,
+            )
+        }
     }
 
     fun runSingleGermThrow(
@@ -790,7 +819,7 @@ class BrushingGuideView @JvmOverloads constructor(
                 ImageView(context).apply {
                     setImageResource(randomGermDrawableResId())
                     visibility = View.INVISIBLE
-                    alpha = 1f
+                    alpha = GERM_BASE_ALPHA
                     scaleType = ImageView.ScaleType.FIT_CENTER
                 }
             }
