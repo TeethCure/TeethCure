@@ -1,4 +1,4 @@
-package com.teethcure.demo
+﻿package com.teethcure.demo
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -478,7 +478,7 @@ private fun MainScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset(y = (-40).dp),
+                .offset(y = (-20).dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
