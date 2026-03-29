@@ -15,6 +15,7 @@ services:
       - access-token-expiration-millis=${EXPIRATION_MILLIS}
       - secret-key=${SECRET_KEY}
       - PHOTO_BASE_URL=${PHOTO_BASE_URL}
+      - LOCAL_PATH=${LOCAL_PATH}
     volumes:
       - ./logs:/app/logs
     depends_on:
