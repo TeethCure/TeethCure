@@ -12,11 +12,16 @@ import com.example.backend.region.domain.RegionRepository;
 import com.example.backend.region.presentation.dto.CharacterDtos.CharacterCatalogItem;
 import com.example.backend.region.presentation.dto.CharacterDtos.CharacterCollectionListResponse;
 import com.example.backend.region.presentation.dto.CharacterDtos.CharacterDetailResponse;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +33,9 @@ public class CharacterService {
     private final ProfileCharacterRepository profileCharacterRepository;
     private final CharacterRepository characterRepository;
     private final RegionRepository regionRepository;
+
+    @Value("${video.video-path}")
+    private String videoLocalPath;
 
     /**
      * 도감 조회: 프로필이 보유한 캐릭터 목록 조회
@@ -65,16 +73,29 @@ public class CharacterService {
         }
 
         Character character = characterRepository.getByCharacterId(characterId);
+        String videoUrl = videoLocalPath + "/" + character.getCharacterStoryVideoUrl();
         return new CharacterDetailResponse(
                 pc.getProfileCharacterId(),
                 pc.isSelected(),
                 character.getCharacterId(),
                 character.getCharacterName(),
                 character.getRegion().getRegionId(),
-                character.getCharacterStoryVideoUrl(),
+                videoUrl,
                 character.getCharacterMainImageUrl(),
                 character.getCharacterDescription()
         );
+    }
+
+    public Resource getStoryVideoResource(Long characterId) throws Exception {
+        Character character = characterRepository.getByCharacterId(characterId);
+        Path basePath = Paths.get(videoLocalPath);
+        Path filePath = basePath.resolve(character.getCharacterStoryVideoUrl()).normalize();
+
+        UrlResource resource = new UrlResource(filePath.toUri());
+        if (!resource.exists() || !resource.isReadable()) {
+            throw new IllegalArgumentException("영상이 존재하지 않습니다.");
+        }
+        return resource;
     }
 
     /**

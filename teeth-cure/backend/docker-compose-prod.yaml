@@ -16,8 +16,10 @@ services:
       - secret-key=${SECRET_KEY}
       - PHOTO_BASE_URL=${PHOTO_BASE_URL}
       - LOCAL_PATH=${LOCAL_PATH}
+      - VIDEO_PATH=${VIDEO_PATH}
     volumes:
       - ./logs:/app/logs
+      - /home/ubuntu/teeth-cure/photos:/home/ubuntu/teeth-cure/photos
     depends_on:
       mysql-db:
         condition: service_healthy
