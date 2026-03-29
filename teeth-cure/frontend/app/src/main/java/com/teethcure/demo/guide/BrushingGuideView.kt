@@ -7,7 +7,6 @@ import android.animation.PropertyValuesHolder
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.util.Log
 import android.util.AttributeSet
 import android.view.Gravity
@@ -86,7 +85,7 @@ class BrushingGuideView @JvmOverloads constructor(
     private val temporaryGermView: ImageView
     private val arrowImageView: ImageView
     private val persistentGermViews = mutableMapOf<TargetArea, List<ImageView>>()
-    private val foamViews = mutableMapOf<TargetArea, View>()
+    private val foamViews = mutableMapOf<TargetArea, List<ImageView>>()
     private val introducedLandingCounts = mutableMapOf<TargetArea, Int>()
     private val visibleLandingCounts = mutableMapOf<TargetArea, Int>()
     private val closedLandingCenters = mutableMapOf<TargetArea, List<Pair<Float, Float>>>()
@@ -350,8 +349,8 @@ class BrushingGuideView @JvmOverloads constructor(
 
     fun updateFoamOverlay(targetArea: TargetArea, progress: Float) {
         val clamped = progress.coerceIn(0f, BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD)
-        val foamView = foamViews[targetArea] ?: return
         val germViews = persistentGermViews[targetArea].orEmpty()
+        val foamAreaViews = foamViews[targetArea].orEmpty()
         val introducedCount = introducedLandingCounts[targetArea] ?: germViews.size
         val effectiveVisibleCount = effectiveVisibleGermCount(introducedCount, clamped)
         visibleLandingCounts[targetArea] = effectiveVisibleCount
@@ -361,16 +360,18 @@ class BrushingGuideView @JvmOverloads constructor(
                 "effectiveVisible=$effectiveVisibleCount totalViews=${germViews.size}",
         )
         val orderedGermViews = orderedGermViewsForVisibility(targetArea, germViews)
+        val orderedFoamViews = orderedFoamViewsForVisibility(targetArea, foamAreaViews)
         logOrderedGermViews("updateFoamOverlay", targetArea, orderedGermViews, effectiveVisibleCount)
-        foamView.visibility = if (clamped > 0f) View.VISIBLE else View.INVISIBLE
-        foamView.alpha = 0.18f + (0.72f * clamped)
-        foamView.scaleX = 0.65f + (0.55f * clamped)
-        foamView.scaleY = 0.65f + (0.55f * clamped)
         orderedGermViews.forEachIndexed { index, germView ->
             germView.alpha = (1f - clamped).coerceAtLeast(0.18f)
             if (clamped >= BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD || index >= effectiveVisibleCount) {
                 germView.visibility = View.INVISIBLE
             }
+        }
+        orderedFoamViews.forEachIndexed { index, foamView ->
+            val shouldShowFoam = index < introducedCount && index >= effectiveVisibleCount && clamped > 0f
+            foamView.visibility = if (shouldShowFoam) View.VISIBLE else View.INVISIBLE
+            foamView.alpha = if (shouldShowFoam) 1f else 0f
         }
         updateOverlayVisibilityForToothState(currentToothState)
     }
@@ -799,18 +800,19 @@ class BrushingGuideView @JvmOverloads constructor(
             }
             persistentGermViews[area] = germViews
 
-            val foamView = View(context).apply {
-                visibility = View.INVISIBLE
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.argb(185, 255, 255, 255))
-                    setStroke(dpToPx(1), Color.argb(120, 214, 244, 255))
+            val foamAreaViews = List(landingCount) {
+                ImageView(context).apply {
+                    setImageResource(R.drawable.foam)
+                    visibility = View.INVISIBLE
+                    alpha = 0f
+                    scaleType = ImageView.ScaleType.FIT_CENTER
                 }
-                alpha = 0f
             }
-            foamParent.addView(foamView)
-            foamViews[area] = foamView
-            placeViewByRatio(foamView, spec.xRatio, spec.yRatio, spec.sizeRatio * 1.35f)
+            foamAreaViews.forEach { foamView ->
+                foamParent.addView(foamView)
+                placeViewByRatio(foamView, spec.xRatio, spec.yRatio, spec.sizeRatio)
+            }
+            foamViews[area] = foamAreaViews
         }
     }
 
@@ -917,12 +919,14 @@ class BrushingGuideView @JvmOverloads constructor(
                 .forEach { germView ->
                     germView.visibility = View.INVISIBLE
                 }
-            foamViews[area]?.apply {
-                visibility = when {
-                    !isMatchingState -> View.INVISIBLE
-                    status.foamProgress > 0f -> View.VISIBLE
-                    else -> View.INVISIBLE
-                }
+            val orderedFoamViews = orderedFoamViewsForVisibility(area, foamViews[area].orEmpty())
+            orderedFoamViews.forEachIndexed { index, foamView ->
+                val shouldShowFoam = isMatchingState &&
+                    status.foamProgress > 0f &&
+                    index < (introducedLandingCounts[area] ?: 0) &&
+                    index >= visibleLandingCount
+                foamView.visibility = if (shouldShowFoam) View.VISIBLE else View.INVISIBLE
+                foamView.alpha = if (shouldShowFoam) 1f else 0f
             }
         }
     }
@@ -940,13 +944,16 @@ class BrushingGuideView @JvmOverloads constructor(
                     sizeRatio = spec.sizeRatio,
                 )
             }
-        val averageCenter = landingCenters.averageCenter()
-        placeViewByCenter(
-            view = foamViews[targetArea] ?: return,
-            centerX = averageCenter.first,
-            centerY = averageCenter.second,
-            sizeRatio = spec.sizeRatio * 1.7f,
-        )
+        foamViews[targetArea]
+            ?.zip(landingCenters)
+            ?.forEach { (foamView, center) ->
+                placeViewByCenter(
+                    view = foamView,
+                    centerX = center.first,
+                    centerY = center.second,
+                    sizeRatio = spec.sizeRatio,
+                )
+            }
     }
 
     private fun landingCentersForArea(step: GuideStep): List<Pair<Float, Float>> {
@@ -1041,6 +1048,20 @@ class BrushingGuideView @JvmOverloads constructor(
     ): List<ImageView> {
         val landingCenters = landingCentersForArea(targetArea)
         return germViews.withIndex()
+            .sortedWith { a, b ->
+                val aCenter = landingCenters.getOrNull(a.index) ?: (0f to 0f)
+                val bCenter = landingCenters.getOrNull(b.index) ?: (0f to 0f)
+                compareLandingCenters(targetArea, aCenter, bCenter)
+            }
+            .map { it.value }
+    }
+
+    private fun orderedFoamViewsForVisibility(
+        targetArea: TargetArea,
+        foamViews: List<ImageView>,
+    ): List<ImageView> {
+        val landingCenters = landingCentersForArea(targetArea)
+        return foamViews.withIndex()
             .sortedWith { a, b ->
                 val aCenter = landingCenters.getOrNull(a.index) ?: (0f to 0f)
                 val bCenter = landingCenters.getOrNull(b.index) ?: (0f to 0f)
