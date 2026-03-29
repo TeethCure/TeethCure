@@ -1629,21 +1629,28 @@ private fun BrushingScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(20.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFFFFF4DE))
+                            .border(2.dp, Color(0xFFE2F6FF), RoundedCornerShape(16.dp))
+                            .padding(4.dp),
                     ) {
                         LinearProgressIndicator(
                             progress = { elapsed / total.toFloat() },
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(12.dp)),
+                            color = Color(0xFF4FD3FF),
+                            trackColor = Color(0xFFEAF4FF),
                         )
                         Text(
                             text = "${formatSec(elapsed)} / ${formatSec(total)}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF102033),
+                            color = Color(0xFF16324F),
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
-                                .padding(end = 8.dp),
+                                .padding(end = 10.dp),
                         )
                         // 카메라 Box 안에 디버그 텍스트 추가
                         Text(
