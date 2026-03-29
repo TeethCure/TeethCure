@@ -55,10 +55,10 @@ class BrushingGuideView @JvmOverloads constructor(
         private const val CLOSED_GERM_MIN_Y_RATIO = 0.85f
         private const val CLOSED_GERM_MAX_Y_RATIO = 0.95f
         private const val CLOSED_SCREEN_LEFT_MIN_X_RATIO = 0.08f
-        private const val CLOSED_SCREEN_LEFT_MAX_X_RATIO = 0.32f
+        private const val CLOSED_SCREEN_LEFT_MAX_X_RATIO = 0.46f
         private const val CLOSED_CENTER_MIN_X_RATIO = 0.34f
         private const val CLOSED_CENTER_MAX_X_RATIO = 0.66f
-        private const val CLOSED_SCREEN_RIGHT_MIN_X_RATIO = 0.68f
+        private const val CLOSED_SCREEN_RIGHT_MIN_X_RATIO = 0.54f
         private const val CLOSED_SCREEN_RIGHT_MAX_X_RATIO = 0.92f
         private const val CLOSED_GERM_MIN_DISTANCE_RATIO = 0.03f
         private const val CLOSED_GERM_MAX_GENERATION_ATTEMPTS = 200
@@ -403,7 +403,7 @@ class BrushingGuideView @JvmOverloads constructor(
         if (step.toothState == ToothState.CLOSED) {
             showAllClosedPersistentGerms()
         } else {
-            showAllOpenPersistentGerms()
+            showOpenPersistentGermsFor(step.targetArea)
         }
         temporaryGermView.animate().cancel()
         temporaryGermView.visibility = View.GONE
@@ -414,7 +414,6 @@ class BrushingGuideView @JvmOverloads constructor(
     private fun showAllClosedPersistentGerms() {
         val closedAreas = listOf(
             TargetArea.CLOSED_LEFT,
-            TargetArea.CLOSED_CENTER,
             TargetArea.CLOSED_RIGHT,
         )
         val alreadyIntroduced = closedAreas.all { area ->
@@ -433,15 +432,12 @@ class BrushingGuideView @JvmOverloads constructor(
         }
     }
 
-    private fun showAllOpenPersistentGerms() {
-        val openAreas = listOf(
-            TargetArea.OPEN_LOWER_RIGHT_MOLAR,
-            TargetArea.OPEN_LOWER_CENTER_INNER,
-            TargetArea.OPEN_LOWER_LEFT_MOLAR,
-            TargetArea.OPEN_UPPER_RIGHT_MOLAR,
-            TargetArea.OPEN_UPPER_CENTER_INNER,
-            TargetArea.OPEN_UPPER_LEFT_MOLAR,
-        )
+    private fun showOpenPersistentGermsFor(targetArea: TargetArea) {
+        val openAreas = if (targetArea.isOpenCenterArea()) {
+            openCenterAreas()
+        } else {
+            openSideAreas()
+        }
         val alreadyIntroduced = openAreas.all { area ->
             targetAreaStatusMap.getValue(area).hasBeenIntroducedByGuide
         }
@@ -457,6 +453,18 @@ class BrushingGuideView @JvmOverloads constructor(
             )
         }
     }
+
+    private fun openSideAreas(): List<TargetArea> = listOf(
+            TargetArea.OPEN_LOWER_RIGHT_MOLAR,
+            TargetArea.OPEN_LOWER_LEFT_MOLAR,
+            TargetArea.OPEN_UPPER_RIGHT_MOLAR,
+            TargetArea.OPEN_UPPER_LEFT_MOLAR,
+        )
+
+    private fun openCenterAreas(): List<TargetArea> = listOf(
+        TargetArea.OPEN_LOWER_CENTER_INNER,
+        TargetArea.OPEN_UPPER_CENTER_INNER,
+    )
 
     fun runSingleGermThrow(
         step: GuideStep,
@@ -580,15 +588,9 @@ class BrushingGuideView @JvmOverloads constructor(
             }
         } else if (targetArea == closedScreenLeftArea()) {
             if (isAreaClearedForRedirect(closedScreenLeftArea()) && closedArrowStage == ClosedArrowStage.SCREEN_LEFT) {
-                closedArrowStage = ClosedArrowStage.CENTER
-                lastClosedArrowHintArea = null
-                Log.d(ARROW_DEBUG_TAG, "closedArrowStage advanced SCREEN_LEFT -> CENTER")
-            }
-        } else if (targetArea == TargetArea.CLOSED_CENTER) {
-            if (isAreaClearedForRedirect(TargetArea.CLOSED_CENTER) && closedArrowStage == ClosedArrowStage.CENTER) {
                 closedArrowStage = ClosedArrowStage.DONE
                 lastClosedArrowHintArea = null
-                Log.d(ARROW_DEBUG_TAG, "closedArrowStage advanced CENTER -> DONE")
+                Log.d(ARROW_DEBUG_TAG, "closedArrowStage advanced SCREEN_LEFT -> DONE")
             }
         }
         Log.d(
@@ -664,7 +666,8 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     fun checkCleaningMissionCompletion() {
-        val success = targetAreaStatusMap.values.all { it.isCompleted }
+        val activeAreas = guideSteps.map { it.targetArea }.toSet()
+        val success = activeAreas.all { area -> targetAreaStatusMap.getValue(area).isCompleted }
         if (success && !cleaningMissionReported) {
             cleaningMissionReported = true
             onCleaningMissionFinished?.invoke(true)
@@ -676,30 +679,41 @@ class BrushingGuideView @JvmOverloads constructor(
         if (nextIndex !in guideSteps.indices) return
         val nextStep = guideSteps[nextIndex]
         val isStateTransition = nextStep.toothState != currentToothState
-        val isCleared = areIntroducedAreasClearedForState(currentToothState)
+        val shouldWait = shouldWaitForStep(nextStep)
         Log.d(
             TAG,
             "maybeAdvanceToNextSequence currentStepIndex=$currentStepIndex nextStep=${nextStep.id}/${nextStep.targetArea} " +
                 "currentState=$currentToothState nextState=${nextStep.toothState} " +
                 "completed=${areIntroducedAreasCompletedForState(currentToothState)} " +
-                "cleared=$isCleared stateTransition=$isStateTransition",
+                "shouldWait=$shouldWait stateTransition=$isStateTransition",
         )
-        if (isStateTransition && isCleared) {
+        if (shouldWait) return
+        val isOpenCenterFollowUp =
+            nextStep.toothState == ToothState.OPEN && nextStep.targetArea.isOpenCenterArea()
+        if (isStateTransition || isOpenCenterFollowUp) {
             Log.d(TAG, "maybeAdvanceToNextSequence posting runNextStep")
             post { runNextStep() }
         }
     }
 
     private fun shouldWaitForToothStateCompletion(nextStep: GuideStep): Boolean {
-        val shouldWait = currentStepIndex >= 0 &&
-            nextStep.toothState != currentToothState &&
-            !areIntroducedAreasClearedForState(currentToothState)
+        val shouldWait = shouldWaitForStep(nextStep)
         Log.d(
             TAG,
             "shouldWaitForToothStateCompletion currentStepIndex=$currentStepIndex " +
                 "currentState=$currentToothState nextState=${nextStep.toothState} result=$shouldWait",
         )
         return shouldWait
+    }
+
+    private fun shouldWaitForStep(nextStep: GuideStep): Boolean {
+        if (currentStepIndex < 0) return false
+        if (nextStep.toothState != currentToothState) {
+            return !areIntroducedAreasClearedForState(currentToothState)
+        }
+        return currentToothState == ToothState.OPEN &&
+            nextStep.targetArea.isOpenCenterArea() &&
+            !areOpenSideAreasCleared()
     }
 
     private fun areIntroducedAreasCompletedForState(toothState: ToothState): Boolean {
@@ -729,6 +743,10 @@ class BrushingGuideView @JvmOverloads constructor(
                 "areas=${matchingAreas.joinToString { "${it.targetArea}:completed=${it.isCompleted},visible=${visibleLandingCounts[it.targetArea] ?: 0}" }}",
         )
         return result
+    }
+
+    private fun areOpenSideAreasCleared(): Boolean {
+        return openSideAreas().all(::isAreaClearedForRedirect)
     }
 
     private fun updateCharacterFoamOverlay() {
@@ -804,6 +822,7 @@ class BrushingGuideView @JvmOverloads constructor(
 
     private fun resolveClosedSideOpenCenterTarget(detectedArea: TargetArea): TargetArea? {
         if (detectedArea != TargetArea.CLOSED_LEFT && detectedArea != TargetArea.CLOSED_RIGHT) return null
+        if (!areOpenSideAreasCleared()) return null
         val preferredSideArea = lastOpenSideStrokeArea?.takeIf {
             (detectedArea == TargetArea.CLOSED_LEFT && it.isLeftOpenSideArea()) ||
                 (detectedArea == TargetArea.CLOSED_RIGHT && it.isRightOpenSideArea())
@@ -1413,7 +1432,6 @@ class BrushingGuideView @JvmOverloads constructor(
         val nextHintArea = when (closedArrowStage) {
             ClosedArrowStage.SCREEN_RIGHT -> closedScreenRightArea()
             ClosedArrowStage.SCREEN_LEFT -> closedScreenLeftArea()
-            ClosedArrowStage.CENTER -> TargetArea.CLOSED_CENTER
             else -> null
         }
         Log.d(
@@ -1903,6 +1921,10 @@ private fun closedScreenRightArea(): TargetArea = TargetArea.CLOSED_LEFT
 
 private fun TargetArea.isOpenSideArea(): Boolean {
     return isLeftOpenSideArea() || isRightOpenSideArea()
+}
+
+private fun TargetArea.isOpenCenterArea(): Boolean {
+    return this == TargetArea.OPEN_LOWER_CENTER_INNER || this == TargetArea.OPEN_UPPER_CENTER_INNER
 }
 
 private fun TargetArea.isLeftOpenSideArea(): Boolean {
