@@ -149,6 +149,19 @@ private class AccessTokenRepository(context: Context) {
     }
 }
 
+private class ProfileBirthDateCache(context: Context) {
+    private val preferences =
+        context.getSharedPreferences("profile_birthdate_cache", Context.MODE_PRIVATE)
+
+    fun save(profileId: Long, birthDate: String) {
+        preferences.edit().putString(key(profileId), birthDate).apply()
+    }
+
+    fun get(profileId: Long): String? = preferences.getString(key(profileId), null)
+
+    private fun key(profileId: Long): String = "profile_${profileId}_birthdate"
+}
+
 private class SelectedCharacterRepository(context: Context) {
     private val preferences =
         context.getSharedPreferences("selected_character_preferences", Context.MODE_PRIVATE)
@@ -179,6 +192,8 @@ class TeethCureViewModel(
         AccessTokenRepository(application.applicationContext)
     private val selectedCharacterRepository =
         SelectedCharacterRepository(application.applicationContext)
+    private val profileBirthDateCache =
+        ProfileBirthDateCache(application.applicationContext)
 
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -190,9 +205,6 @@ class TeethCureViewModel(
     }
 
     init {
-        loadProfiles()
-        loadCharacters()
-        // 로그인 후 프로필 로드를 수행합니다.
         val savedAccessToken = accessTokenRepository.getAccessToken()
         profileRepository.updateAccessToken(savedAccessToken)
         characterRepository.updateAccessToken(savedAccessToken)
@@ -206,8 +218,14 @@ class TeethCureViewModel(
             }
             loadProfiles()
             loadCharacters()
+        } else {
+            _uiState.update {
+                it.copy(
+                    profileSelection = it.profileSelection.copy(isLoading = false),
+                )
+            }
+            loadCharacters()
         }
-
     }
 
     constructor(application: Application) : this(
@@ -229,11 +247,20 @@ class TeethCureViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { profileRepository.fetchProfiles() }
                 .onSuccess { profiles ->
+                    val mergedProfiles = profiles.map { profile ->
+                        if (profile.birthDate.isNullOrBlank()) {
+                            val cached = profileBirthDateCache.get(profile.id)
+                            if (cached != null) profile.copy(birthDate = cached) else profile
+                        } else {
+                            profileBirthDateCache.save(profile.id, profile.birthDate)
+                            profile
+                        }
+                    }
                     _uiState.update {
                         it.copy(
                             profileSelection = ProfileSelectionState(
                                 isLoading = false,
-                                profiles = profiles.take(ProfileSelectionState.MAX_PROFILE_COUNT),
+                                profiles = mergedProfiles.take(ProfileSelectionState.MAX_PROFILE_COUNT),
                             ),
                         )
                     }
@@ -534,11 +561,13 @@ class TeethCureViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val updated = profileRepository.updateProfile(profileId, name, birthDate)
+                val resolvedBirthDate = updated.birthDate?.takeIf { it.isNotBlank() } ?: birthDate
+                profileBirthDateCache.save(profileId, resolvedBirthDate)
                 _uiState.update { state ->
                     state.copy(
                         selectedProfile = state.selectedProfile?.copy(
                             name = updated.name,
-                            birthDate = updated.birthDate,
+                            birthDate = resolvedBirthDate,
                         ),
                     )
                 }
@@ -550,6 +579,7 @@ class TeethCureViewModel(
     }
 
     fun selectProfile(profile: ProfileSummary) {
+        profile.birthDate?.takeIf { it.isNotBlank() }?.let { profileBirthDateCache.save(profile.id, it) }
         val initialInstructionPage =
             if (instructionPreferenceRepository.shouldShowInstructions(profile.id)) 0 else null
 
@@ -636,6 +666,7 @@ class TeethCureViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { profileRepository.createProfile(name = trimmedName, birthDate = trimmedBirthDate) }
                 .onSuccess { createdProfile ->
+                    createdProfile.birthDate?.let { profileBirthDateCache.save(createdProfile.id, it) }
                     val initialInstructionPage =
                         if (instructionPreferenceRepository.shouldShowInstructions(createdProfile.id)) 0 else null
 

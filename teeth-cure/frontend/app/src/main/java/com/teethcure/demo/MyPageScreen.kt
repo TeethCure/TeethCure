@@ -298,7 +298,7 @@ fun MyPageScreen(
         }
 
         // 다른 프로필 선택 — 달력 위에 오버레이로 등장
-        if (otherProfiles.isNotEmpty()) {
+        if (otherProfiles.isNotEmpty() || canCreateMore) {
             Column(
                 modifier = Modifier
                     .offset { IntOffset(pickerAnchorX, pickerAnchorY + with(density) { 8.dp.roundToPx() }) },

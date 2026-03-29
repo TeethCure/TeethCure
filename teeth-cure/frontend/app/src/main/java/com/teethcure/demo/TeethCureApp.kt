@@ -245,6 +245,12 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                 }
 
                 else -> {
+                    CreateProfileDialog(
+                        profileState = uiState.profileSelection,
+                        onDismiss = viewModel::dismissCreateProfileDialog,
+                        onClearCreateError = viewModel::clearCreateProfileError,
+                        onCreateProfile = viewModel::createProfile,
+                    )
                     when (uiState.selectedTab) {
                         AppTab.Main -> MainScreen(
                             uiState = uiState,
@@ -1861,6 +1867,102 @@ private fun String.toImageModel(): String {
     return when {
         trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
         else -> "file:///android_asset/$trimmed"
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CreateProfileDialog(
+    profileState: ProfileSelectionState,
+    onDismiss: () -> Unit,
+    onClearCreateError: () -> Unit,
+    onCreateProfile: (String, String) -> Unit,
+) {
+    var isBirthDatePickerVisible by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    var profileNameInput by rememberSaveable(
+        profileState.isCreateDialogVisible,
+        stateSaver = TextFieldValue.Saver,
+    ) { mutableStateOf(TextFieldValue()) }
+    var profileBirthDateInput by rememberSaveable(profileState.isCreateDialogVisible) {
+        mutableStateOf("")
+    }
+    val datePickerState = androidx.compose.material3.rememberDatePickerState(
+        initialSelectedDateMillis = profileBirthDateInput
+            .takeIf { it.isNotBlank() }
+            ?.let(::birthDateToEpochMillis),
+    )
+
+    LaunchedEffect(profileState.isCreateDialogVisible) {
+        if (profileState.isCreateDialogVisible) {
+            focusRequester.requestFocus()
+        }
+    }
+
+    if (profileState.isCreateDialogVisible) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("\uC0C8 \uD504\uB85C\uD544 \uB9CC\uB4E4\uAE30") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = profileNameInput,
+                        onValueChange = { profileNameInput = it; onClearCreateError() },
+                        label = { Text("\uC774\uB984") },
+                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                        singleLine = true,
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable(enabled = !profileState.isCreating) { isBirthDatePickerVisible = true },
+                    ) {
+                        OutlinedTextField(
+                            value = profileBirthDateInput,
+                            onValueChange = {},
+                            label = { Text("\uC0DD\uB144\uC6D4\uC77C (YYYY-MM-DD)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            readOnly = true,
+                            enabled = false,
+                            singleLine = true,
+                        )
+                    }
+                    profileState.createErrorMessage?.let { message ->
+                        Text(text = message, color = Color(0xFF8B1E3F), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { onCreateProfile(profileNameInput.text, profileBirthDateInput) },
+                    enabled = !profileState.isCreating,
+                ) {
+                    Text(if (profileState.isCreating) "\uC0DD\uC131 \uC911..." else "\uC0DD\uC131")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss, enabled = !profileState.isCreating) { Text("\uCDE8\uC18C") }
+            },
+        )
+    }
+
+    if (isBirthDatePickerVisible) {
+        DatePickerDialog(
+            onDismissRequest = { isBirthDatePickerVisible = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { selected ->
+                        profileBirthDateInput = epochMillisToBirthDate(selected)
+                        onClearCreateError()
+                    }
+                    isBirthDatePickerVisible = false
+                }) { Text("\uD655\uC778") }
+            },
+            dismissButton = {
+                TextButton(onClick = { isBirthDatePickerVisible = false }) { Text("\uCDE8\uC18C") }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
     }
 }
 
