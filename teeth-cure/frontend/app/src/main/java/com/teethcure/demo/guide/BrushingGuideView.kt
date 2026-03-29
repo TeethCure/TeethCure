@@ -1071,21 +1071,21 @@ class BrushingGuideView @JvmOverloads constructor(
         return when (targetArea) {
             TargetArea.CLOSED_RIGHT -> closedLandingCenters.getOrPut(targetArea) {
                 generateRandomClosedLandingCenters(
-                    count = 20,
+                    count = 15,
                     minXRatio = CLOSED_LEFT_MIN_X_RATIO,
                     maxXRatio = CLOSED_LEFT_MAX_X_RATIO,
                 )
             }
             TargetArea.CLOSED_CENTER -> closedLandingCenters.getOrPut(targetArea) {
                 generateRandomClosedLandingCenters(
-                    count = 24,
+                    count = 15,
                     minXRatio = CLOSED_CENTER_MIN_X_RATIO,
                     maxXRatio = CLOSED_CENTER_MAX_X_RATIO,
                 )
             }
             TargetArea.CLOSED_LEFT -> closedLandingCenters.getOrPut(targetArea) {
                 generateRandomClosedLandingCenters(
-                    count = 20,
+                    count = 15,
                     minXRatio = CLOSED_RIGHT_MIN_X_RATIO,
                     maxXRatio = CLOSED_RIGHT_MAX_X_RATIO,
                 )
@@ -1101,7 +1101,7 @@ class BrushingGuideView @JvmOverloads constructor(
             }
             TargetArea.OPEN_LOWER_CENTER_INNER -> openLandingCenters.getOrPut(targetArea) {
                 generateRandomOpenLandingCenters(
-                    count = 12,
+                    count = 10,
                     minXRatio = 0.34f,
                     maxXRatio = 0.66f,
                     minYRatio = 0.85f,
@@ -1128,7 +1128,7 @@ class BrushingGuideView @JvmOverloads constructor(
             }
             TargetArea.OPEN_UPPER_CENTER_INNER -> openLandingCenters.getOrPut(targetArea) {
                 generateRandomOpenLandingCenters(
-                    count = 12,
+                    count = 10,
                     minXRatio = 0.34f,
                     maxXRatio = 0.66f,
                     minYRatio = 0.07f,
@@ -1352,56 +1352,110 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     private fun showTimedClosedArrowHint(targetArea: TargetArea) {
-        val step = guideSteps.firstOrNull { it.targetArea == targetArea } ?: return
+        val frames = closedArrowHintFramesFor(targetArea)
+        if (frames.isEmpty()) return
         Log.d(
             ARROW_DEBUG_TAG,
-            "showTimedClosedArrowHint area=$targetArea step=${step.id} overlay=${toothOverlayContainer.width}x${toothOverlayContainer.height}",
+            "showTimedClosedArrowHint area=$targetArea frameCount=${frames.size} overlay=${toothOverlayContainer.width}x${toothOverlayContainer.height}",
         )
         stopClosedArrowBlink()
         stopClosedArrowPulse()
         arrowImageView.animate().cancel()
         arrowImageView.rotation = 0f
         arrowImageView.alpha = 1f
-        val showAndScheduleHide = {
-            Log.d(ARROW_DEBUG_TAG, "showTimedClosedArrowHint showNow area=$targetArea")
-            showClosedArrowForStep(step, completedThrowCount = 0, totalThrowCount = null)
-            stopClosedArrowPulse()
-            closedArrowFrameRunnable?.let { arrowImageView.removeCallbacks(it) }
-            closedArrowFrameRunnable = Runnable {
-                Log.d(ARROW_DEBUG_TAG, "showTimedClosedArrowHint hideNow area=$targetArea")
-                arrowImageView.animate()
-                    .alpha(0f)
-                    .setDuration(120L)
-                    .withEndAction {
-                        arrowImageView.visibility = View.GONE
-                        arrowImageView.alpha = 0f
-                    }
-                    .start()
-            }
-            arrowImageView.postDelayed(closedArrowFrameRunnable, CLOSED_ARROW_POSITION_DURATION_MS)
-        }
         if (toothOverlayContainer.width > 0 && toothOverlayContainer.height > 0) {
-            showAndScheduleHide()
+            showClosedArrowHintFrameSequence(targetArea, frames, index = 0)
         } else {
             Log.d(ARROW_DEBUG_TAG, "showTimedClosedArrowHint waiting for layout area=$targetArea")
             toothOverlayContainer.post {
                 Log.d(ARROW_DEBUG_TAG, "showTimedClosedArrowHint showAfterLayout area=$targetArea")
-                showClosedArrowForStep(step, completedThrowCount = 0, totalThrowCount = null)
-                stopClosedArrowPulse()
-                closedArrowFrameRunnable?.let { arrowImageView.removeCallbacks(it) }
-                closedArrowFrameRunnable = Runnable {
-                    Log.d(ARROW_DEBUG_TAG, "showTimedClosedArrowHint hideAfterLayout area=$targetArea")
-                    arrowImageView.animate()
-                        .alpha(0f)
-                        .setDuration(120L)
-                        .withEndAction {
-                            arrowImageView.visibility = View.GONE
-                            arrowImageView.alpha = 0f
-                        }
-                        .start()
-                }
-                arrowImageView.postDelayed(closedArrowFrameRunnable, CLOSED_ARROW_POSITION_DURATION_MS)
+                showClosedArrowHintFrameSequence(targetArea, frames, index = 0)
             }
+        }
+    }
+
+    private fun showClosedArrowHintFrameSequence(
+        targetArea: TargetArea,
+        frames: List<ClosedArrowFrame>,
+        index: Int,
+    ) {
+        val frame = frames.getOrNull(index) ?: return
+        Log.d(
+            ARROW_DEBUG_TAG,
+            "showClosedArrowHintFrameSequence area=$targetArea index=$index drawable=${frame.drawableResId}",
+        )
+        arrowImageView.visibility = View.VISIBLE
+        arrowImageView.alpha = 1f
+        arrowImageView.setImageResource(frame.drawableResId)
+        placeClosedArrowFrame(
+            view = arrowImageView,
+            xRatio = frame.xRatio,
+            yRatio = frame.yRatio,
+            widthRatio = frame.widthRatio,
+        )
+        bringArrowToFront()
+        startClosedArrowPulse()
+        closedArrowFrameRunnable?.let { arrowImageView.removeCallbacks(it) }
+        closedArrowFrameRunnable = Runnable {
+            Log.d(ARROW_DEBUG_TAG, "showClosedArrowHintFrameSequence hide area=$targetArea index=$index")
+            stopClosedArrowPulse()
+            arrowImageView.animate()
+                .alpha(0f)
+                .setDuration(120L)
+                .withEndAction {
+                    arrowImageView.visibility = View.GONE
+                    arrowImageView.alpha = 0f
+                    if (index + 1 < frames.size) {
+                        arrowImageView.postDelayed(
+                            { showClosedArrowHintFrameSequence(targetArea, frames, index + 1) },
+                            CLOSED_ARROW_TRANSITION_GAP_MS,
+                        )
+                    }
+                }
+                .start()
+        }
+        arrowImageView.postDelayed(closedArrowFrameRunnable, CLOSED_ARROW_POSITION_DURATION_MS)
+    }
+
+    private fun closedArrowHintFramesFor(targetArea: TargetArea): List<ClosedArrowFrame> {
+        return when {
+            targetArea == closedScreenRightArea() -> listOf(
+                ClosedArrowFrame(
+                    drawableResId = R.drawable.arrow_closed_extreme_side,
+                    xRatio = 0.89f,
+                    yRatio = 0.90f,
+                    widthRatio = 0.18f,
+                ),
+                ClosedArrowFrame(
+                    drawableResId = R.drawable.arrow_closed_side,
+                    xRatio = 0.70f,
+                    yRatio = 0.90f,
+                    widthRatio = 0.30f,
+                ),
+            )
+            targetArea == closedScreenLeftArea() -> listOf(
+                ClosedArrowFrame(
+                    drawableResId = R.drawable.arrow_closed_extreme_side,
+                    xRatio = 0.11f,
+                    yRatio = 0.90f,
+                    widthRatio = 0.18f,
+                ),
+                ClosedArrowFrame(
+                    drawableResId = R.drawable.arrow_closed_side,
+                    xRatio = 0.30f,
+                    yRatio = 0.90f,
+                    widthRatio = 0.30f,
+                ),
+            )
+            targetArea == TargetArea.CLOSED_CENTER -> listOf(
+                ClosedArrowFrame(
+                    drawableResId = R.drawable.arrow_closed_center,
+                    xRatio = 0.50f,
+                    yRatio = 0.90f,
+                    widthRatio = 0.42f,
+                ),
+            )
+            else -> emptyList()
         }
     }
 
@@ -1759,9 +1813,9 @@ private enum class ClosedArrowStage {
     DONE,
 }
 
-private fun closedScreenLeftArea(): TargetArea = TargetArea.CLOSED_LEFT
+private fun closedScreenLeftArea(): TargetArea = TargetArea.CLOSED_RIGHT
 
-private fun closedScreenRightArea(): TargetArea = TargetArea.CLOSED_RIGHT
+private fun closedScreenRightArea(): TargetArea = TargetArea.CLOSED_LEFT
 
 private fun TargetArea.isOpenSideArea(): Boolean {
     return isLeftOpenSideArea() || isRightOpenSideArea()
