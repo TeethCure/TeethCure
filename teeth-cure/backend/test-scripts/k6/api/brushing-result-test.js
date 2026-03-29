@@ -4,7 +4,7 @@ import {CONFIG} from '../common/config.js';
 
 export const options = {
   vus: 1200,
-  duration: '2m',
+  duration: '1m',
 };
 
 export function setup() {
@@ -14,7 +14,7 @@ export function setup() {
     const loginUrl = `${CONFIG.BASE_URL}/api/accounts/login`;
 
     const loginPayload = JSON.stringify({
-      userId: `test_user_${i}`,
+      userId: `test${i}`,
       password: "password1!@"
     });
 

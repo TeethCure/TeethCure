@@ -6,7 +6,6 @@ import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Color
 import android.util.Log
 import android.util.AttributeSet
 import android.view.Gravity
@@ -18,6 +17,7 @@ import android.widget.ImageView
 import androidx.core.view.doOnLayout
 import coil.load
 import com.teethcure.demo.R
+import java.io.IOException
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -104,6 +104,7 @@ class BrushingGuideView @JvmOverloads constructor(
     private var closedArrowStage: ClosedArrowStage? = null
     private var lastOpenSideStrokeArea: TargetArea? = null
     private var lastClosedSideStrokeArea: TargetArea? = null
+    private var boundCharacter: CharacterUiModel? = null
     private var guideSteps: List<GuideStep> = BrushingGuideDefaults.sampleSteps
 
     var currentStepIndex: Int = -1
@@ -158,12 +159,9 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     fun bindCharacter(character: CharacterUiModel) {
-        if (character.isSilhouette) {
-            characterImageView.setColorFilter(Color.argb(235, 14, 24, 44))
-        } else {
-            characterImageView.clearColorFilter()
-        }
-        characterImageView.load(character.remoteImageUrl) {
+        boundCharacter = character
+        characterImageView.clearColorFilter()
+        characterImageView.load(resolveCharacterImageModel(character)) {
             crossfade(true)
             fallback(character.fallbackDrawableResId)
             error(character.fallbackDrawableResId)
@@ -603,6 +601,28 @@ class BrushingGuideView @JvmOverloads constructor(
         updateSceneForToothState(toothState)
         updateCharacterPosition(toothState)
         updateOverlayVisibilityForToothState(toothState)
+        boundCharacter?.let(::bindCharacter)
+    }
+
+    private fun resolveCharacterImageModel(character: CharacterUiModel): Any? {
+        return resolveBadCharacterAsset(character)
+            ?: character.remoteImageUrl
+    }
+
+    private fun resolveBadCharacterAsset(character: CharacterUiModel): String? {
+        if (currentToothState != ToothState.OPEN) return null
+        val characterName = character.characterName?.takeIf { it.isNotBlank() } ?: return null
+        val assetPath = "Bad_characters/Bad_${characterName}.png"
+        return if (assetExists(assetPath)) "file:///android_asset/$assetPath" else null
+    }
+
+    private fun assetExists(assetPath: String): Boolean {
+        return try {
+            context.assets.open(assetPath).close()
+            true
+        } catch (_: IOException) {
+            false
+        }
     }
 
     fun updateCharacterPosition(toothState: ToothState) {
