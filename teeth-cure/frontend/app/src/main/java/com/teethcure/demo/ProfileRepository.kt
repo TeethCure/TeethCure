@@ -84,6 +84,45 @@ class ProfileRepository(
         }
     }
 
+    fun updateProfile(
+        name: String,
+        birthDate: String,
+    ): ProfileSummary {
+        val endpoint = URL("${baseUrl.trimEnd('/')}/api/profiles")
+        val connection = openJsonConnection(endpoint, "PUT").apply {
+            doOutput = true
+        }
+        val payload = JSONObject()
+            .put("profileName", name)
+            .put("birthDate", birthDate)
+            .toString()
+
+        try {
+            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(payload)
+            }
+
+            val statusCode = connection.responseCode
+            val responseBody = readBody(connection, statusCode)
+
+            if (statusCode !in 200..299) {
+                val detail = responseBody.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+                throw IllegalStateException(
+                    "프로필 수정에 실패했습니다. (HTTP $statusCode)$detail",
+                )
+            }
+
+            return parseProfile(
+                responseBody,
+                fallbackId = -1L,
+                fallbackName = name,
+                fallbackBirthDate = birthDate,
+            )
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     data class LoginResponse(
         val accountId: Long,
         val accessToken: String,
