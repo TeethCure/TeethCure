@@ -6,6 +6,7 @@ import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.drawable.Drawable
 import android.util.Log
 import android.util.AttributeSet
 import android.view.Gravity
@@ -14,6 +15,7 @@ import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.view.doOnLayout
 import coil.load
 import com.teethcure.demo.R
@@ -77,7 +79,9 @@ class BrushingGuideView @JvmOverloads constructor(
     private val closedToothContainer: FrameLayout
     private val toothBackOverlayContainer: FrameLayout
     private val toothOverlayContainer: FrameLayout
+    private val characterContainer: FrameLayout
     private val characterImageView: ImageView
+    private val characterFoamImageView: ImageView
     private val backPersistentGermLayer: FrameLayout
     private val backFoamLayer: FrameLayout
     private val midPersistentGermLayer: FrameLayout
@@ -93,6 +97,7 @@ class BrushingGuideView @JvmOverloads constructor(
     private val visibleLandingCounts = mutableMapOf<TargetArea, Int>()
     private val closedLandingCenters = mutableMapOf<TargetArea, List<Pair<Float, Float>>>()
     private val openLandingCenters = mutableMapOf<TargetArea, List<Pair<Float, Float>>>()
+    private var characterFoamForeground: Drawable? = null
     private var sessionKey: String? = null
     private var cleaningMissionReported = false
     private var arrowPulseAnimator: ObjectAnimator? = null
@@ -137,7 +142,9 @@ class BrushingGuideView @JvmOverloads constructor(
         closedToothContainer = findViewById(R.id.closedToothContainer)
         toothBackOverlayContainer = findViewById(R.id.toothBackOverlayContainer)
         toothOverlayContainer = findViewById(R.id.toothOverlayContainer)
+        characterContainer = findViewById(R.id.characterContainer)
         characterImageView = findViewById(R.id.characterImageView)
+        characterFoamImageView = findViewById(R.id.characterFoamImageView)
         backPersistentGermLayer = findViewById(R.id.backPersistentGermLayer)
         backFoamLayer = findViewById(R.id.backFoamLayer)
         midPersistentGermLayer = findViewById(R.id.midPersistentGermLayer)
@@ -152,6 +159,11 @@ class BrushingGuideView @JvmOverloads constructor(
         arrowImageView.translationZ = dpToPxFloat(32f)
         temporaryGermView.elevation = dpToPxFloat(24f)
         temporaryGermView.translationZ = dpToPxFloat(24f)
+        characterFoamImageView.elevation = dpToPxFloat(18f)
+        characterFoamImageView.translationZ = dpToPxFloat(18f)
+        characterFoamForeground = AppCompatResources.getDrawable(context, R.drawable.foam)?.mutate()
+        characterContainer.foregroundGravity = Gravity.FILL
+        characterContainer.foreground = null
 
         initialiseOverlayViews()
         updateSceneForToothState(ToothState.OPEN)
@@ -204,6 +216,8 @@ class BrushingGuideView @JvmOverloads constructor(
         lowerInnerArrowView.visibility = View.GONE
         lowerInnerArrowView.alpha = 0f
         lowerInnerArrowView.drawProgress = 0f
+        characterFoamImageView.visibility = View.GONE
+        characterFoamImageView.alpha = 0f
         lastOpenSideStrokeArea = null
         lastClosedSideStrokeArea = null
         lastClosedArrowHintArea = null
@@ -532,6 +546,7 @@ class BrushingGuideView @JvmOverloads constructor(
                 "introduced=${introducedLandingCounts[targetArea]} visible=${visibleLandingCounts[targetArea]}",
         )
         updateFoamOverlay(targetArea, nextProgress)
+        updateCharacterFoamOverlay()
         updateAreaCompletion(targetArea)
     }
 
@@ -634,14 +649,18 @@ class BrushingGuideView @JvmOverloads constructor(
 
     fun updateCharacterPosition(toothState: ToothState) {
         val sceneSpec = BrushingGuideDefaults.sceneSpecFor(toothState)
-        characterImageView.visibility = if (sceneSpec.isCharacterVisible) View.VISIBLE else View.GONE
+        characterContainer.visibility = if (sceneSpec.isCharacterVisible) View.VISIBLE else View.GONE
+        characterFoamImageView.visibility = View.GONE
+        characterFoamImageView.alpha = 0f
+        characterContainer.foreground = null
         if (!sceneSpec.isCharacterVisible) return
-        placeCharacterByRatio(
+        placeCharacterContainerByRatio(
             xRatio = sceneSpec.characterAnchorXRatio,
             yRatio = sceneSpec.characterAnchorYRatio,
-            sizeRatio = sceneSpec.characterSizeRatio,
+            sizeRatio = sceneSpec.characterSizeRatio * 1.42f,
         )
         bringCharacterToFront()
+        updateCharacterFoamOverlay()
     }
 
     fun checkCleaningMissionCompletion() {
@@ -710,6 +729,22 @@ class BrushingGuideView @JvmOverloads constructor(
                 "areas=${matchingAreas.joinToString { "${it.targetArea}:completed=${it.isCompleted},visible=${visibleLandingCounts[it.targetArea] ?: 0}" }}",
         )
         return result
+    }
+
+    private fun updateCharacterFoamOverlay() {
+        val normalizedProgress = (
+            targetAreaStatusMap.getValue(TargetArea.OPEN_LOWER_CENTER_INNER).foamProgress +
+                targetAreaStatusMap.getValue(TargetArea.OPEN_UPPER_CENTER_INNER).foamProgress
+            ) / 2f
+        val clampedProgress = normalizedProgress.coerceIn(0f, BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD)
+        val shouldShow =
+            currentToothState == ToothState.OPEN &&
+                characterContainer.visibility == View.VISIBLE &&
+                clampedProgress > 0f
+        characterFoamImageView.visibility = if (shouldShow) View.VISIBLE else View.GONE
+        characterFoamImageView.alpha = if (shouldShow) 0.35f + (clampedProgress * 0.65f) else 0f
+        characterContainer.foreground = if (shouldShow) characterFoamForeground else null
+        characterFoamForeground?.alpha = if (shouldShow) ((0.45f + (clampedProgress * 0.55f)) * 255f).roundToInt() else 0
     }
 
     private fun resolveBrushTarget(detectedArea: TargetArea): TargetArea {
@@ -1280,9 +1315,9 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     private fun germLaunchCenter(launchIndex: Int, totalLaunchCount: Int): Pair<Float, Float> {
-        val characterCenterX = characterImageView.x + (characterImageView.width / 2f)
-        val characterCenterY = characterImageView.y + (characterImageView.height / 2f)
-        val radius = characterImageView.width * GERM_LAUNCH_RADIUS_RATIO
+        val characterCenterX = characterContainer.x + (characterContainer.width / 2f)
+        val characterCenterY = characterContainer.y + (characterContainer.height / 2f)
+        val radius = characterContainer.width * GERM_LAUNCH_RADIUS_RATIO
         val angle = ((launchIndex.toFloat() / totalLaunchCount.coerceAtLeast(1)) * 2f * PI).toFloat() - (PI.toFloat() / 2f)
         return (characterCenterX + cos(angle) * radius) to (characterCenterY + sin(angle) * radius)
     }
@@ -1653,24 +1688,24 @@ class BrushingGuideView @JvmOverloads constructor(
         )
     }
 
-    private fun placeCharacterByRatio(xRatio: Float, yRatio: Float, sizeRatio: Float) {
+    private fun placeCharacterContainerByRatio(xRatio: Float, yRatio: Float, sizeRatio: Float) {
         if (toothOverlayContainer.width == 0 || toothOverlayContainer.height == 0) {
             toothOverlayContainer.doOnLayout {
-                placeCharacterByRatio(xRatio, yRatio, sizeRatio)
+                placeCharacterContainerByRatio(xRatio, yRatio, sizeRatio)
             }
             return
         }
         val size = (toothOverlayContainer.width * sizeRatio).roundToInt().coerceAtLeast(dpToPx(18))
         val left = (ratioToX(xRatio) - (size / 2f)).roundToInt().coerceAtLeast(0)
         val top = (ratioToY(yRatio) - (size / 2f)).roundToInt().coerceAtLeast(0)
-        characterImageView.layoutParams = LayoutParams(size, size).apply {
+        characterContainer.layoutParams = LayoutParams(size, size).apply {
             gravity = Gravity.TOP or Gravity.START
             leftMargin = left
             topMargin = top
         }
-        characterImageView.translationX = 0f
-        characterImageView.translationY = 0f
-        characterImageView.requestLayout()
+        characterContainer.translationX = 0f
+        characterContainer.translationY = 0f
+        characterContainer.requestLayout()
     }
 
     private fun placeClosedArrowFrame(view: ImageView, xRatio: Float, yRatio: Float, widthRatio: Float) {
@@ -1789,15 +1824,21 @@ class BrushingGuideView @JvmOverloads constructor(
 
     private fun bringCharacterToFront() {
         if (currentToothState == ToothState.OPEN) {
-            characterImageView.elevation = dpToPxFloat(16f)
-            characterImageView.translationZ = dpToPxFloat(16f)
+            characterContainer.elevation = dpToPxFloat(18f)
+            characterContainer.translationZ = dpToPxFloat(18f)
         } else {
-            characterImageView.bringToFront()
-            toothOverlayContainer.bringChildToFront(characterImageView)
-            characterImageView.elevation = dpToPxFloat(20f)
-            characterImageView.translationZ = dpToPxFloat(20f)
+            characterContainer.bringToFront()
+            openToothContainer.bringChildToFront(characterContainer)
+            characterContainer.elevation = dpToPxFloat(20f)
+            characterContainer.translationZ = dpToPxFloat(20f)
+            characterFoamImageView.visibility = View.GONE
+            characterFoamImageView.alpha = 0f
         }
+        characterContainer.bringToFront()
+        openToothContainer.bringChildToFront(characterContainer)
+        characterContainer.invalidate()
         characterImageView.invalidate()
+        characterFoamImageView.invalidate()
     }
 
     private fun applyViewBounds(
