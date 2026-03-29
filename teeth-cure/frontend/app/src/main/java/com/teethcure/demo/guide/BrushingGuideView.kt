@@ -7,7 +7,6 @@ import android.animation.PropertyValuesHolder
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.util.Log
 import android.util.AttributeSet
 import android.view.Gravity
@@ -36,6 +35,8 @@ class BrushingGuideView @JvmOverloads constructor(
     companion object {
         private const val TAG = "BrushingGuideView"
         private const val ARROW_DEBUG_TAG = "BrushingGuideArrow"
+        private const val GERM_BASE_ALPHA = 0.6f
+        private const val GERM_MIN_ALPHA = 0.18f
         private const val ARROW_SIZE_RATIO = 0.14f
         private const val ARROW_PULSE_MIN_SCALE = 0.92f
         private const val ARROW_PULSE_MAX_SCALE = 1.12f
@@ -44,7 +45,7 @@ class BrushingGuideView @JvmOverloads constructor(
         private const val LOWER_INNER_ARROW_HEIGHT_RATIO = 0.12f
         private const val LOWER_INNER_ARROW_X_RATIO = 0.50f
         private const val LOWER_INNER_ARROW_DRAW_DURATION_MS = 720L
-        private const val CLOSED_ARROW_POSITION_DURATION_MS = 3000L
+        private const val CLOSED_ARROW_POSITION_DURATION_MS = 2000L
         private const val CLOSED_ARROW_TRANSITION_GAP_MS = 180L
         private const val CLOSED_ARROW_BLINK_DURATION_MS = 320L
 
@@ -86,7 +87,7 @@ class BrushingGuideView @JvmOverloads constructor(
     private val temporaryGermView: ImageView
     private val arrowImageView: ImageView
     private val persistentGermViews = mutableMapOf<TargetArea, List<ImageView>>()
-    private val foamViews = mutableMapOf<TargetArea, View>()
+    private val foamViews = mutableMapOf<TargetArea, List<ImageView>>()
     private val introducedLandingCounts = mutableMapOf<TargetArea, Int>()
     private val visibleLandingCounts = mutableMapOf<TargetArea, Int>()
     private val closedLandingCenters = mutableMapOf<TargetArea, List<Pair<Float, Float>>>()
@@ -99,6 +100,8 @@ class BrushingGuideView @JvmOverloads constructor(
     private var closedArrowBlinkAnimator: ObjectAnimator? = null
     private var isClosedArrowSequenceRunning = false
     private var pendingClosedArrowHideAction: (() -> Unit)? = null
+    private var lastClosedArrowHintArea: TargetArea? = null
+    private var closedArrowStage: ClosedArrowStage? = null
     private var lastOpenSideStrokeArea: TargetArea? = null
     private var lastClosedSideStrokeArea: TargetArea? = null
     private var guideSteps: List<GuideStep> = BrushingGuideDefaults.sampleSteps
@@ -203,6 +206,8 @@ class BrushingGuideView @JvmOverloads constructor(
         lowerInnerArrowView.drawProgress = 0f
         lastOpenSideStrokeArea = null
         lastClosedSideStrokeArea = null
+        lastClosedArrowHintArea = null
+        closedArrowStage = null
         temporaryGermView.visibility = View.GONE
         temporaryGermView.alpha = 0f
         initialiseOverlayViews()
@@ -280,14 +285,8 @@ class BrushingGuideView @JvmOverloads constructor(
         bringArrowToFront()
         logArrowState("showArrow-before", step)
         if (step.toothState == ToothState.CLOSED) {
-            arrowImageView.rotation = 0f
-            if (toothOverlayContainer.width > 0 && toothOverlayContainer.height > 0) {
-                showClosedArrowForStep(step, completedThrowCount = 0, totalThrowCount = null)
-            } else {
-                toothOverlayContainer.post {
-                    showClosedArrowForStep(step, completedThrowCount = 0, totalThrowCount = null)
-                }
-            }
+            maybeShowClosedArrowHint()
+            return
         } else {
             arrowImageView.setImageResource(R.drawable.arrow)
             arrowImageView.rotation = step.arrowRotation
@@ -301,6 +300,14 @@ class BrushingGuideView @JvmOverloads constructor(
     }
 
     fun hideArrow(onHidden: (() -> Unit)? = null) {
+        if (currentToothState == ToothState.CLOSED) {
+            Log.d(
+                ARROW_DEBUG_TAG,
+                "hideArrow skipped for CLOSED state stage=$closedArrowStage lastHint=$lastClosedArrowHintArea currentTarget=$currentTargetArea",
+            )
+            onHidden?.invoke()
+            return
+        }
         if (lowerInnerArrowView.visibility == View.VISIBLE) {
             hideLowerInnerArrow(onHidden)
             return
@@ -350,8 +357,8 @@ class BrushingGuideView @JvmOverloads constructor(
 
     fun updateFoamOverlay(targetArea: TargetArea, progress: Float) {
         val clamped = progress.coerceIn(0f, BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD)
-        val foamView = foamViews[targetArea] ?: return
         val germViews = persistentGermViews[targetArea].orEmpty()
+        val foamAreaViews = foamViews[targetArea].orEmpty()
         val introducedCount = introducedLandingCounts[targetArea] ?: germViews.size
         val effectiveVisibleCount = effectiveVisibleGermCount(introducedCount, clamped)
         visibleLandingCounts[targetArea] = effectiveVisibleCount
@@ -361,31 +368,80 @@ class BrushingGuideView @JvmOverloads constructor(
                 "effectiveVisible=$effectiveVisibleCount totalViews=${germViews.size}",
         )
         val orderedGermViews = orderedGermViewsForVisibility(targetArea, germViews)
+        val orderedFoamViews = orderedFoamViewsForVisibility(targetArea, foamAreaViews)
         logOrderedGermViews("updateFoamOverlay", targetArea, orderedGermViews, effectiveVisibleCount)
-        foamView.visibility = if (clamped > 0f) View.VISIBLE else View.INVISIBLE
-        foamView.alpha = 0.18f + (0.72f * clamped)
-        foamView.scaleX = 0.65f + (0.55f * clamped)
-        foamView.scaleY = 0.65f + (0.55f * clamped)
         orderedGermViews.forEachIndexed { index, germView ->
-            germView.alpha = (1f - clamped).coerceAtLeast(0.18f)
+            germView.alpha = (GERM_BASE_ALPHA - ((GERM_BASE_ALPHA - GERM_MIN_ALPHA) * clamped))
+                .coerceAtLeast(GERM_MIN_ALPHA)
             if (clamped >= BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD || index >= effectiveVisibleCount) {
                 germView.visibility = View.INVISIBLE
             }
+        }
+        orderedFoamViews.forEachIndexed { index, foamView ->
+            val shouldShowFoam = index < introducedCount && index >= effectiveVisibleCount && clamped > 0f
+            foamView.visibility = if (shouldShowFoam) View.VISIBLE else View.INVISIBLE
+            foamView.alpha = if (shouldShowFoam) 1f else 0f
         }
         updateOverlayVisibilityForToothState(currentToothState)
     }
 
     fun runRepeatedGermThrows(step: GuideStep, onComplete: () -> Unit) {
-        val landingCount = landingCentersForArea(step.targetArea).size
-        showPersistentGerm(
-            targetArea = step.targetArea,
-            step = step,
-            visibleLandingCount = landingCount,
-        )
+        if (step.toothState == ToothState.CLOSED) {
+            showAllClosedPersistentGerms()
+        } else {
+            showAllOpenPersistentGerms()
+        }
         temporaryGermView.animate().cancel()
         temporaryGermView.visibility = View.GONE
         temporaryGermView.alpha = 0f
         postDelayed(onComplete, maxOf(step.throwDurationMs, 450L))
+    }
+
+    private fun showAllClosedPersistentGerms() {
+        val closedAreas = listOf(
+            TargetArea.CLOSED_LEFT,
+            TargetArea.CLOSED_CENTER,
+            TargetArea.CLOSED_RIGHT,
+        )
+        val alreadyIntroduced = closedAreas.all { area ->
+            targetAreaStatusMap.getValue(area).hasBeenIntroducedByGuide
+        }
+        if (alreadyIntroduced) return
+
+        closedAreas.forEach { area ->
+            val landingCount = landingCentersForArea(area).size
+            val stepForArea = guideSteps.firstOrNull { it.targetArea == area }
+            showPersistentGerm(
+                targetArea = area,
+                step = stepForArea,
+                visibleLandingCount = landingCount,
+            )
+        }
+    }
+
+    private fun showAllOpenPersistentGerms() {
+        val openAreas = listOf(
+            TargetArea.OPEN_LOWER_RIGHT_MOLAR,
+            TargetArea.OPEN_LOWER_CENTER_INNER,
+            TargetArea.OPEN_LOWER_LEFT_MOLAR,
+            TargetArea.OPEN_UPPER_RIGHT_MOLAR,
+            TargetArea.OPEN_UPPER_CENTER_INNER,
+            TargetArea.OPEN_UPPER_LEFT_MOLAR,
+        )
+        val alreadyIntroduced = openAreas.all { area ->
+            targetAreaStatusMap.getValue(area).hasBeenIntroducedByGuide
+        }
+        if (alreadyIntroduced) return
+
+        openAreas.forEach { area ->
+            val landingCount = landingCentersForArea(area).size
+            val stepForArea = guideSteps.firstOrNull { it.targetArea == area }
+            showPersistentGerm(
+                targetArea = area,
+                step = stepForArea,
+                visibleLandingCount = landingCount,
+            )
+        }
     }
 
     fun runSingleGermThrow(
@@ -476,6 +532,7 @@ class BrushingGuideView @JvmOverloads constructor(
 
     fun updateAreaCompletion(targetArea: TargetArea) {
         val status = targetAreaStatusMap.getValue(targetArea)
+        val wasStage = closedArrowStage
         if (status.foamProgress >= BrushingGuideDefaults.FOAM_COMPLETE_THRESHOLD && !status.isCompleted) {
             targetAreaStatusMap = targetAreaStatusMap.toMutableMap().apply {
                 put(
@@ -487,13 +544,62 @@ class BrushingGuideView @JvmOverloads constructor(
                 )
             }
         }
+        Log.d(
+            TAG,
+            "updateAreaCompletion area=$targetArea progress=${status.foamProgress} " +
+                "visible=${visibleLandingCounts[targetArea] ?: -1} introduced=${introducedLandingCounts[targetArea] ?: -1} " +
+                "stageBefore=$wasStage screenRightCleared=${isAreaClearedForRedirect(closedScreenRightArea())} " +
+                "screenLeftCleared=${isAreaClearedForRedirect(closedScreenLeftArea())} " +
+                "centerCleared=${isAreaClearedForRedirect(TargetArea.CLOSED_CENTER)}",
+        )
+        if (targetArea == closedScreenRightArea()) {
+            if (isAreaClearedForRedirect(closedScreenRightArea()) && closedArrowStage == ClosedArrowStage.SCREEN_RIGHT) {
+                closedArrowStage = ClosedArrowStage.SCREEN_LEFT
+                lastClosedArrowHintArea = null
+                Log.d(ARROW_DEBUG_TAG, "closedArrowStage advanced SCREEN_RIGHT -> SCREEN_LEFT")
+            }
+        } else if (targetArea == closedScreenLeftArea()) {
+            if (isAreaClearedForRedirect(closedScreenLeftArea()) && closedArrowStage == ClosedArrowStage.SCREEN_LEFT) {
+                closedArrowStage = ClosedArrowStage.CENTER
+                lastClosedArrowHintArea = null
+                Log.d(ARROW_DEBUG_TAG, "closedArrowStage advanced SCREEN_LEFT -> CENTER")
+            }
+        } else if (targetArea == TargetArea.CLOSED_CENTER) {
+            if (isAreaClearedForRedirect(TargetArea.CLOSED_CENTER) && closedArrowStage == ClosedArrowStage.CENTER) {
+                closedArrowStage = ClosedArrowStage.DONE
+                lastClosedArrowHintArea = null
+                Log.d(ARROW_DEBUG_TAG, "closedArrowStage advanced CENTER -> DONE")
+            }
+        }
+        Log.d(
+            ARROW_DEBUG_TAG,
+            "updateAreaCompletion end area=$targetArea stageAfter=$closedArrowStage lastHint=$lastClosedArrowHintArea",
+        )
+        maybeShowClosedArrowHint()
         checkCleaningMissionCompletion()
         maybeAdvanceToNextSequence()
     }
 
     fun updateToothState(toothState: ToothState) {
         if (currentToothState == toothState) return
+        Log.d(
+            TAG,
+            "updateToothState from=$currentToothState to=$toothState stageBefore=$closedArrowStage lastHint=$lastClosedArrowHintArea",
+        )
         currentToothState = toothState
+        if (toothState == ToothState.CLOSED && closedArrowStage == null) {
+            closedArrowStage = ClosedArrowStage.SCREEN_RIGHT
+            Log.d(ARROW_DEBUG_TAG, "closedArrowStage initialized to SCREEN_RIGHT")
+        }
+        if (toothState != ToothState.CLOSED) {
+            lastClosedArrowHintArea = null
+            closedArrowStage = null
+            stopClosedArrowBlink()
+            stopClosedArrowPulse()
+            arrowImageView.animate().cancel()
+            arrowImageView.visibility = View.GONE
+            arrowImageView.alpha = 0f
+        }
         updateSceneForToothState(toothState)
         updateCharacterPosition(toothState)
         updateOverlayVisibilityForToothState(toothState)
@@ -789,7 +895,7 @@ class BrushingGuideView @JvmOverloads constructor(
                 ImageView(context).apply {
                     setImageResource(randomGermDrawableResId())
                     visibility = View.INVISIBLE
-                    alpha = 1f
+                    alpha = GERM_BASE_ALPHA
                     scaleType = ImageView.ScaleType.FIT_CENTER
                 }
             }
@@ -799,18 +905,19 @@ class BrushingGuideView @JvmOverloads constructor(
             }
             persistentGermViews[area] = germViews
 
-            val foamView = View(context).apply {
-                visibility = View.INVISIBLE
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.argb(185, 255, 255, 255))
-                    setStroke(dpToPx(1), Color.argb(120, 214, 244, 255))
+            val foamAreaViews = List(landingCount) {
+                ImageView(context).apply {
+                    setImageResource(R.drawable.foam)
+                    visibility = View.INVISIBLE
+                    alpha = 0f
+                    scaleType = ImageView.ScaleType.FIT_CENTER
                 }
-                alpha = 0f
             }
-            foamParent.addView(foamView)
-            foamViews[area] = foamView
-            placeViewByRatio(foamView, spec.xRatio, spec.yRatio, spec.sizeRatio * 1.35f)
+            foamAreaViews.forEach { foamView ->
+                foamParent.addView(foamView)
+                placeViewByRatio(foamView, spec.xRatio, spec.yRatio, spec.sizeRatio)
+            }
+            foamViews[area] = foamAreaViews
         }
     }
 
@@ -917,12 +1024,14 @@ class BrushingGuideView @JvmOverloads constructor(
                 .forEach { germView ->
                     germView.visibility = View.INVISIBLE
                 }
-            foamViews[area]?.apply {
-                visibility = when {
-                    !isMatchingState -> View.INVISIBLE
-                    status.foamProgress > 0f -> View.VISIBLE
-                    else -> View.INVISIBLE
-                }
+            val orderedFoamViews = orderedFoamViewsForVisibility(area, foamViews[area].orEmpty())
+            orderedFoamViews.forEachIndexed { index, foamView ->
+                val shouldShowFoam = isMatchingState &&
+                    status.foamProgress > 0f &&
+                    index < (introducedLandingCounts[area] ?: 0) &&
+                    index >= visibleLandingCount
+                foamView.visibility = if (shouldShowFoam) View.VISIBLE else View.INVISIBLE
+                foamView.alpha = if (shouldShowFoam) 1f else 0f
             }
         }
     }
@@ -940,13 +1049,16 @@ class BrushingGuideView @JvmOverloads constructor(
                     sizeRatio = spec.sizeRatio,
                 )
             }
-        val averageCenter = landingCenters.averageCenter()
-        placeViewByCenter(
-            view = foamViews[targetArea] ?: return,
-            centerX = averageCenter.first,
-            centerY = averageCenter.second,
-            sizeRatio = spec.sizeRatio * 1.7f,
-        )
+        foamViews[targetArea]
+            ?.zip(landingCenters)
+            ?.forEach { (foamView, center) ->
+                placeViewByCenter(
+                    view = foamView,
+                    centerX = center.first,
+                    centerY = center.second,
+                    sizeRatio = spec.sizeRatio,
+                )
+            }
     }
 
     private fun landingCentersForArea(step: GuideStep): List<Pair<Float, Float>> {
@@ -959,21 +1071,21 @@ class BrushingGuideView @JvmOverloads constructor(
         return when (targetArea) {
             TargetArea.CLOSED_RIGHT -> closedLandingCenters.getOrPut(targetArea) {
                 generateRandomClosedLandingCenters(
-                    count = 20,
+                    count = 15,
                     minXRatio = CLOSED_LEFT_MIN_X_RATIO,
                     maxXRatio = CLOSED_LEFT_MAX_X_RATIO,
                 )
             }
             TargetArea.CLOSED_CENTER -> closedLandingCenters.getOrPut(targetArea) {
                 generateRandomClosedLandingCenters(
-                    count = 24,
+                    count = 15,
                     minXRatio = CLOSED_CENTER_MIN_X_RATIO,
                     maxXRatio = CLOSED_CENTER_MAX_X_RATIO,
                 )
             }
             TargetArea.CLOSED_LEFT -> closedLandingCenters.getOrPut(targetArea) {
                 generateRandomClosedLandingCenters(
-                    count = 20,
+                    count = 15,
                     minXRatio = CLOSED_RIGHT_MIN_X_RATIO,
                     maxXRatio = CLOSED_RIGHT_MAX_X_RATIO,
                 )
@@ -983,13 +1095,13 @@ class BrushingGuideView @JvmOverloads constructor(
                     count = 10,
                     minXRatio = 0.12f,
                     maxXRatio = 0.30f,
-                    minYRatio = 0.70f,
+                    minYRatio = 0.78f,
                     maxYRatio = 0.88f,
                 )
             }
             TargetArea.OPEN_LOWER_CENTER_INNER -> openLandingCenters.getOrPut(targetArea) {
                 generateRandomOpenLandingCenters(
-                    count = 12,
+                    count = 10,
                     minXRatio = 0.34f,
                     maxXRatio = 0.66f,
                     minYRatio = 0.85f,
@@ -1001,22 +1113,22 @@ class BrushingGuideView @JvmOverloads constructor(
                     count = 10,
                     minXRatio = 0.70f,
                     maxXRatio = 0.88f,
-                    minYRatio = 0.70f,
+                    minYRatio = 0.78f,
                     maxYRatio = 0.88f,
                 )
             }
             TargetArea.OPEN_UPPER_RIGHT_MOLAR -> openLandingCenters.getOrPut(targetArea) {
                 generateRandomOpenLandingCenters(
                     count = 10,
-                    minXRatio = 0.12f,
-                    maxXRatio = 0.30f,
-                    minYRatio = 0.12f,
-                    maxYRatio = 0.28f,
+                    minXRatio = 0.09f,
+                    maxXRatio = 0.28f,
+                    minYRatio = 0.10f,
+                    maxYRatio = 0.22f,
                 )
             }
             TargetArea.OPEN_UPPER_CENTER_INNER -> openLandingCenters.getOrPut(targetArea) {
                 generateRandomOpenLandingCenters(
-                    count = 12,
+                    count = 10,
                     minXRatio = 0.34f,
                     maxXRatio = 0.66f,
                     minYRatio = 0.07f,
@@ -1026,10 +1138,10 @@ class BrushingGuideView @JvmOverloads constructor(
             TargetArea.OPEN_UPPER_LEFT_MOLAR -> openLandingCenters.getOrPut(targetArea) {
                 generateRandomOpenLandingCenters(
                     count = 10,
-                    minXRatio = 0.70f,
+                    minXRatio = 0.71f,
                     maxXRatio = 0.88f,
-                    minYRatio = 0.12f,
-                    maxYRatio = 0.28f,
+                    minYRatio = 0.10f,
+                    maxYRatio = 0.22f,
                 )
             }
         }
@@ -1041,6 +1153,20 @@ class BrushingGuideView @JvmOverloads constructor(
     ): List<ImageView> {
         val landingCenters = landingCentersForArea(targetArea)
         return germViews.withIndex()
+            .sortedWith { a, b ->
+                val aCenter = landingCenters.getOrNull(a.index) ?: (0f to 0f)
+                val bCenter = landingCenters.getOrNull(b.index) ?: (0f to 0f)
+                compareLandingCenters(targetArea, aCenter, bCenter)
+            }
+            .map { it.value }
+    }
+
+    private fun orderedFoamViewsForVisibility(
+        targetArea: TargetArea,
+        foamViews: List<ImageView>,
+    ): List<ImageView> {
+        val landingCenters = landingCentersForArea(targetArea)
+        return foamViews.withIndex()
             .sortedWith { a, b ->
                 val aCenter = landingCenters.getOrNull(a.index) ?: (0f to 0f)
                 val bCenter = landingCenters.getOrNull(b.index) ?: (0f to 0f)
@@ -1204,6 +1330,135 @@ class BrushingGuideView @JvmOverloads constructor(
         logArrowState("closed-step-arrow", currentStep = step, drawableResId = frame.drawableResId)
     }
 
+    private fun maybeShowClosedArrowHint() {
+        if (currentToothState != ToothState.CLOSED) return
+        val nextHintArea = when (closedArrowStage) {
+            ClosedArrowStage.SCREEN_RIGHT -> closedScreenRightArea()
+            ClosedArrowStage.SCREEN_LEFT -> closedScreenLeftArea()
+            ClosedArrowStage.CENTER -> TargetArea.CLOSED_CENTER
+            else -> null
+        }
+        Log.d(
+            ARROW_DEBUG_TAG,
+            "maybeShowClosedArrowHint stage=$closedArrowStage nextHint=$nextHintArea lastHint=$lastClosedArrowHintArea " +
+                "screenRightCleared=${isAreaClearedForRedirect(closedScreenRightArea())} " +
+                "screenLeftCleared=${isAreaClearedForRedirect(closedScreenLeftArea())} " +
+                "centerCleared=${isAreaClearedForRedirect(TargetArea.CLOSED_CENTER)}",
+        )
+        if (nextHintArea == null || nextHintArea == lastClosedArrowHintArea) return
+        lastClosedArrowHintArea = nextHintArea
+        Log.d(ARROW_DEBUG_TAG, "maybeShowClosedArrowHint showing area=$nextHintArea")
+        showTimedClosedArrowHint(nextHintArea)
+    }
+
+    private fun showTimedClosedArrowHint(targetArea: TargetArea) {
+        val frames = closedArrowHintFramesFor(targetArea)
+        if (frames.isEmpty()) return
+        Log.d(
+            ARROW_DEBUG_TAG,
+            "showTimedClosedArrowHint area=$targetArea frameCount=${frames.size} overlay=${toothOverlayContainer.width}x${toothOverlayContainer.height}",
+        )
+        stopClosedArrowBlink()
+        stopClosedArrowPulse()
+        arrowImageView.animate().cancel()
+        arrowImageView.rotation = 0f
+        arrowImageView.alpha = 1f
+        if (toothOverlayContainer.width > 0 && toothOverlayContainer.height > 0) {
+            showClosedArrowHintFrameSequence(targetArea, frames, index = 0)
+        } else {
+            Log.d(ARROW_DEBUG_TAG, "showTimedClosedArrowHint waiting for layout area=$targetArea")
+            toothOverlayContainer.post {
+                Log.d(ARROW_DEBUG_TAG, "showTimedClosedArrowHint showAfterLayout area=$targetArea")
+                showClosedArrowHintFrameSequence(targetArea, frames, index = 0)
+            }
+        }
+    }
+
+    private fun showClosedArrowHintFrameSequence(
+        targetArea: TargetArea,
+        frames: List<ClosedArrowFrame>,
+        index: Int,
+    ) {
+        val frame = frames.getOrNull(index) ?: return
+        Log.d(
+            ARROW_DEBUG_TAG,
+            "showClosedArrowHintFrameSequence area=$targetArea index=$index drawable=${frame.drawableResId}",
+        )
+        arrowImageView.visibility = View.VISIBLE
+        arrowImageView.alpha = 1f
+        arrowImageView.setImageResource(frame.drawableResId)
+        placeClosedArrowFrame(
+            view = arrowImageView,
+            xRatio = frame.xRatio,
+            yRatio = frame.yRatio,
+            widthRatio = frame.widthRatio,
+        )
+        bringArrowToFront()
+        startClosedArrowPulse()
+        closedArrowFrameRunnable?.let { arrowImageView.removeCallbacks(it) }
+        closedArrowFrameRunnable = Runnable {
+            Log.d(ARROW_DEBUG_TAG, "showClosedArrowHintFrameSequence hide area=$targetArea index=$index")
+            stopClosedArrowPulse()
+            arrowImageView.animate()
+                .alpha(0f)
+                .setDuration(120L)
+                .withEndAction {
+                    arrowImageView.visibility = View.GONE
+                    arrowImageView.alpha = 0f
+                    if (index + 1 < frames.size) {
+                        arrowImageView.postDelayed(
+                            { showClosedArrowHintFrameSequence(targetArea, frames, index + 1) },
+                            CLOSED_ARROW_TRANSITION_GAP_MS,
+                        )
+                    }
+                }
+                .start()
+        }
+        arrowImageView.postDelayed(closedArrowFrameRunnable, CLOSED_ARROW_POSITION_DURATION_MS)
+    }
+
+    private fun closedArrowHintFramesFor(targetArea: TargetArea): List<ClosedArrowFrame> {
+        return when {
+            targetArea == closedScreenRightArea() -> listOf(
+                ClosedArrowFrame(
+                    drawableResId = R.drawable.arrow_closed_extreme_side,
+                    xRatio = 0.89f,
+                    yRatio = 0.90f,
+                    widthRatio = 0.18f,
+                ),
+                ClosedArrowFrame(
+                    drawableResId = R.drawable.arrow_closed_side,
+                    xRatio = 0.70f,
+                    yRatio = 0.90f,
+                    widthRatio = 0.30f,
+                ),
+            )
+            targetArea == closedScreenLeftArea() -> listOf(
+                ClosedArrowFrame(
+                    drawableResId = R.drawable.arrow_closed_extreme_side,
+                    xRatio = 0.11f,
+                    yRatio = 0.90f,
+                    widthRatio = 0.18f,
+                ),
+                ClosedArrowFrame(
+                    drawableResId = R.drawable.arrow_closed_side,
+                    xRatio = 0.30f,
+                    yRatio = 0.90f,
+                    widthRatio = 0.30f,
+                ),
+            )
+            targetArea == TargetArea.CLOSED_CENTER -> listOf(
+                ClosedArrowFrame(
+                    drawableResId = R.drawable.arrow_closed_center,
+                    xRatio = 0.50f,
+                    yRatio = 0.90f,
+                    widthRatio = 0.42f,
+                ),
+            )
+            else -> emptyList()
+        }
+    }
+
     private fun stopClosedArrowBlink() {
         closedArrowFrameRunnable?.let { arrowImageView.removeCallbacks(it) }
         closedArrowFrameRunnable = null
@@ -1231,6 +1486,9 @@ class BrushingGuideView @JvmOverloads constructor(
     private fun stopClosedArrowPulse() {
         closedArrowBlinkAnimator?.cancel()
         closedArrowBlinkAnimator = null
+        if (arrowImageView.visibility == View.VISIBLE) {
+            arrowImageView.alpha = 1f
+        }
     }
 
     private fun shouldUseLowerInnerArrow(step: GuideStep): Boolean {
@@ -1547,6 +1805,17 @@ private data class ClosedArrowFrame(
     val yRatio: Float,
     val widthRatio: Float,
 )
+
+private enum class ClosedArrowStage {
+    SCREEN_RIGHT,
+    SCREEN_LEFT,
+    CENTER,
+    DONE,
+}
+
+private fun closedScreenLeftArea(): TargetArea = TargetArea.CLOSED_RIGHT
+
+private fun closedScreenRightArea(): TargetArea = TargetArea.CLOSED_LEFT
 
 private fun TargetArea.isOpenSideArea(): Boolean {
     return isLeftOpenSideArea() || isRightOpenSideArea()
