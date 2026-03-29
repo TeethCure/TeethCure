@@ -419,15 +419,6 @@ private fun MainScreen(
                 }
             }
 
-            if (BuildConfig.DEBUG) {
-                TextButton(
-                    onClick = onLogout,
-                    modifier = Modifier.align(Alignment.TopCenter)
-                ) {
-                    Text("개발용 로그아웃", color = Color.Red, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                }
-            }
-
             val profiles = uiState.profileSelection.profiles
             val profileIdx = profiles
                 .indexOfFirst { it.id == uiState.selectedProfile?.id }
