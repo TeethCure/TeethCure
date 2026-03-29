@@ -19,3 +19,4 @@ management:
 
 photo:
   base-url: ${PHOTO_BASE_URL}
+  local-path: ${LOCAL_PATH}
