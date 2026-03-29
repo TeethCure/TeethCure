@@ -5,6 +5,7 @@ import {CONFIG} from '../common/config.js';
 export const options = {
   vus: 100,
   duration: '4m',
+  setupTimeout: '3m'
 };
 
 // 1. 테스트 시작 전 100명 로그인 세팅 (기존 로직 동일)
@@ -15,7 +16,7 @@ export function setup() {
     const loginUrl = `${CONFIG.BASE_URL}/api/accounts/login`;
 
     const loginPayload = JSON.stringify({
-      userId: `test_user_${i}`,
+      userId: `test${i}`,
       password: "password1!@"
     });
 
