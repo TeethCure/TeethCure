@@ -56,6 +56,9 @@ public class BrushingService {
         boolean RewardAvailable = lastBrushingAt == null
                 || lastBrushingAt.isBefore(now.minusHours(REWARD_COOLTIME_HOURS));
 
+        // TODO: 테스트용, 검증 완료 후 삭제
+        RewardAvailable = true;
+
         ProfileCharacter mainPc =
                 profileCharacterRepository.findByProfile_profileIdAndIsSelectedTrue(profileId);
         Character main = mainPc.getCharacter();
