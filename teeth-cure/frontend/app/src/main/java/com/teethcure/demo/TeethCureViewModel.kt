@@ -793,6 +793,8 @@ class TeethCureViewModel(
     private fun submitBrushingResult(state: AppUiState, brushing: BrushingState) {
         val profileId = state.selectedProfile?.id ?: return
         val targetCharacterId = brushing.targetCharacterId
+        val photoFile = pendingPhotoFile.also { pendingPhotoFile = null }
+        val token = state.accessToken
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val response = characterRepository.submitBrushingResult(
@@ -806,6 +808,12 @@ class TeethCureViewModel(
                     _uiState.update {
                         it.copy(unlockedCharacterIds = it.unlockedCharacterIds + targetCharacterId)
                     }
+                }
+                // brushingLogId를 응답에서 받아 사진 업로드
+                val logId = response.brushingLogId
+                if (photoFile != null && logId != null) {
+                    val repo = PhotoApiRepository(BuildConfig.PROFILE_API_BASE_URL, token)
+                    repo.uploadPhoto(photoFile, profileId, logId)
                 }
             } catch (_: Exception) {
                 // 전송 실패 시 무시
@@ -878,7 +886,6 @@ class TeethCureViewModel(
     }
 
     private fun onFailure(state: AppUiState, brushing: BrushingState): AppUiState {
-        triggerPhotoUpload(state, brushing)
         return state.copy(
             brushingResult = BrushingResult.Failure,
             selectedTab = AppTab.Main,
@@ -890,37 +897,6 @@ class TeethCureViewModel(
         )
     }
 
-    private fun triggerPhotoUpload(state: AppUiState, brushing: BrushingState) {
-        val file = pendingPhotoFile ?: return
-        pendingPhotoFile = null
-        val profileId = state.selectedProfile?.id ?: return
-        val characterId = brushing.targetCharacterId.takeIf { it > 0L } ?: return
-        val durationSec = brushing.elapsedSec.coerceAtLeast(1)
-        val purificationPercent = (brushing.purification * 100 / 3).coerceAtLeast(1)
-        val token = state.accessToken
-        viewModelScope.launch(Dispatchers.IO) {
-            android.util.Log.d("PhotoUpload", "=== 업로드 시작 profileId=$profileId file=${file.path} token=${token?.take(10)}")
-            runCatching {
-                val repo = PhotoApiRepository(BuildConfig.PROFILE_API_BASE_URL, token)
-                // 1. 양치 결과 저장 → brushingLog 생성
-                android.util.Log.d("PhotoUpload", "1단계: saveBrushingResult 호출")
-                val saved = repo.saveBrushingResult(profileId, characterId, durationSec, purificationPercent)
-                android.util.Log.d("PhotoUpload", "1단계 결과: success=$saved")
-                if (!saved) return@runCatching
-                // 2. 방금 생성된 로그 ID 조회
-                android.util.Log.d("PhotoUpload", "2단계: getLatestBrushingLogId 호출")
-                val logId = repo.getLatestBrushingLogId(profileId)
-                android.util.Log.d("PhotoUpload", "2단계 결과: logId=$logId")
-                if (logId == null) return@runCatching
-                // 3. 사진 업로드
-                android.util.Log.d("PhotoUpload", "3단계: uploadPhoto 호출")
-                val result = repo.uploadPhoto(file, profileId, logId)
-                android.util.Log.d("PhotoUpload", "3단계 결과: $result")
-            }.onFailure {
-                android.util.Log.e("PhotoUpload", "upload failed: ${it::class.simpleName}: ${it.message}", it)
-            }
-        }
-    }
 
     fun selectMainCharacter(characterId: Long) {
         val state = _uiState.value

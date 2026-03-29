@@ -101,6 +101,7 @@ class CharacterRepository(
         val succeed: Boolean,
         val rewardAvailable: Boolean,
         val lastBrushingAt: String,
+        val brushingLogId: Long?,
     )
 
     fun submitBrushingResult(
@@ -145,6 +146,7 @@ class CharacterRepository(
                 succeed = json.optBoolean("succeed", false),
                 rewardAvailable = json.optBoolean("RewardAvailable", false),
                 lastBrushingAt = json.optString("lastBrushingAt", ""),
+                brushingLogId = json.optLong("brushingLogId", -1L).takeIf { it > 0L },
             )
         } finally {
             connection.disconnect()
