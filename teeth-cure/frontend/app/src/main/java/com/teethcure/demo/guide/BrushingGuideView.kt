@@ -665,15 +665,26 @@ class BrushingGuideView @JvmOverloads constructor(
         return centerStatus.hasBeenIntroducedByGuide && !centerStatus.isCompleted
     }
 
+    private fun canRedirectToClosedCenter(): Boolean {
+        val leftCleared = isAreaClearedForRedirect(TargetArea.CLOSED_LEFT)
+        val rightCleared = isAreaClearedForRedirect(TargetArea.CLOSED_RIGHT)
+        return leftCleared && rightCleared && canRedirectToCenter(TargetArea.CLOSED_CENTER)
+    }
+
     private fun resolveClosedCenterTarget(detectedArea: TargetArea): TargetArea? {
         if (!detectedArea.isClosedSideArea()) return null
-        val detectedStatus = targetAreaStatusMap.getValue(detectedArea)
-        if (!detectedStatus.isCompleted) return null
-        return if (canRedirectToCenter(TargetArea.CLOSED_CENTER)) {
+        if (!isAreaClearedForRedirect(detectedArea)) return null
+        return if (canRedirectToClosedCenter()) {
             TargetArea.CLOSED_CENTER
         } else {
             null
         }
+    }
+
+    private fun isAreaClearedForRedirect(targetArea: TargetArea): Boolean {
+        val status = targetAreaStatusMap.getValue(targetArea)
+        return status.hasBeenIntroducedByGuide &&
+            (status.isCompleted || (visibleLandingCounts[targetArea] ?: 0) == 0)
     }
 
     private fun redirectedBrushIncrement(detectedArea: TargetArea, resolvedTarget: TargetArea): Float {
