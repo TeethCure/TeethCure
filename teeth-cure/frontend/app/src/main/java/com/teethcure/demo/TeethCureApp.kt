@@ -1435,6 +1435,7 @@ private fun BrushingScreen(
                 .takeIf { it > 0L }
                 ?.toString()
                 ?: target.characterId.toString(),
+            characterName = target.name,
             remoteImageUrl = (brushing.guideCharacterImageUrl ?: target.imageUrl).toGuideImageModel(),
             fallbackDrawableResId = BrushingGuideDefaults.defaultCharacterFallback(),
             isSilhouette = brushing.guideCharacterSilhouette,
