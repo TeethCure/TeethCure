@@ -30,6 +30,9 @@ public class PhotoService {
     @Value("${photo.base-url}")
     private String BaseUrl;
 
+    @Value("${photo.local-path}")
+    private String LocalPath;
+
     @Transactional
     public PhotoResponse createPhoto(MultipartFile file, Long profileId, Long brushingLogId) {
         var profile = profileRepository.getByProfileId(profileId);
@@ -44,7 +47,7 @@ public class PhotoService {
             extension = originalFilename.substring(originalFilename.lastIndexOf("."));
         }
         String storedFileName = UUID.randomUUID() + extension;
-        Path dirPath = Paths.get(BaseUrl);
+        Path dirPath = Paths.get(LocalPath);
         Path filePath = dirPath.resolve(storedFileName);
         try {
             Files.createDirectories(dirPath);
@@ -52,7 +55,7 @@ public class PhotoService {
         } catch (Exception e) {
             throw new IllegalStateException("사진 파일 저장 중 오류가 발생했습니다.", e);
         }
-        
+
         String photoUrl = BaseUrl + "/" + storedFileName;
         Photo photo = new Photo(profile, brushingLog, photoUrl);
         Photo saved = photoRepository.save(photo);
