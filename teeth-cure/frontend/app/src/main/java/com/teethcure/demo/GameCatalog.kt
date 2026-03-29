@@ -1,37 +1,103 @@
 package com.teethcure.demo
 
 data class CharacterInfo(
-    val id: String,
+    val characterId: Long,
+    val name: String,
+    val imageUrl: String,
+    val regionId: Long,
+    val isDefault: Boolean,
+)
+
+data class RegionInfo(
+    val id: Long,
+    val slug: String,
     val name: String,
     val assetPath: String,
-    val mapX: Float,
-    val mapY: Float,
+    val iconAssetPath: String,
 )
 
 object GameCatalog {
-    const val WORLD_MAP_ASSET = "world_map/teethkeeth_kingdom.png"
-    const val STROKES_PER_ZONE = 50
+    const val WORLD_MAP_ASSET = "world_map/World1_FoamWaterfallForest.png"
+    const val STROKES_PER_ZONE = 5
     const val SESSION_DURATION_SEC = 120
+    const val DEFAULT_MAIN_CHARACTER_ID = 5L
 
-    val characters = listOf(
-        CharacterInfo("aqua", "Aqua", "characters/aqua.png", 0.08f, 0.54f),
-        CharacterInfo("berryteeth", "Berryteeth", "characters/berryteeth.png", 0.09f, 0.88f),
-        CharacterInfo("bubbleeth", "Bubbleeth", "characters/bubbleeth.png", 0.05f, 0.33f),
-        CharacterInfo("cocoteeth", "Cocoteeth", "characters/cocoteeth.png", 0.68f, 0.88f),
-        CharacterInfo("crystalteeth", "Crystalteeth", "characters/crystalteeth.png", 0.47f, 0.88f),
-        CharacterInfo("dewyteeth", "Dewyteeth", "characters/dewyteeth.png", 0.76f, 0.11f),
-        CharacterInfo("flossyeeth", "Flossyeeth", "characters/flossyeeth.png", 0.93f, 0.11f),
-        CharacterInfo("glimmereeth", "Glimmereeth", "characters/glimmereeth.png", 0.50f, 0.20f),
-        CharacterInfo("gloweeth", "Gloweeth", "characters/gloweeth.png", 0.88f, 0.55f),
-        CharacterInfo("lullyeeth", "Lullyeeth", "characters/lullyeeth.png", 0.47f, 0.88f),
-        CharacterInfo("melodyeeth", "Melodyeeth", "characters/melodyeeth.png", 0.36f, 0.88f),
-        CharacterInfo("minteeth", "Minteeth", "characters/minteeth.png", 0.20f, 0.18f),
-        CharacterInfo("peachyeeth", "Peachyeeth", "characters/peachyeeth.png", 0.92f, 0.32f),
-        CharacterInfo("sparkeeth", "Sparkeeth", "characters/sparkeeth.png", 0.88f, 0.55f),
-        CharacterInfo("sugarteeth", "Sugarteeth", "characters/sugarteeth.png", 0.20f, 0.18f),
-        CharacterInfo("sunnyteeth", "Sunnyteeth", "characters/sunnyteeth.png", 0.86f, 0.54f),
-        CharacterInfo("taffyteeth", "Taffyteeth", "characters/taffyteeth.png", 0.94f, 0.87f),
-        CharacterInfo("viviteeth", "Viviteeth", "characters/viviteeth.png", 0.37f, 0.54f),
-        CharacterInfo("zappyeeth", "Zappyeeth", "characters/zappyeeth.png", 0.20f, 0.88f),
+    private val unveilRegionOrder = listOf(1L, 2L, 3L, 4L)
+    private val unveilCharacterIdsInOrder = listOf(
+        5L, 3L, 2L, 1L, 6L, 4L,
+        9L, 7L, 10L, 11L, 8L,
+        13L, 12L, 14L, 15L,
+        18L, 19L, 16L, 20L, 17L,
     )
+
+    val regions = listOf(
+        RegionInfo(
+            id = 1L,
+            slug = "foam-waterfall-forest",
+            name = "거품 폭포의 숲",
+            assetPath = "world_map/World1_FoamWaterfallForest.png",
+            iconAssetPath = "world_map/Icon1_FoamWaterfallForest.png",
+        ),
+        RegionInfo(
+            id = 2L,
+            slug = "sweet-refreshing-fruit-garden",
+            name = "달콤상큼 과일 정원",
+            assetPath = "world_map/World2_SweetRefreshingFruitGarden.png",
+            iconAssetPath = "world_map/Icon2_SweetRefeshingFruitGarden.png",
+        ),
+        RegionInfo(
+            id = 3L,
+            slug = "sparkling-crystal-cave",
+            name = "반짝반짝 수정 동굴",
+            assetPath = "world_map/World3_SparklingCrystalCave.png",
+            iconAssetPath = "world_map/Icon3_SparklingCrystalCave.png",
+        ),
+        RegionInfo(
+            id = 4L,
+            slug = "clouds-of-slight-night",
+            name = "고요한 밤의 구름",
+            assetPath = "world_map/World4_CloudsOfSlightNight.png",
+            iconAssetPath = "world_map/Icon4_CloudsOfSilentNight.png",
+        ),
+        RegionInfo(
+            id = 5L,
+            slug = "high-tech-dental-city",
+            name = "하이테크 덴탈 시티",
+            assetPath = "world_map/World5_HighTechDentalCity.png",
+            iconAssetPath = "world_map/Icon5_HighTechDentalCity.png",
+        ),
+    )
+
+    fun regionById(regionId: Long): RegionInfo? = regions.firstOrNull { it.id == regionId }
+
+    fun nextUnveilCharacter(
+        characters: List<CharacterInfo>,
+        unlockedCharacterIds: Set<Long>,
+    ): CharacterInfo? {
+        val orderedCharacters = charactersByUnveilOrder(characters)
+        return orderedCharacters.firstOrNull { it.characterId !in unlockedCharacterIds }
+    }
+
+    fun charactersByUnveilOrder(characters: List<CharacterInfo>): List<CharacterInfo> {
+        val ordered = buildList {
+            val byId = characters.associateBy { it.characterId }
+
+            unveilCharacterIdsInOrder.forEach { characterId ->
+                byId[characterId]?.let(::add)
+            }
+
+            characters
+                .filterNot { candidate -> any { it.characterId == candidate.characterId } }
+                .sortedWith(
+                    compareBy<CharacterInfo> { character ->
+                        unveilRegionOrder.indexOf(character.regionId).let { index ->
+                            if (index == -1) Int.MAX_VALUE else index
+                        }
+                    }.thenBy { it.regionId }.thenBy { it.characterId },
+                )
+                .forEach(::add)
+        }
+
+        return ordered
+    }
 }

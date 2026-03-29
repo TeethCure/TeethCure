@@ -13,10 +13,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         enableEdgeToEdge()
         setContent {
-            Surface(color = MaterialTheme.colorScheme.background) {
-                TeethCureApp(viewModel = viewModel)
+            TeethCureTheme {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    TeethCureApp(viewModel = viewModel)
+                }
             }
         }
     }

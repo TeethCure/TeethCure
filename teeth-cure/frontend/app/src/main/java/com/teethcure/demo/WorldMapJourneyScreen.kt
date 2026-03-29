@@ -1,0 +1,758 @@
+package com.teethcure.demo
+
+import android.net.Uri
+import android.widget.VideoView
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
+import kotlin.math.sin
+import kotlin.math.PI
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.AsyncImage
+
+@Composable
+fun WorldMapJourneyScreen(
+    uiState: AppUiState,
+    onBack: () -> Unit,
+) {
+    val characters = uiState.characterCatalog.characters
+    var selectedRegionId by rememberSaveable(uiState.selectedProfile?.id) { mutableStateOf<Long?>(null) }
+    val selectedRegion = selectedRegionId?.let(GameCatalog::regionById)
+
+    if (selectedRegion != null) {
+        RegionDetailScreen(
+            region = selectedRegion,
+            characters = GameCatalog.charactersByUnveilOrder(
+                characters.filter { it.regionId == selectedRegion.id },
+            ),
+            unlockedCharacterIds = uiState.unlockedCharacterIds,
+            profileId = uiState.selectedProfile?.id ?: -1L,
+            accessToken = uiState.accessToken,
+            onBack = { selectedRegionId = null },
+            onHome = {
+                selectedRegionId = null
+                onBack()
+            },
+        )
+        return
+    }
+
+    WorldMapOverviewScreen(
+        characters = characters,
+        unlockedCharacterIds = uiState.unlockedCharacterIds,
+        onBack = onBack,
+        onOpenRegion = { selectedRegionId = it },
+    )
+}
+
+@Composable
+private fun WorldMapOverviewScreen(
+    characters: List<CharacterInfo>,
+    unlockedCharacterIds: Set<Long>,
+    onBack: () -> Unit,
+    onOpenRegion: (Long) -> Unit,
+) {
+    val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
+    val basicPlanetBitmap = rememberImageBitmap("world_map/BasicPlanet.png")
+    val regionLayers = (1..5).map { rememberImageBitmap("world_map/World${it}.png") }
+    val particleLayers = (1..5).map { rememberImageBitmap("world_map/particle${it}.png") }
+
+    var zoomingRegionIndex by remember { mutableStateOf<Int?>(null) }
+    val zoomProgress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+
+    // Absolute Figma coordinates (Based on 1080x2361 canvas)
+    val worldPlacements = listOf(
+        WorldMapPlacement(0, 477.88f, 1216.2f),
+        WorldMapPlacement(1, 583.9f, 829f),
+        WorldMapPlacement(2, 360f, 666.82f),
+        WorldMapPlacement(3, 59f, 815f),
+        WorldMapPlacement(4, 107f, 1070.24f),
+    )
+
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0B1221))) {
+        if (backgroundBitmap == null || basicPlanetBitmap == null || regionLayers.any { it == null } || particleLayers.any { it == null }) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Loading Map...", color = Color.White)
+            }
+            return
+        }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val cMaxWidth = maxWidth
+            val cMaxHeight = maxHeight
+            val cMaxWidthValue = maxWidth.value
+            val cMaxHeightValue = maxHeight.value
+            
+            val ratio = cMaxWidthValue / 1080f
+            // Center the entire Figma canvas vertically on the device
+            val globalYOffset = (cMaxHeightValue - (2361f * ratio)) / 2f
+            
+            val scale = 1f + 2f * zoomProgress.value
+            val targetRegion = zoomingRegionIndex?.let { worldPlacements[it] }
+
+            val targetCenterX = targetRegion?.let { (it.figmaX + regionLayers[zoomingRegionIndex ?: 0]!!.width / 2f) * ratio } ?: 0f
+            val targetCenterY = targetRegion?.let { (it.figmaY + regionLayers[zoomingRegionIndex ?: 0]!!.height / 2f) * ratio + globalYOffset } ?: 0f
+            
+            val targetOffsetX = if (targetRegion != null) (cMaxWidthValue / 2f - targetCenterX) else 0f
+            val targetOffsetY = if (targetRegion != null) (cMaxHeightValue * 0.55f - targetCenterY) else 0f
+            
+            val translateX = targetOffsetX * zoomProgress.value * scale
+            val translateY = targetOffsetY * zoomProgress.value * scale
+
+            val transition = rememberInfiniteTransition()
+            val floatTime by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 2f * PI.toFloat(),
+                animationSpec = infiniteRepeatable(tween(3000))
+            )
+
+            // Container for Map (handles zooming and panning)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        this.translationX = translateX.dp.toPx()
+                        this.translationY = translateY.dp.toPx()
+                    }
+            ) {
+                Image(
+                    bitmap = backgroundBitmap,
+                    contentDescription = "World background",
+                    modifier = Modifier.fillMaxWidth().height((2361f * ratio).dp).offset(y = globalYOffset.dp),
+                    contentScale = ContentScale.FillWidth,
+                )
+
+                // Base Blue Planet
+                val bpW = (1080f * ratio).dp
+                val bpH = (1032f * ratio).dp
+                Image(
+                    bitmap = basicPlanetBitmap,
+                    contentDescription = "Basic Planet",
+                    modifier = Modifier
+                        .size(bpW, bpH)
+                        .offset(
+                            x = 0.dp,
+                            y = (669f * ratio + globalYOffset).dp
+                        )
+                )
+
+                val grayMatrix = remember { ColorMatrix().apply { setToSaturation(0f) } }
+
+                worldPlacements.forEachIndexed { index, place ->
+                    val region = GameCatalog.regions[index]
+                    val isRegionUnlocked = characters.any { it.regionId == region.id && it.characterId in unlockedCharacterIds }
+                    val isSelected = index == zoomingRegionIndex
+                    val pieceScale = if (isSelected) 1f + 0.15f * zoomProgress.value else 1f
+                    
+                    val pieceW = (regionLayers[index]!!.width * ratio).dp
+                    val pieceH = (regionLayers[index]!!.height * ratio).dp
+
+                    // Continent Sprite
+                    Image(
+                        bitmap = regionLayers[index]!!,
+                        contentDescription = region.name,
+                        modifier = Modifier
+                            .size(pieceW, pieceH)
+                            .offset(
+                                x = (place.figmaX * ratio).dp,
+                                y = (place.figmaY * ratio + globalYOffset).dp
+                            )
+                            .graphicsLayer {
+                                scaleX = pieceScale
+                                scaleY = pieceScale
+                            }
+                            .clickable(enabled = zoomingRegionIndex == null) {
+                                zoomingRegionIndex = index
+                                scope.launch {
+                                    zoomProgress.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
+                                    onOpenRegion(region.id)
+                                    zoomProgress.snapTo(0f) // Reset instantly for when we return
+                                    zoomingRegionIndex = null
+                                }
+                            },
+                        colorFilter = if (isRegionUnlocked || isSelected) null else ColorFilter.colorMatrix(grayMatrix),
+                    )
+                    
+                    // Floating Particle Sprite
+                    if (isRegionUnlocked || isSelected) {
+                        val pW = particleLayers[index]!!.width.toFloat()
+                        val pH = particleLayers[index]!!.height.toFloat()
+                        val particleSize = (1080f * ratio * 0.12f).dp
+                        val particleSizeH = particleSize * (pH / pW)
+                        val bounceY = sin(floatTime + index) * 5f
+
+                        Image(
+                            bitmap = particleLayers[index]!!,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(particleSize, particleSizeH)
+                                .offset(
+                                    x = (place.figmaX * ratio).dp + pieceW * 0.6f,
+                                    y = (place.figmaY * ratio).dp + globalYOffset.dp + pieceH * 0.2f
+                                )
+                                .graphicsLayer { translationY = bounceY * density }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Overlay transition fade
+        if (zoomProgress.value > 0.05f) {
+            val alphaFade = ((zoomProgress.value) * 1.5f).coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.White.copy(alpha = alphaFade))
+                    .zIndex(10f)
+            )
+        }
+
+        // Top UI 
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .zIndex(5f)
+                .graphicsLayer { alpha = 1f - zoomProgress.value },
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BackDrawableButton(
+                    contentDescription = "뒤로가기",
+                    onClick = onBack,
+                )
+                Text(
+                    text = "TeethTeeth Kingdom",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = Color.White,
+                )
+            }
+            Text(
+                text = "해금된 지역을 눌러 캐릭터와 스토리를 확인해 보세요.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.92f),
+                modifier = Modifier.padding(start = 16.dp, top = 2.dp),
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = "Progress: ${unlockedCharacterIds.size}/${characters.size}",
+                color = Color.White,
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun RegionDetailScreen(
+    region: RegionInfo,
+    characters: List<CharacterInfo>,
+    unlockedCharacterIds: Set<Long>,
+    profileId: Long,
+    accessToken: String?,
+    onBack: () -> Unit,
+    onHome: () -> Unit,
+) {
+    val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
+    val regionBitmap = rememberImageBitmap(region.assetPath)
+    var selectedCharacterId by rememberSaveable(region.id) { mutableStateOf<Long?>(null) }
+    val selectedCharacter = selectedCharacterId?.let { id ->
+        characters.firstOrNull { it.characterId == id }
+    }
+    val unlockedCharacters = remember(characters, unlockedCharacterIds) {
+        characters.filter { it.characterId in unlockedCharacterIds }
+    }
+    val allUnlocked = characters.isNotEmpty() && characters.all { it.characterId in unlockedCharacterIds }
+    val repository = remember { CharacterRepository() }
+    var detail by remember(region.id, selectedCharacterId, profileId) {
+        mutableStateOf<CharacterCollectionDetail?>(null)
+    }
+    var isDetailLoading by remember(region.id, selectedCharacterId, profileId) {
+        mutableStateOf(false)
+    }
+
+    LaunchedEffect(selectedCharacterId, profileId, accessToken) {
+        val characterId = selectedCharacterId
+        detail = null
+        if (characterId == null || profileId <= 0L) {
+            isDetailLoading = false
+            return@LaunchedEffect
+        }
+
+        isDetailLoading = true
+        repository.updateAccessToken(accessToken)
+        detail = runCatching {
+            repository.fetchCharacterCollectionDetail(
+                profileId = profileId,
+                characterId = characterId,
+            )
+        }.getOrNull()
+        isDetailLoading = false
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (backgroundBitmap != null) {
+            Image(
+                bitmap = backgroundBitmap,
+                contentDescription = "World background",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFFEAF4FF)),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            DetailTopBar(
+                title = region.name,
+                onBack = onBack,
+                onHome = onHome,
+                contentColor = Color.White,
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(0.92f),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    selectedCharacter != null -> {
+                        StoryVideoPanel(
+                            title = detail?.characterName ?: selectedCharacter.name,
+                            videoUrl = detail?.characterStoryVideoUrl,
+                            isLoading = isDetailLoading,
+                        )
+                    }
+
+                    !allUnlocked -> {
+                        UnveiledRegionPanel()
+                    }
+
+                    else -> {
+                        CelebrationRegionPanel(
+                            region = region,
+                            regionBitmap = regionBitmap,
+                            characters = unlockedCharacters,
+                        )
+                    }
+                }
+            }
+
+            CharacterGrid(
+                characters = characters,
+                unlockedCharacterIds = unlockedCharacterIds,
+                selectedCharacterId = selectedCharacterId,
+                onCharacterToggle = { characterId ->
+                    selectedCharacterId =
+                        if (selectedCharacterId == characterId) null else characterId
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnveiledRegionPanel() {
+    val unveiledBitmap = rememberImageBitmap("world_map/unveiled.png")
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(28.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (unveiledBitmap != null) {
+            Image(
+                bitmap = unveiledBitmap,
+                contentDescription = "Unveiled region",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x99303340)),
+            )
+        }
+
+        Text(
+            text = "아직 구하지 못한 친구들이 있어요",
+            color = Color(0xFFFFD54F),
+            fontWeight = FontWeight.ExtraBold,
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .background(Color.Black.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+        )
+    }
+}
+
+@Composable
+private fun CelebrationRegionPanel(
+    region: RegionInfo,
+    regionBitmap: androidx.compose.ui.graphics.ImageBitmap?,
+    characters: List<CharacterInfo>,
+) {
+    val overlayCharacters = characters.take(6)
+    val positions = listOf(
+        0.18f to 0.55f,
+        0.34f to 0.42f,
+        0.50f to 0.60f,
+        0.66f to 0.44f,
+        0.80f to 0.58f,
+        0.50f to 0.30f,
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color.Transparent),
+    ) {
+        if (regionBitmap != null) {
+            Image(
+                bitmap = regionBitmap,
+                contentDescription = region.name,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = 3f
+                        scaleY = 3f
+                    },
+                contentScale = ContentScale.Crop,
+            )
+        }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            overlayCharacters.forEachIndexed { index, character ->
+                val bobTransition = rememberInfiniteTransition(label = "bob_${character.characterId}")
+                val bobOffset by bobTransition.animateFloat(
+                    initialValue = -6f,
+                    targetValue = 6f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 850 + (index * 80)),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "bob_offset_${character.characterId}",
+                )
+                val (xFraction, yFraction) = positions.getOrElse(index) { 0.5f to 0.5f }
+
+                AsyncImage(
+                    model = character.imageUrl.toWorldMapImageModel(),
+                    contentDescription = character.name,
+                    modifier = Modifier
+                        .fillMaxWidth(0.16f)
+                        .aspectRatio(1f)
+                        .offset(
+                            x = maxWidth * xFraction,
+                            y = (maxHeight * yFraction) + bobOffset.dp,
+                        ),
+                    contentScale = ContentScale.Fit,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CharacterGrid(
+    characters: List<CharacterInfo>,
+    unlockedCharacterIds: Set<Long>,
+    selectedCharacterId: Long?,
+    onCharacterToggle: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        characters.chunked(3).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                row.forEach { character ->
+                    val isUnlocked = character.characterId in unlockedCharacterIds
+                    CharacterPortraitCard(
+                        character = character,
+                        isUnlocked = isUnlocked,
+                        isSelected = selectedCharacterId == character.characterId,
+                        modifier = Modifier.weight(1f),
+                        onClick = onCharacterToggle,
+                    )
+                }
+                repeat(3 - row.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CharacterPortraitCard(
+    character: CharacterInfo,
+    isUnlocked: Boolean,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: (Long) -> Unit,
+) {
+    val cardBorder = if (isSelected) BorderStroke(2.dp, Color(0xFFFFD54F)) else null
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clickable(enabled = isUnlocked) { onClick(character.characterId) },
+            shape = RoundedCornerShape(20.dp),
+            color = if (isSelected) Color.White.copy(alpha = 0.22f) else Color.Transparent,
+            border = cardBorder,
+            shadowElevation = 0.dp,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                AsyncImage(
+                    model = character.imageUrl.toWorldMapImageModel(),
+                    contentDescription = character.name,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(10.dp),
+                    contentScale = ContentScale.Fit,
+                    colorFilter = if (isUnlocked) {
+                        null
+                    } else {
+                        ColorFilter.tint(Color.Black, blendMode = BlendMode.SrcIn)
+                    },
+                )
+            }
+        }
+
+        if (isUnlocked) {
+            Text(
+                text = character.name,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isSelected) Color(0xFFFFF4B0) else Color.White,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailTopBar(
+    title: String,
+    onBack: () -> Unit,
+    onHome: () -> Unit,
+    contentColor: Color = Color(0xFF16324F),
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BackDrawableButton(
+            contentDescription = "뒤로가기",
+            onClick = onBack,
+        )
+
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+
+        HomeDrawableButton(
+            contentDescription = "메인 화면",
+            onClick = onHome,
+        )
+    }
+}
+
+@Composable
+private fun BackDrawableButton(
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Image(
+        painter = painterResource(R.drawable.back),
+        contentDescription = contentDescription,
+        modifier = Modifier
+            .height(42.dp)
+            .clickable(onClick = onClick),
+        contentScale = ContentScale.Fit,
+    )
+}
+
+@Composable
+private fun HomeDrawableButton(
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Image(
+        painter = painterResource(R.drawable.home),
+        contentDescription = contentDescription,
+        modifier = Modifier
+            .height(36.dp)
+            .clickable(onClick = onClick),
+        contentScale = ContentScale.Fit,
+    )
+}
+
+@Composable
+private fun StoryVideoPanel(
+    title: String,
+    videoUrl: String?,
+    isLoading: Boolean,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color(0xFF102033)),
+    ) {
+        if (!videoUrl.isNullOrBlank()) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    VideoView(context).apply {
+                        setVideoURI(Uri.parse(videoUrl))
+                        setOnPreparedListener { mediaPlayer ->
+                            mediaPlayer.isLooping = true
+                            start()
+                        }
+                    }
+                },
+                update = { videoView ->
+                    if (!videoView.isPlaying) {
+                        videoView.start()
+                    }
+                },
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = if (isLoading) {
+                        "스토리 정보를 불러오는 중이에요."
+                    } else {
+                        "스토리 영상을 불러오지 못했어요."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.82f),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+private data class WorldMapPlacement(
+    val regionIndex: Int,
+    val figmaX: Float,
+    val figmaY: Float,
+)
+
+private fun String.toWorldMapImageModel(): String {
+    val trimmed = trim()
+    return when {
+        trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
+        else -> "file:///android_asset/$trimmed"
+    }
+}

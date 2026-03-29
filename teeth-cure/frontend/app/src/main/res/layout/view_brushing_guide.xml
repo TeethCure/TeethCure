@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/guideRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent">
+
+    <FrameLayout
+        android:id="@+id/toothBackOverlayContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <FrameLayout
+            android:id="@+id/backPersistentGermLayer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <FrameLayout
+            android:id="@+id/backFoamLayer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/toothOverlayContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <FrameLayout
+            android:id="@+id/toothArtContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <FrameLayout
+                android:id="@+id/openToothContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <ImageView
+                    android:id="@+id/tongueImageView"
+                    android:layout_width="match_parent"
+                    android:layout_height="170dp"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:layout_gravity="bottom"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/tongue" />
+
+                <FrameLayout
+                    android:id="@+id/characterContainer"
+                    android:layout_width="88dp"
+                    android:layout_height="88dp">
+
+                    <ImageView
+                        android:id="@+id/characterImageView"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:scaleType="fitCenter" />
+
+                    <ImageView
+                        android:id="@+id/characterFoamImageView"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:alpha="0"
+                        android:contentDescription="@null"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/foam"
+                        android:visibility="gone" />
+                </FrameLayout>
+
+                <ImageView
+                    android:id="@+id/upperToothImageView"
+                    android:layout_width="match_parent"
+                    android:layout_height="220dp"
+                    android:adjustViewBounds="true"
+                    android:alpha="0.42"
+                    android:contentDescription="@null"
+                    android:layout_gravity="top"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/teeth_open_upper" />
+
+                <FrameLayout
+                    android:id="@+id/midPersistentGermLayer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <FrameLayout
+                    android:id="@+id/midFoamLayer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <com.teethcure.demo.guide.LowerInnerArrowView
+                    android:id="@+id/lowerInnerArrowView"
+                    android:layout_width="52dp"
+                    android:layout_height="132dp"
+                    android:alpha="0"
+                    android:contentDescription="@null"
+                    android:visibility="gone" />
+
+                <ImageView
+                    android:id="@+id/lowerToothImageView"
+                    android:layout_width="match_parent"
+                    android:layout_height="250dp"
+                    android:adjustViewBounds="true"
+                    android:alpha="0.52"
+                    android:contentDescription="@null"
+                    android:layout_gravity="bottom"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/teeth_open_lower" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/closedToothContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="invisible">
+
+                <ImageView
+                    android:id="@+id/closedToothImageView"
+                    android:layout_width="match_parent"
+                    android:layout_height="250dp"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:layout_gravity="bottom"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/teeth_closed" />
+            </FrameLayout>
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/persistentGermLayer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <FrameLayout
+            android:id="@+id/foamLayer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <ImageView
+            android:id="@+id/temporaryGermView"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:alpha="0"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter"
+            android:src="@drawable/germ"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/arrowImageView"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:alpha="0"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter"
+            android:src="@drawable/arrow"
+            android:visibility="gone" />
+    </FrameLayout>
+</FrameLayout>

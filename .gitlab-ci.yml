@@ -1,0 +1,51 @@
+default:
+  tags:
+    - ec2
+
+stages:
+  - build
+  - dockerize
+  - trigger_cd
+
+# [핵심] 공통 트리거 규칙: release 브랜치 & teeth-cure/backend 폴더 변경 시에만 작동
+.backend_trigger_rules: &backend_trigger_rules
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes:
+        - "teeth-cure/backend/**/*"
+
+build_backend:
+  stage: build
+  image: gradle:8.5-jdk21-alpine
+  <<: *backend_trigger_rules
+  script:
+    - cd teeth-cure/backend
+    - chmod +x ./gradlew
+    - ./gradlew clean build -x test
+  artifacts:
+    paths:
+      - teeth-cure/backend/build/libs/*.jar
+    expire_in: 1 hour
+
+dockerize_backend:
+  stage: dockerize
+  image: docker:latest
+  services:
+    - docker:dind
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+  <<: *backend_trigger_rules
+  script:
+    - cd teeth-cure/backend
+    - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
+    - docker build -t $DOCKER_USERNAME/teeth-cure-server:latest .
+    - docker push $DOCKER_USERNAME/teeth-cure-server:latest
+
+trigger_jenkins_deploy:
+  stage: trigger_cd
+  image: alpine:latest
+  <<: *backend_trigger_rules
+  before_script:
+    - apk add --no-cache curl
+  script:
+    - 'curl -X POST -u "$JENKINS_USER:$JENKINS_API_TOKEN" "http://j14b208.p.ssafy.io:9090/job/teeth-cure-single-deploy/build?token=$JENKINS_BUILD_TOKEN"'
