@@ -16,8 +16,10 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            Surface(color = MaterialTheme.colorScheme.background) {
-                TeethCureApp(viewModel = viewModel)
+            TeethCureTheme {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    TeethCureApp(viewModel = viewModel)
+                }
             }
         }
     }

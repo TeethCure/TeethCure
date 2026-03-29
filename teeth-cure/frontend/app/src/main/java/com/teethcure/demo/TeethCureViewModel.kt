@@ -15,6 +15,11 @@ import kotlinx.coroutines.launch
 
 enum class MouthZone { LEFT, CENTER, RIGHT }
 
+sealed class BrushingResult {
+    data class Success(val unlockedCharacterId: Long) : BrushingResult()
+    object Failure : BrushingResult()
+}
+
 enum class AppTab(val label: String) {
     Main("메인"),
     MyPage("마이페이지"),
@@ -32,17 +37,19 @@ data class BrushingState(
     val targetCharacterId: Long,
     val sessionId: Long = 0L,
     val leftStrokes: Int = 0,
-    val centerStrokes: Int = 0,
     val rightStrokes: Int = 0,
     val elapsedSec: Int = 0,
     val active: Boolean = false,
+    val isPreparing: Boolean = false,
+    val guideCharacterId: Long = -1L,
+    val guideCharacterImageUrl: String? = null,
+    val guideCharacterSilhouette: Boolean = false,
     val resultMessage: String? = null,
 ) {
     val leftDone: Boolean get() = leftStrokes >= GameCatalog.STROKES_PER_ZONE
-    val centerDone: Boolean get() = centerStrokes >= GameCatalog.STROKES_PER_ZONE
     val rightDone: Boolean get() = rightStrokes >= GameCatalog.STROKES_PER_ZONE
-    val purification: Int get() = listOf(leftDone, centerDone, rightDone).count { it }
-    val complete: Boolean get() = purification == 3
+    val purification: Int get() = listOf(leftDone, rightDone).count { it }
+    val complete: Boolean get() = purification == 2
 }
 
 data class ProfileSelectionState(
@@ -72,6 +79,9 @@ data class AppUiState(
     val selectedMainCharacterId: Long = -1L,
     val isUpdatingMainCharacter: Boolean = false,
     val brushing: BrushingState = BrushingState(targetCharacterId = -1L),
+    val brushingResult: BrushingResult? = null,
+    val pendingBrushingResult: BrushingResult? = null,
+    val isGargling: Boolean = false,
     val profileSelection: ProfileSelectionState = ProfileSelectionState(),
     val characterCatalog: CharacterCatalogState = CharacterCatalogState(),
     val selectedProfile: ProfileSummary? = null,
@@ -257,9 +267,13 @@ class TeethCureViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val characters = characterRepository.fetchCharacters()
-                val unlockedCharacterIds = _uiState.value.selectedProfile
-                    ?.let { profile -> characterRepository.fetchUnlockedCharacterIds(profile.id) }
-                    ?: setOf(GameCatalog.DEFAULT_MAIN_CHARACTER_ID)
+                val unlockedCharacterIds = if (BuildConfig.DEBUG && _uiState.value.accessToken == "debug-all-token") {
+                    characters.map { it.characterId }.toSet()
+                } else {
+                    _uiState.value.selectedProfile
+                        ?.let { profile -> characterRepository.fetchUnlockedCharacterIds(profile.id) }
+                        ?: setOf(GameCatalog.DEFAULT_MAIN_CHARACTER_ID)
+                }
                 characters to unlockedCharacterIds
             }
                 .onSuccess { (characters, unlockedCharacterIds) ->
@@ -405,6 +419,21 @@ class TeethCureViewModel(
                 loadCharacters()
                 return@launch
             }
+            if (BuildConfig.DEBUG && userId == "all" && password == "all") {
+                profileRepository.updateAccessToken("debug-all-token")
+                characterRepository.updateAccessToken("debug-all-token")
+                accessTokenRepository.saveAccessToken("debug-all-token")
+                _uiState.update {
+                    it.copy(
+                        isLoggedIn = true,
+                        isLoggingIn = false,
+                        accessToken = "debug-all-token",
+                    )
+                }
+                loadProfiles()
+                loadCharacters()
+                return@launch
+            }
 
             runCatching { profileRepository.login(userId = userId, password = password) }
                 .onSuccess { loginResponse ->
@@ -503,17 +532,37 @@ class TeethCureViewModel(
         }
     }
 
+    fun updateProfile(name: String, birthDate: String, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val updated = profileRepository.updateProfile(name, birthDate)
+                _uiState.update { state ->
+                    state.copy(
+                        selectedProfile = state.selectedProfile?.copy(
+                            name = updated.name,
+                            birthDate = updated.birthDate,
+                        ),
+                    )
+                }
+                onResult(true, "프로필이 수정되었습니다.")
+            } catch (e: Exception) {
+                onResult(false, e.message ?: "프로필 수정에 실패했습니다.")
+            }
+        }
+    }
+
     fun selectProfile(profile: ProfileSummary) {
         val initialInstructionPage =
             if (instructionPreferenceRepository.shouldShowInstructions(profile.id)) 0 else null
 
         _uiState.update {
+            val isSwitch = it.selectedProfile != null
             it.copy(
-                selectedTab = AppTab.Main,
+                selectedTab = if (isSwitch) it.selectedTab else AppTab.Main,
                 selectedMainCharacterId = -1L,
                 selectedProfile = profile,
                 instructionPage = initialInstructionPage,
-                brushing = it.brushing.copy(targetCharacterId = -1L),
+                brushing = BrushingState(targetCharacterId = -1L),
             )
         }
 
@@ -602,7 +651,7 @@ class TeethCureViewModel(
                             selectedMainCharacterId = -1L,
                             selectedProfile = createdProfile,
                             instructionPage = initialInstructionPage,
-                            brushing = state.brushing.copy(targetCharacterId = -1L),
+                            brushing = BrushingState(targetCharacterId = -1L),
                             profileSelection = state.profileSelection.copy(
                                 profiles = updatedProfiles,
                                 isCreateDialogVisible = false,
@@ -630,7 +679,7 @@ class TeethCureViewModel(
                 selectedMainCharacterId = -1L,
                 selectedProfile = null,
                 instructionPage = null,
-                brushing = it.brushing.copy(targetCharacterId = -1L),
+                brushing = BrushingState(targetCharacterId = -1L),
             )
         }
     }
@@ -662,17 +711,56 @@ class TeethCureViewModel(
     }
 
     fun startSession() {
-        _uiState.update { state ->
-            if (state.selectedProfile == null || state.isShowingInstructions || !state.hasCharacters || state.mainCharacter == null) return@update state
+        val state = _uiState.value
+        val profile = state.selectedProfile ?: return
+        val mainCharacter = state.mainCharacter ?: return
+        if (state.isShowingInstructions || !state.hasCharacters) return
 
-            state.copy(
+        _uiState.update {
+            it.copy(
                 selectedTab = AppTab.Brushing,
-                brushing = BrushingState(
+                brushing = it.brushing.copy(
                     targetCharacterId = state.selectedMainCharacterId,
-                    sessionId = System.currentTimeMillis(),
-                    active = true,
+                    isPreparing = true,
+                    active = false,
+                    resultMessage = null,
                 ),
+                brushingResult = null,
             )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val readyInfo = runCatching {
+                characterRepository.fetchBrushingReady(profile.id)
+            }.getOrNull()
+
+            val guideCharacterId = when {
+                readyInfo?.canRescue == true && readyInfo.rescueCharacterId != null -> readyInfo.rescueCharacterId
+                else -> mainCharacter.characterId
+            }
+            val guideCharacterImageUrl = when {
+                readyInfo?.canRescue == true ->
+                    readyInfo.rescueCharacterMainImageUrl
+                        ?: readyInfo?.mainCharacterMainImageUrl
+                        ?: mainCharacter.imageUrl
+                else -> readyInfo?.mainCharacterMainImageUrl ?: mainCharacter.imageUrl
+            }
+            val isSilhouette = readyInfo?.canRescue == true
+
+            _uiState.update {
+                it.copy(
+                    selectedTab = AppTab.Brushing,
+                    brushing = BrushingState(
+                        targetCharacterId = state.selectedMainCharacterId,
+                        sessionId = System.currentTimeMillis(),
+                        active = true,
+                        isPreparing = false,
+                        guideCharacterId = guideCharacterId,
+                        guideCharacterImageUrl = guideCharacterImageUrl,
+                        guideCharacterSilhouette = isSilhouette,
+                    ),
+                )
+            }
         }
     }
 
@@ -684,9 +772,33 @@ class TeethCureViewModel(
             val next = brushing.copy(
                 elapsedSec = (brushing.elapsedSec + 1).coerceAtMost(GameCatalog.SESSION_DURATION_SEC),
             )
-            if (next.complete) return@update onSuccess(state, next)
-            if (next.elapsedSec >= GameCatalog.SESSION_DURATION_SEC) return@update onFailure(state, next)
+            if (next.elapsedSec >= GameCatalog.SESSION_DURATION_SEC) {
+                val resultState = if (next.complete) onSuccess(state, next) else onFailure(state, next)
+                submitBrushingResult(state, next)
+                // 결과 화면 진입 전, 공통으로 가글 애니메이션 화면을 먼저 표시
+                return@update resultState.copy(
+                    brushingResult = null,
+                    pendingBrushingResult = resultState.brushingResult,
+                    isGargling = true,
+                )
+            }
             state.copy(brushing = next)
+        }
+    }
+
+    private fun submitBrushingResult(state: AppUiState, brushing: BrushingState) {
+        val profileId = state.selectedProfile?.id ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                characterRepository.submitBrushingResult(
+                    profileId = profileId,
+                    characterId = brushing.targetCharacterId,
+                    durationSec = brushing.elapsedSec,
+                    purificationPercent = if (brushing.complete) 100 else 0,
+                )
+            } catch (_: Exception) {
+                // 전송 실패 시 무시
+            }
         }
     }
 
@@ -694,21 +806,36 @@ class TeethCureViewModel(
         _uiState.update { state ->
             val brushing = state.brushing
             if (!brushing.active) return@update state
-            val expectedZone = currentExpectedZone(brushing)
-            if (zone != expectedZone) return@update state
 
             val updated = when (zone) {
                 MouthZone.LEFT -> brushing.copy(leftStrokes = (brushing.leftStrokes + 1).coerceAtMost(50))
-                MouthZone.CENTER -> brushing.copy(centerStrokes = (brushing.centerStrokes + 1).coerceAtMost(50))
+                MouthZone.CENTER -> brushing
                 MouthZone.RIGHT -> brushing.copy(rightStrokes = (brushing.rightStrokes + 1).coerceAtMost(50))
             }
-
-            if (updated.complete) onSuccess(state, updated) else state.copy(brushing = updated)
+            // applyStroke 에서는 onSuccess를 호출하지 않음 - tickSession에서만 호출해 분기 시점 변경
+            state.copy(brushing = updated)
         }
     }
 
-    fun resetResultMessage() {
-        _uiState.update { it.copy(brushing = it.brushing.copy(resultMessage = null)) }
+    // 가글 애니메이션 완료 → 성공/실패 결과 화면으로 전환
+    fun finishGargle() {
+        _uiState.update {
+            it.copy(
+                isGargling = false,
+                brushingResult = it.pendingBrushingResult,
+                pendingBrushingResult = null,
+            )
+        }
+    }
+
+    // 결과 모두 본 다음, Main 화면으로 돌아가기
+    fun dismissBrushingResult() {
+        _uiState.update {
+            it.copy(
+                selectedTab = AppTab.Main,
+                brushingResult = null,
+            )
+        }
     }
 
     fun resetMainCharacterUpdateMessage() {
@@ -719,12 +846,15 @@ class TeethCureViewModel(
         triggerPhotoUpload(state, brushing)
         val unlocked = state.unlockedCharacterIds + brushing.targetCharacterId
         return state.copy(
-            selectedTab = AppTab.Main,
             unlockedCharacterIds = unlocked,
             brushing = brushing.copy(
                 active = false,
+                isPreparing = false,
                 resultMessage = "\uC591\uCE58 \uC131\uACF5! \uC815\uD654 \uB2E8\uACC4 ${brushing.purification}/3",
                 targetCharacterId = state.selectedMainCharacterId,
+            ),
+            brushingResult = BrushingResult.Success(
+                unlockedCharacterId = brushing.targetCharacterId,
             ),
         )
     }
@@ -732,9 +862,11 @@ class TeethCureViewModel(
     private fun onFailure(state: AppUiState, brushing: BrushingState): AppUiState {
         triggerPhotoUpload(state, brushing)
         return state.copy(
+            brushingResult = BrushingResult.Failure,
             selectedTab = AppTab.Main,
             brushing = brushing.copy(
                 active = false,
+                isPreparing = false,
                 resultMessage = "\uC591\uCE58\uAC00 \uC885\uB8CC\uB410\uC5B4\uC694. \uD654\uBA74 \uC18D \uC548\uB0B4\uB97C \uB2E4\uC2DC \uD655\uC778\uD558\uACE0 \uC7AC\uB3C4\uC804\uD574 \uBCF4\uC138\uC694.",
             ),
         )
@@ -811,14 +943,6 @@ class TeethCureViewModel(
                         )
                     }
                 }
-        }
-    }
-
-    private fun currentExpectedZone(brushing: BrushingState): MouthZone {
-        return when {
-            !brushing.leftDone -> MouthZone.LEFT
-            !brushing.centerDone -> MouthZone.CENTER
-            else -> MouthZone.RIGHT
         }
     }
 
