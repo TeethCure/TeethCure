@@ -95,8 +95,10 @@ public class CharacterService {
                 profileCharacterRepository.findByProfile_profileIdAndIsSelectedTrue(profileId);
         if (mainPc != null && !mainPc.getProfileCharacterId().equals(pc.getProfileCharacterId())) {
             mainPc.setSelected(false);
+            profileCharacterRepository.save(mainPc);
         }
         pc.setSelected(true);
+        profileCharacterRepository.save(pc);
     }
 
     /**
@@ -174,6 +176,7 @@ public class CharacterService {
 
         if (owned.size() == allCharacters.size()) {
             profile.updateCurrentRegion(regionRepository.getByRegionId(currentRegionId + 1L));
+            profileRepository.save(profile);
         }
         profileRepository.save(profile);
     }

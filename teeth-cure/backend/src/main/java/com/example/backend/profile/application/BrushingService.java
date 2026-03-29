@@ -128,6 +128,7 @@ public class BrushingService {
         }
 
         return new BrushingLogCreateResponse(
+                log.getBrushingLogId(),
                 succeed,
                 RewardAvailable,
                 lastBrushingAt

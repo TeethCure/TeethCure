@@ -50,6 +50,7 @@ public class BrushingDtos {
 
     // 양치 결과 저장 응답
     public record BrushingLogCreateResponse(
+            Long brushingLogId,
             boolean succeed,           // purification_percent == 100 여부
             boolean RewardAvailable,    // 이번 양치가 보상 가능 상태였는지 (3시간 쿨타임 기준)
             LocalDateTime lastBrushingAt // 마지막 양치 시간(보상 획득 가능 양치 기준)
