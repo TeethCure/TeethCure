@@ -1,5 +1,6 @@
 package com.teethcure.demo
 
+import com.teethcure.demo.BuildConfig
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -259,15 +260,33 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                         )
 
                         AppTab.MyPage -> {
-                            val ctx = LocalContext.current
-                            val photoRepository = remember(ctx) { BrushingPhotoRepository(ctx) }
-                            val datesWithPhotos = remember(myPageDestination) { photoRepository.getDatesWithPhotos() }
+                            val profileId = uiState.selectedProfile?.id
+                            val token = uiState.accessToken
+                            val photoApiRepo = remember(token) {
+                                PhotoApiRepository(BuildConfig.PROFILE_API_BASE_URL, token)
+                            }
+
+                            var serverPhotos by remember(myPageDestination, profileId) {
+                                mutableStateOf<List<com.teethcure.demo.photo.PhotoInfo>>(emptyList())
+                            }
+                            LaunchedEffect(myPageDestination, profileId) {
+                                if (profileId != null) {
+                                    val photos = withContext(Dispatchers.IO) {
+                                        photoApiRepo.getPhotos(profileId)
+                                    }
+                                    serverPhotos = photos
+                                }
+                            }
+
+                            val datesWithPhotos = remember(serverPhotos) {
+                                serverPhotos.map { it.createdAt.toLocalDate() }.toSet()
+                            }
+
                             when (myPageDestination) {
                                 MyPageDestination.Gallery -> {
-                                    val allPhotos = remember(myPageDestination) { photoRepository.getAllPhotos() }
                                     GalleryScreen(
                                         onBack = { myPageDestination = MyPageDestination.Overview },
-                                        photos = allPhotos,
+                                        photos = serverPhotos.map { it.photoUrl },
                                     )
                                 }
                                 MyPageDestination.Settings -> {
@@ -297,7 +316,11 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                         onOpenCreateProfile = viewModel::openCreateProfileDialog,
                                         canCreateMore = uiState.profileSelection.canCreateMore,
                                         datesWithPhotos = datesWithPhotos,
-                                        getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
+                                        getPhotosForDate = { date ->
+                                            serverPhotos
+                                                .filter { it.createdAt.toLocalDate() == date }
+                                                .map { it.photoUrl }
+                                        },
                                     )
                                 }
                             }
