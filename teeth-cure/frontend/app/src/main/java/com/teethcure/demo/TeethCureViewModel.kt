@@ -530,9 +530,10 @@ class TeethCureViewModel(
     }
 
     fun updateProfile(name: String, birthDate: String, onResult: (Boolean, String) -> Unit) {
+        val profileId = _uiState.value.selectedProfile?.id ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val updated = profileRepository.updateProfile(name, birthDate)
+                val updated = profileRepository.updateProfile(profileId, name, birthDate)
                 _uiState.update { state ->
                     state.copy(
                         selectedProfile = state.selectedProfile?.copy(

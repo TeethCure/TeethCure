@@ -85,6 +85,7 @@ class ProfileRepository(
     }
 
     fun updateProfile(
+        profileId: Long,
         name: String,
         birthDate: String,
     ): ProfileSummary {
@@ -93,6 +94,7 @@ class ProfileRepository(
             doOutput = true
         }
         val payload = JSONObject()
+            .put("profileId", profileId)
             .put("profileName", name)
             .put("birthDate", birthDate)
             .toString()

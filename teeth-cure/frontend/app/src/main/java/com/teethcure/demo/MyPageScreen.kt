@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -227,18 +228,12 @@ fun MyPageScreen(
 
                 // 이름 | 생년월일 + 아이콘 버튼
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = profileName.ifBlank { "이름 없음" },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = colors.primaryText,
-                        )
-                        Text(
-                            text = "  |  ",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Light,
-                            color = colors.secondaryText,
                         )
                         Text(
                             text = formatBirthDateLabel(birthDate),
@@ -551,6 +546,7 @@ fun SettingsScreen(
                             disabledLabelColor = colors.secondaryText,
                             disabledTextColor = colors.primaryText,
                         ),
+                        textStyle = TextStyle(fontSize = 13.sp),
                         shape = RoundedCornerShape(14.dp),
                         enabled = false,
                     )
@@ -851,8 +847,8 @@ private fun CalendarDayCell(day: CalendarDayUiModel, colors: MyPageColors, modif
 }
 
 private fun formatBirthDateLabel(birthDate: String?): String {
-    if (birthDate.isNullOrBlank()) return "생년월일 정보 없음"
-    return "생년월일 ${birthDate.replace('-', '.')}"
+    if (birthDate.isNullOrBlank()) return ""
+    return birthDate.replace('-', '.')
 }
 
 private fun buildCalendarDays(
