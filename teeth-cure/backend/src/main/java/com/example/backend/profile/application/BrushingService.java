@@ -56,6 +56,9 @@ public class BrushingService {
         boolean RewardAvailable = lastBrushingAt == null
                 || lastBrushingAt.isBefore(now.minusHours(REWARD_COOLTIME_HOURS));
 
+        // TODO: 테스트용, 검증 완료 후 삭제
+        RewardAvailable = true;
+
         ProfileCharacter mainPc =
                 profileCharacterRepository.findByProfile_profileIdAndIsSelectedTrue(profileId);
         Character main = mainPc.getCharacter();
@@ -109,6 +112,9 @@ public class BrushingService {
         );
         brushingLogRepository.save(log);
 
+        // 테스트용 코드
+        RewardAvailable = true;
+        
         if (RewardAvailable) {
             // 보상이 가능한 양치라면, 성공/실패와 관계 없이 마지막 양치 시간 갱신
             profileRepository.updateLastBrushingAt(profile.getProfileId(), now);

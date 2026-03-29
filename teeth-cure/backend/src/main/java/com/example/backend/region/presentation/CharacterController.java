@@ -6,9 +6,12 @@ import com.example.backend.region.presentation.dto.CharacterDtos.CharacterDetail
 import com.example.backend.region.presentation.dto.CharacterDtos.MainCharacterSelectRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,6 +45,20 @@ public class CharacterController {
         CharacterDetailResponse response = characterService.getCharacterInfo(profileId,
                 characterId);
         return ResponseEntity.ok(response);
+    }
+
+    // 캐릭터 스토리 영상 조회
+    @GetMapping(value = "/{characterId}/story-video", produces = "video/mp4")
+    public ResponseEntity<Resource> getStoryVideo(@PathVariable Long characterId) throws Exception {
+        Resource resource = characterService.getStoryVideoResource(characterId);
+
+        if (!resource.exists() || !resource.isReadable()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("video/mp4"))
+                .body(resource);
     }
 
     /**

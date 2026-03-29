@@ -101,6 +101,7 @@ class CharacterRepository(
         val succeed: Boolean,
         val rewardAvailable: Boolean,
         val lastBrushingAt: String,
+        val brushingLogId: Long? = null,
     )
 
     fun submitBrushingResult(
@@ -140,11 +141,13 @@ class CharacterRepository(
                 throw IllegalStateException("양치 결과 전송에 실패했습니다. (HTTP $statusCode)")
             }
 
+            android.util.Log.d("BrushingResult", "response: $responseBody")
             val json = JSONObject(responseBody)
             return BrushingResultResponse(
                 succeed = json.optBoolean("succeed", false),
                 rewardAvailable = json.optBoolean("RewardAvailable", false),
                 lastBrushingAt = json.optString("lastBrushingAt", ""),
+                brushingLogId = json.optLong("brushingLogId", -1L).takeIf { it > 0L },
             )
         } finally {
             connection.disconnect()
@@ -236,7 +239,6 @@ class CharacterRepository(
     }
 
     private fun parseBrushingReady(rawJson: String): BrushingReadyInfo {
-        android.util.Log.d("BrushingReady", "raw response: $rawJson")
         val root = JSONObject(rawJson)
         val profileId = root.optLongAny("profileId", "profile_id")
             ?: throw IllegalStateException("양치 준비 정보에 profileId가 없습니다.")

@@ -1,12 +1,14 @@
 package com.teethcure.demo.photo
 
 import android.app.Activity
+import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.view.PixelCopy
 import android.widget.VideoView
 import androidx.annotation.RequiresApi
@@ -158,6 +160,7 @@ fun CharacterStoryScreen(
 @Composable
 fun CharacterPhotoScreen(
     character: CharacterInfo,
+    onPhotoCaptured: (java.io.File) -> Unit = {},
     onFinished: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -214,7 +217,10 @@ fun CharacterPhotoScreen(
                             window = activity.window,
                             bounds = previewBounds,
                             dir = characterPhotoDir,
-                            onDone = { if (cont.isActive) cont.resume(Unit) },
+                            onDone = { file ->
+                                if (file != null) onPhotoCaptured(file)
+                                if (cont.isActive) cont.resume(Unit)
+                            },
                         )
                     }
                 }
@@ -359,18 +365,21 @@ private fun captureToCharacterPhotos(
     window: android.view.Window,
     bounds: Rect,
     dir: File,
-    onDone: () -> Unit,
+    onDone: (File?) -> Unit,
 ) {
     val bitmap = Bitmap.createBitmap(bounds.width(), bounds.height(), Bitmap.Config.ARGB_8888)
     PixelCopy.request(window, bounds, bitmap, { result ->
         if (result == PixelCopy.SUCCESS) {
             val date = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
             val file = File(dir, "${date}_${System.currentTimeMillis()}.jpg")
-            runCatching {
+            val saved = runCatching {
                 FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-            }
+                file
+            }.getOrNull()
+            onDone(saved)
+        } else {
+            onDone(null)
         }
-        onDone()
     }, Handler(Looper.getMainLooper()))
 }
 
