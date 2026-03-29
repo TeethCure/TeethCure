@@ -272,6 +272,9 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                     SettingsScreen(
                                         onBack = { myPageDestination = MyPageDestination.Overview },
                                         onLogout = viewModel::logout,
+                                        currentName = uiState.selectedProfile?.name.orEmpty(),
+                                        currentBirthDate = uiState.selectedProfile?.birthDate,
+                                        onSaveProfile = viewModel::updateProfile,
                                     )
                                 }
                                 else -> {
@@ -413,15 +416,6 @@ private fun MainScreen(
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                 ) {
                     Text("i", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                }
-            }
-
-            if (BuildConfig.DEBUG) {
-                TextButton(
-                    onClick = onLogout,
-                    modifier = Modifier.align(Alignment.TopCenter)
-                ) {
-                    Text("개발용 로그아웃", color = Color.Red, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
             }
 
@@ -1619,12 +1613,14 @@ private fun BrushingScreen(
                                 guideViewRef = this
                                 bindCharacter(guideCharacter)
                                 onGuidePresentationFinished = {}
-                                onCleaningMissionFinished = {}
+                                onCleaningMissionFinished = viewModel::updateCleaningMissionResult
                             }
                         },
                         update = { guideView ->
                             guideViewRef = guideView
                             guideView.bindCharacter(guideCharacter)
+                            guideView.onGuidePresentationFinished = {}
+                            guideView.onCleaningMissionFinished = viewModel::updateCleaningMissionResult
                             if (brushing.active) {
                                 guideView.startGuide(newSessionKey = brushing.sessionId.toString())
                             } else {

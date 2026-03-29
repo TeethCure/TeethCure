@@ -36,6 +36,7 @@ data class BrushingState(
     val sessionId: Long = 0L,
     val leftStrokes: Int = 0,
     val rightStrokes: Int = 0,
+    val guideMissionCompleted: Boolean = false,
     val elapsedSec: Int = 0,
     val active: Boolean = false,
     val isPreparing: Boolean = false,
@@ -46,8 +47,8 @@ data class BrushingState(
 ) {
     val leftDone: Boolean get() = leftStrokes >= GameCatalog.STROKES_PER_ZONE
     val rightDone: Boolean get() = rightStrokes >= GameCatalog.STROKES_PER_ZONE
-    val purification: Int get() = listOf(leftDone, rightDone).count { it }
-    val complete: Boolean get() = purification == 2
+    val purification: Int get() = if (guideMissionCompleted) 3 else listOf(leftDone, rightDone).count { it }
+    val complete: Boolean get() = guideMissionCompleted
 }
 
 data class ProfileSelectionState(
@@ -517,6 +518,25 @@ class TeethCureViewModel(
         }
     }
 
+    fun updateProfile(name: String, birthDate: String, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val updated = profileRepository.updateProfile(name, birthDate)
+                _uiState.update { state ->
+                    state.copy(
+                        selectedProfile = state.selectedProfile?.copy(
+                            name = updated.name,
+                            birthDate = updated.birthDate,
+                        ),
+                    )
+                }
+                onResult(true, "프로필이 수정되었습니다.")
+            } catch (e: Exception) {
+                onResult(false, e.message ?: "프로필 수정에 실패했습니다.")
+            }
+        }
+    }
+
     fun selectProfile(profile: ProfileSummary) {
         val initialInstructionPage =
             if (instructionPreferenceRepository.shouldShowInstructions(profile.id)) 0 else null
@@ -790,12 +810,22 @@ class TeethCureViewModel(
             if (!brushing.active) return@update state
 
             val updated = when (zone) {
-                MouthZone.LEFT -> brushing.copy(leftStrokes = (brushing.leftStrokes + 1).coerceAtMost(50))
+                MouthZone.LEFT -> brushing.copy(leftStrokes = brushing.leftStrokes + 1)
                 MouthZone.CENTER -> brushing
-                MouthZone.RIGHT -> brushing.copy(rightStrokes = (brushing.rightStrokes + 1).coerceAtMost(50))
+                MouthZone.RIGHT -> brushing.copy(rightStrokes = brushing.rightStrokes + 1)
             }
             // applyStroke 에서는 onSuccess를 호출하지 않음 - tickSession에서만 호출해 분기 시점 변경
             state.copy(brushing = updated)
+        }
+    }
+
+    fun updateCleaningMissionResult(success: Boolean) {
+        _uiState.update { state ->
+            val brushing = state.brushing
+            if (!brushing.active) return@update state
+            state.copy(
+                brushing = brushing.copy(guideMissionCompleted = success),
+            )
         }
     }
 
@@ -829,7 +859,7 @@ class TeethCureViewModel(
             brushing = brushing.copy(
                 active = false,
                 isPreparing = false,
-                resultMessage = "\uC591\uCE58 \uC131\uACF5! \uC815\uD654 \uB2E8\uACC4 ${brushing.purification}/3",
+                resultMessage = "\uC591\uCE58 \uC131\uACF5! \uC138\uADE0 \uC81C\uAC70\uAC00 \uC644\uB8CC\uB410\uC5B4\uC694.",
                 targetCharacterId = state.selectedMainCharacterId,
             ),
             brushingResult = BrushingResult.Success(
