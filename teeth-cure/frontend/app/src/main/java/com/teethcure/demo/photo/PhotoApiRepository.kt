@@ -140,7 +140,7 @@ class PhotoApiRepository(
         return try {
             val statusCode = conn.responseCode
             val body = readBody(conn, statusCode)
-            Log.d(TAG, "fetchPhotoList $path → status=$statusCode")
+            Log.d(TAG, "fetchPhotoList $path → status=$statusCode, body=$body")
             if (statusCode !in 200..299) emptyList() else parsePhotoList(body)
         } catch (e: Exception) {
             Log.e(TAG, "fetchPhotoList failed: $path", e)
@@ -165,11 +165,17 @@ class PhotoApiRepository(
         return stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
     }
 
+    private fun resolveUrl(rawUrl: String): String {
+        if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) return rawUrl
+        val base = baseUrl.trimEnd('/')
+        return "$base/${rawUrl.trimStart('/')}"
+    }
+
     private fun parsePhotoResponse(json: String): PhotoInfo? = runCatching {
         val obj = JSONObject(json)
         PhotoInfo(
             photoId = obj.optInt("photoId"),
-            photoUrl = obj.optString("photoUrl"),
+            photoUrl = resolveUrl(obj.optString("photoUrl")),
             createdAt = parseDateTime(obj.optString("createdAt")),
         )
     }.getOrNull()
@@ -182,7 +188,7 @@ class PhotoApiRepository(
                 add(
                     PhotoInfo(
                         photoId = item.optInt("photoId"),
-                        photoUrl = item.optString("photoUrl"),
+                        photoUrl = resolveUrl(item.optString("photoUrl")),
                         createdAt = parseDateTime(item.optString("createdAt")),
                     ),
                 )

@@ -13,7 +13,9 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import com.teethcure.demo.photo.BrushingPhotoCapture
-import com.teethcure.demo.photo.BrushingPhotoRepository
+import com.teethcure.demo.photo.PhotoApiRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
@@ -257,12 +259,33 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                         )
 
                         AppTab.MyPage -> {
-                            val ctx = LocalContext.current
-                            val photoRepository = remember(ctx) { BrushingPhotoRepository(ctx) }
-                            val datesWithPhotos = remember(myPageDestination) { photoRepository.getDatesWithPhotos() }
+                            val profileId = uiState.selectedProfile?.id ?: -1L
+                            val token = uiState.accessToken
+                            val photoApiRepo = remember(profileId, token) {
+                                PhotoApiRepository(BuildConfig.PROFILE_API_BASE_URL, token)
+                            }
+                            // Map<LocalDate, List<photoUrl>>
+                            var photosByDate by remember { mutableStateOf<Map<java.time.LocalDate, List<String>>>(emptyMap()) }
+                            LaunchedEffect(profileId) {
+                                if (profileId > 0) {
+                                    val grouped = withContext(Dispatchers.IO) {
+                                        val photos = photoApiRepo.getPhotos(profileId)
+                                        android.util.Log.d("Gallery", "loaded ${photos.size} photos")
+                                        photos.groupBy(
+                                            keySelector = { it.createdAt.toLocalDate() },
+                                            valueTransform = { it.photoUrl },
+                                        )
+                                    }
+                                    android.util.Log.d("Gallery", "grouped dates: ${grouped.keys}")
+                                    photosByDate = grouped
+                                }
+                            }
+                            val datesWithPhotos = photosByDate.keys
+
                             when (myPageDestination) {
                                 MyPageDestination.Gallery -> {
-                                    val allPhotos = remember(myPageDestination) { photoRepository.getAllPhotos() }
+                                    val allPhotos = photosByDate.values.flatten()
+                                    android.util.Log.d("Gallery", "GalleryScreen photos=${allPhotos.size}")
                                     GalleryScreen(
                                         onBack = { myPageDestination = MyPageDestination.Overview },
                                         photos = allPhotos,
@@ -295,7 +318,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                         onOpenCreateProfile = viewModel::openCreateProfileDialog,
                                         canCreateMore = uiState.profileSelection.canCreateMore,
                                         datesWithPhotos = datesWithPhotos,
-                                        getPhotosForDate = { date -> photoRepository.getPhotosForDate(date) },
+                                        getPhotosForDate = { date -> photosByDate[date].orEmpty() },
                                     )
                                 }
                             }
@@ -1489,7 +1512,10 @@ private fun BrushingScreen(
             photoCapture.captureScreen(
                 window = activity.window,
                 bounds = cameraPreviewBounds,
-                onSuccess = { photoTakenThisSession = true },
+                onSuccess = { file ->
+                    photoTakenThisSession = true
+                    viewModel.onPhotoCaptured(file)
+                },
             )
         }
     }

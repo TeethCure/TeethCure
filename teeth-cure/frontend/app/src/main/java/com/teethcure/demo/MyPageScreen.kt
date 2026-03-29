@@ -81,7 +81,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.delay
@@ -94,7 +93,7 @@ enum class MyPageDestination {
 
 private data class CalendarDayUiModel(
     val dayOfMonth: Int?,
-    val photoFile: File?,
+    val photoUrl: String?,
 )
 
 private data class MyPageColors(
@@ -144,7 +143,7 @@ fun MyPageScreen(
     onOpenCreateProfile: () -> Unit = {},
     canCreateMore: Boolean = true,
     datesWithPhotos: Set<LocalDate> = emptySet(),
-    getPhotosForDate: (LocalDate) -> List<File> = { emptyList() },
+    getPhotosForDate: (LocalDate) -> List<String> = { emptyList() },
 ) {
     val currentMonth = remember { YearMonth.now() }
     val calendarDays = remember(currentMonth, datesWithPhotos) {
@@ -615,7 +614,7 @@ fun SettingsScreen(
 @Composable
 fun GalleryScreen(
     onBack: () -> Unit,
-    photos: List<File> = emptyList(),
+    photos: List<String> = emptyList(),
 ) {
     val colors = rememberMyPageColors()
 
@@ -663,21 +662,21 @@ fun GalleryScreen(
                 }
             }
         } else {
-            var selectedPhoto by remember { mutableStateOf<File?>(null) }
+            var selectedPhoto by remember { mutableStateOf<String?>(null) }
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                items(photos) { file ->
-                    GalleryPhotoItem(file = file, onClick = { selectedPhoto = file })
+                items(photos) { url ->
+                    GalleryPhotoItem(url = url, onClick = { selectedPhoto = url })
                 }
             }
 
-            selectedPhoto?.let { photo ->
+            selectedPhoto?.let { url ->
                 PhotoViewerDialog(
-                    file = photo,
+                    url = url,
                     onDismiss = { selectedPhoto = null },
                 )
             }
@@ -687,12 +686,13 @@ fun GalleryScreen(
 }
 
 @Composable
-private fun GalleryPhotoItem(file: File, onClick: () -> Unit) {
+private fun GalleryPhotoItem(url: String, onClick: () -> Unit) {
     val context = LocalContext.current
     AsyncImage(
-        model = ImageRequest.Builder(context).data(file).crossfade(true).build(),
+        model = ImageRequest.Builder(context).data(url).crossfade(true).build(),
         contentDescription = null,
         contentScale = ContentScale.Crop,
+        onError = { android.util.Log.e("Gallery", "image load error: url=$url, err=${it.result.throwable}") },
         modifier = Modifier
             .aspectRatio(1f)
             .clip(RoundedCornerShape(12.dp))
@@ -701,7 +701,7 @@ private fun GalleryPhotoItem(file: File, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PhotoViewerDialog(file: File, onDismiss: () -> Unit) {
+private fun PhotoViewerDialog(url: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
     Dialog(
         onDismissRequest = onDismiss,
@@ -715,7 +715,7 @@ private fun PhotoViewerDialog(file: File, onDismiss: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             AsyncImage(
-                model = ImageRequest.Builder(context).data(file).crossfade(true).build(),
+                model = ImageRequest.Builder(context).data(url).crossfade(true).build(),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
@@ -807,14 +807,14 @@ private fun CalendarDayCell(day: CalendarDayUiModel, colors: MyPageColors, modif
 
         val dayNumber = day.dayOfMonth
 
-        if (day.photoFile != null) {
+        if (day.photoUrl != null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(10.dp)),
             ) {
                 AsyncImage(
-                    model = ImageRequest.Builder(context).data(day.photoFile).crossfade(true).build(),
+                    model = ImageRequest.Builder(context).data(day.photoUrl).crossfade(true).build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -858,21 +858,21 @@ private fun formatBirthDateLabel(birthDate: String?): String {
 private fun buildCalendarDays(
     month: YearMonth,
     datesWithPhotos: Set<LocalDate>,
-    getPhotosForDate: (LocalDate) -> List<File>,
+    getPhotosForDate: (LocalDate) -> List<String>,
 ): List<CalendarDayUiModel> {
     val firstDayOffset = month.atDay(1).dayOfWeek.value % 7
     val totalDays = month.lengthOfMonth()
     val days = mutableListOf<CalendarDayUiModel>()
 
-    repeat(firstDayOffset) { days += CalendarDayUiModel(dayOfMonth = null, photoFile = null) }
+    repeat(firstDayOffset) { days += CalendarDayUiModel(dayOfMonth = null, photoUrl = null) }
 
     for (day in 1..totalDays) {
         val date = month.atDay(day)
-        val photoFile = if (date in datesWithPhotos) getPhotosForDate(date).firstOrNull() else null
-        days += CalendarDayUiModel(dayOfMonth = day, photoFile = photoFile)
+        val photoUrl = if (date in datesWithPhotos) getPhotosForDate(date).firstOrNull() else null
+        days += CalendarDayUiModel(dayOfMonth = day, photoUrl = photoUrl)
     }
 
-    while (days.size % 7 != 0) { days += CalendarDayUiModel(dayOfMonth = null, photoFile = null) }
+    while (days.size % 7 != 0) { days += CalendarDayUiModel(dayOfMonth = null, photoUrl = null) }
 
     return days
 }
