@@ -235,7 +235,7 @@ private fun WorldMapOverviewScreen(
                         val particleSize = (1080f * ratio * 0.12f).dp
                         val particleSizeH = particleSize * (pH / pW)
                         val bounceY = sin(floatTime + index) * 5f
-                        
+
                         Image(
                             bitmap = particleLayers[index]!!,
                             contentDescription = null,
@@ -243,8 +243,9 @@ private fun WorldMapOverviewScreen(
                                 .size(particleSize, particleSizeH)
                                 .offset(
                                     x = (place.figmaX * ratio).dp + pieceW * 0.6f,
-                                    y = (place.figmaY * ratio).dp + globalYOffset.dp + pieceH * 0.2f + bounceY.dp
+                                    y = (place.figmaY * ratio).dp + globalYOffset.dp + pieceH * 0.2f
                                 )
+                                .graphicsLayer { translationY = bounceY * density }
                         )
                     }
                 }
