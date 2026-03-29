@@ -38,7 +38,9 @@ class ProfileRepository(
                     )
                 }
 
-                parseProfiles(responseBody)
+                val profiles = parseProfiles(responseBody)
+                android.util.Log.d("ProfileRepo", "fetchProfiles 완료 - profileIds: ${profiles.map { it.id }}")
+                profiles
             } finally {
                 connection.disconnect()
             }
@@ -75,12 +77,14 @@ class ProfileRepository(
                 )
             }
 
-            return parseProfile(
+            val profile = parseProfile(
                 responseBody,
                 fallbackId = System.currentTimeMillis(),
                 fallbackName = name,
                 fallbackBirthDate = birthDate,
             )
+            android.util.Log.d("ProfileRepo", "createProfile 완료 - profileId: ${profile.id}, name: ${profile.name}")
+            return profile
         } finally {
             connection.disconnect()
         }

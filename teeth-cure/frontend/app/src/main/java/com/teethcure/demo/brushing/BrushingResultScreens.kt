@@ -38,6 +38,7 @@ import androidx.compose.ui.res.painterResource
 fun BrushingSuccessScreen(
     unlockedCharacter: CharacterInfo?,
     onGoHome: () -> Unit,
+    onNext: ((CharacterInfo) -> Unit)? = null,
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         // Background
@@ -128,6 +129,31 @@ fun BrushingSuccessScreen(
             Spacer(modifier = Modifier.height(48.dp))
 
             // Buttons
+            if (unlockedCharacter != null && onNext != null) {
+                Button(
+                    onClick = { onNext(unlockedCharacter) },
+                    modifier = Modifier
+                        .fillMaxWidth(0.8f)
+                        .height(64.dp)
+                        .clip(RoundedCornerShape(32.dp))
+                        .border(
+                            width = 4.dp,
+                            color = Color(0xFFE2F6FF),
+                            shape = RoundedCornerShape(32.dp)
+                        ),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4FD3FF)),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp),
+                ) {
+                    Text(
+                        text = "계속하기",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
             Button(
                 onClick = onGoHome,
                 modifier = Modifier
@@ -136,10 +162,12 @@ fun BrushingSuccessScreen(
                     .clip(RoundedCornerShape(32.dp))
                     .border(
                         width = 4.dp,
-                        color = Color(0xFFE2F6FF),
+                        color = if (unlockedCharacter != null && onNext != null) Color(0xFFFFF0F0) else Color(0xFFE2F6FF),
                         shape = RoundedCornerShape(32.dp)
                     ),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4FD3FF)),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (unlockedCharacter != null && onNext != null) Color(0xFFFF9E9E) else Color(0xFF4FD3FF)
+                ),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp),
             ) {
                 Text(
