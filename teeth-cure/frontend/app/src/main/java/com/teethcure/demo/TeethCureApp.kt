@@ -133,6 +133,7 @@ import com.teethcure.demo.gargle.GargleScreen
 import com.teethcure.demo.filter.PngFilterOverlay
 import com.teethcure.demo.filter.config.FilterAnimConfigs
 import com.teethcure.demo.guide.BrushingGuideDefaults
+import com.teethcure.demo.guide.BrushStrokeSide
 import com.teethcure.demo.guide.BrushingGuideView
 import com.teethcure.demo.guide.CharacterUiModel
 import com.teethcure.demo.guide.LegacyBrushZone
@@ -1549,8 +1550,14 @@ private fun BrushingScreen(
         val delta = brushing.leftStrokes - lastLeftStrokeCount
         repeat(delta.coerceAtLeast(0)) {
             guideViewRef
-                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.LEFT)
-                ?.let { area -> guideViewRef?.onBrushDetected(area, isValidMotion = true) }
+                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.RIGHT)
+                ?.let { area ->
+                    guideViewRef?.onBrushDetected(
+                        detectedArea = area,
+                        strokeSide = BrushStrokeSide.LEFT,
+                        isValidMotion = true,
+                    )
+                }
         }
         lastLeftStrokeCount = brushing.leftStrokes
     }
@@ -1560,8 +1567,14 @@ private fun BrushingScreen(
         val delta = brushing.rightStrokes - lastRightStrokeCount
         repeat(delta.coerceAtLeast(0)) {
             guideViewRef
-                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.RIGHT)
-                ?.let { area -> guideViewRef?.onBrushDetected(area, isValidMotion = true) }
+                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.LEFT)
+                ?.let { area ->
+                    guideViewRef?.onBrushDetected(
+                        detectedArea = area,
+                        strokeSide = BrushStrokeSide.RIGHT,
+                        isValidMotion = true,
+                    )
+                }
         }
         lastRightStrokeCount = brushing.rightStrokes
     }
