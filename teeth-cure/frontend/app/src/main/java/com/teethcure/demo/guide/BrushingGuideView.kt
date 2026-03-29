@@ -52,12 +52,12 @@ class BrushingGuideView @JvmOverloads constructor(
         private const val GERM_LAUNCH_RADIUS_RATIO = 0.20f
         private const val CLOSED_GERM_MIN_Y_RATIO = 0.85f
         private const val CLOSED_GERM_MAX_Y_RATIO = 0.95f
-        private const val CLOSED_LEFT_MIN_X_RATIO = 0.08f
-        private const val CLOSED_LEFT_MAX_X_RATIO = 0.32f
+        private const val CLOSED_SCREEN_LEFT_MIN_X_RATIO = 0.08f
+        private const val CLOSED_SCREEN_LEFT_MAX_X_RATIO = 0.32f
         private const val CLOSED_CENTER_MIN_X_RATIO = 0.34f
         private const val CLOSED_CENTER_MAX_X_RATIO = 0.66f
-        private const val CLOSED_RIGHT_MIN_X_RATIO = 0.68f
-        private const val CLOSED_RIGHT_MAX_X_RATIO = 0.92f
+        private const val CLOSED_SCREEN_RIGHT_MIN_X_RATIO = 0.68f
+        private const val CLOSED_SCREEN_RIGHT_MAX_X_RATIO = 0.92f
         private const val CLOSED_GERM_MIN_DISTANCE_RATIO = 0.03f
         private const val CLOSED_GERM_MAX_GENERATION_ATTEMPTS = 200
         private const val OPEN_GERM_MIN_DISTANCE_RATIO = 0.035f
@@ -88,6 +88,7 @@ class BrushingGuideView @JvmOverloads constructor(
     private val arrowImageView: ImageView
     private val persistentGermViews = mutableMapOf<TargetArea, List<ImageView>>()
     private val foamViews = mutableMapOf<TargetArea, List<ImageView>>()
+    private val latestStrokeSideByArea = mutableMapOf<TargetArea, BrushStrokeSide>()
     private val introducedLandingCounts = mutableMapOf<TargetArea, Int>()
     private val visibleLandingCounts = mutableMapOf<TargetArea, Int>()
     private val closedLandingCenters = mutableMapOf<TargetArea, List<Pair<Float, Float>>>()
@@ -188,6 +189,7 @@ class BrushingGuideView @JvmOverloads constructor(
         cleaningMissionReported = false
         introducedLandingCounts.clear()
         visibleLandingCounts.clear()
+        latestStrokeSideByArea.clear()
         targetAreaStatusMap = BrushingGuideDefaults.createInitialStatusMap()
         temporaryGermView.animate().cancel()
         arrowImageView.animate().cancel()
@@ -483,7 +485,11 @@ class BrushingGuideView @JvmOverloads constructor(
         bringArrowToFront()
     }
 
-    fun onBrushDetected(detectedArea: TargetArea, isValidMotion: Boolean) {
+    fun onBrushDetected(
+        detectedArea: TargetArea,
+        strokeSide: BrushStrokeSide,
+        isValidMotion: Boolean,
+    ) {
         if (!isValidMotion) return
         if (detectedArea.isOpenSideArea()) {
             lastOpenSideStrokeArea = detectedArea
@@ -495,8 +501,9 @@ class BrushingGuideView @JvmOverloads constructor(
         val increment = redirectedBrushIncrement(detectedArea, resolvedTarget)
         Log.d(
             TAG,
-            "onBrushDetected detected=$detectedArea resolved=$resolvedTarget increment=$increment",
+            "onBrushDetected detected=$detectedArea strokeSide=$strokeSide resolved=$resolvedTarget increment=$increment",
         )
+        latestStrokeSideByArea[resolvedTarget] = strokeSide
         increaseFoamProgress(resolvedTarget, increment)
     }
 
@@ -1092,8 +1099,8 @@ class BrushingGuideView @JvmOverloads constructor(
             TargetArea.CLOSED_RIGHT -> closedLandingCenters.getOrPut(targetArea) {
                 generateRandomClosedLandingCenters(
                     count = 15,
-                    minXRatio = CLOSED_LEFT_MIN_X_RATIO,
-                    maxXRatio = CLOSED_LEFT_MAX_X_RATIO,
+                    minXRatio = CLOSED_SCREEN_LEFT_MIN_X_RATIO,
+                    maxXRatio = CLOSED_SCREEN_LEFT_MAX_X_RATIO,
                 )
             }
             TargetArea.CLOSED_CENTER -> closedLandingCenters.getOrPut(targetArea) {
@@ -1106,8 +1113,8 @@ class BrushingGuideView @JvmOverloads constructor(
             TargetArea.CLOSED_LEFT -> closedLandingCenters.getOrPut(targetArea) {
                 generateRandomClosedLandingCenters(
                     count = 15,
-                    minXRatio = CLOSED_RIGHT_MIN_X_RATIO,
-                    maxXRatio = CLOSED_RIGHT_MAX_X_RATIO,
+                    minXRatio = CLOSED_SCREEN_RIGHT_MIN_X_RATIO,
+                    maxXRatio = CLOSED_SCREEN_RIGHT_MAX_X_RATIO,
                 )
             }
             TargetArea.OPEN_LOWER_RIGHT_MOLAR -> openLandingCenters.getOrPut(targetArea) {
@@ -1231,28 +1238,44 @@ class BrushingGuideView @JvmOverloads constructor(
         first: Pair<Float, Float>,
         second: Pair<Float, Float>,
     ): Int {
-        return when (targetArea) {
-            TargetArea.CLOSED_RIGHT -> compareValuesBy(first, second, { it.first }, { it.second })
-            TargetArea.CLOSED_CENTER -> compareValuesBy(
+        val strokeFillOrder = strokeFillOrderFor(targetArea)
+        if (strokeFillOrder != null) {
+            return when (strokeFillOrder) {
+                FoamFillOrder.LEFT_TO_RIGHT -> compareValuesBy(first, second, { it.first }, { it.second })
+                FoamFillOrder.RIGHT_TO_LEFT -> compareValuesBy(first, second, { -it.first }, { it.second })
+                else -> 0
+            }
+        }
+        return when (BrushingGuideDefaults.foamFillOrderFor(targetArea)) {
+            FoamFillOrder.LEFT_TO_RIGHT -> compareValuesBy(first, second, { it.first }, { it.second })
+            FoamFillOrder.RIGHT_TO_LEFT -> compareValuesBy(first, second, { -it.first }, { it.second })
+            FoamFillOrder.OUTER_TO_CENTER -> compareValuesBy(
                 first,
                 second,
                 { -kotlin.math.abs(it.first - 0.5f) },
                 { it.second },
             )
-            TargetArea.CLOSED_LEFT -> compareValuesBy(first, second, { -it.first }, { it.second })
-            TargetArea.OPEN_LOWER_CENTER_INNER -> compareValuesBy(
+            FoamFillOrder.TOP_TO_BOTTOM -> compareValuesBy(
                 first,
                 second,
                 { it.second },
                 { kotlin.math.abs(it.first - 0.5f) },
             )
-            TargetArea.OPEN_UPPER_CENTER_INNER -> compareValuesBy(
+            FoamFillOrder.BOTTOM_TO_TOP -> compareValuesBy(
                 first,
                 second,
                 { -it.second },
                 { kotlin.math.abs(it.first - 0.5f) },
             )
-            else -> 0
+        }
+    }
+
+    private fun strokeFillOrderFor(targetArea: TargetArea): FoamFillOrder? {
+        if (!targetArea.isSideArea()) return null
+        return when (latestStrokeSideByArea[targetArea]) {
+            BrushStrokeSide.LEFT -> FoamFillOrder.RIGHT_TO_LEFT
+            BrushStrokeSide.RIGHT -> FoamFillOrder.LEFT_TO_RIGHT
+            null -> null
         }
     }
 
@@ -1851,6 +1874,10 @@ private fun TargetArea.isRightOpenSideArea(): Boolean {
 
 private fun TargetArea.isClosedSideArea(): Boolean {
     return this == TargetArea.CLOSED_LEFT || this == TargetArea.CLOSED_RIGHT
+}
+
+private fun TargetArea.isSideArea(): Boolean {
+    return isOpenSideArea() || isClosedSideArea()
 }
 
 private fun Pair<Float, Float>.isCloseTo(other: Pair<Float, Float>, minDistance: Float): Boolean {
