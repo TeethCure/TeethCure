@@ -30,6 +30,8 @@ class ProfileRepository(
                 val statusCode = connection.responseCode
                 val responseBody = readBody(connection, statusCode)
 
+                android.util.Log.d("ProfileRepo", "fetchProfiles status=$statusCode body=$responseBody")
+
                 if (statusCode !in 200..299) {
                     throw IllegalStateException(
                         "\uD504\uB85C\uD544 \uBAA9\uB85D\uC744 \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. (HTTP $statusCode)",
