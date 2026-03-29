@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 enum class MouthZone { LEFT, CENTER, RIGHT }
 
 sealed class BrushingResult {
-    data class Success(val unlockedCharacterId: Long) : BrushingResult()
+    data class Success(val unlockedCharacterId: Long? = null) : BrushingResult()
     object Failure : BrushingResult()
 }
 
@@ -763,24 +763,20 @@ class TeethCureViewModel(
                 characterRepository.fetchBrushingReady(profile.id)
             }.getOrNull()
 
-            val guideCharacterId = when {
-                readyInfo?.canRescue == true && readyInfo.rescueCharacterId != null -> readyInfo.rescueCharacterId
-                else -> mainCharacter.characterId
-            }
-            val guideCharacterImageUrl = when {
-                readyInfo?.canRescue == true ->
-                    readyInfo.rescueCharacterMainImageUrl
-                        ?: readyInfo?.mainCharacterMainImageUrl
-                        ?: mainCharacter.imageUrl
-                else -> readyInfo?.mainCharacterMainImageUrl ?: mainCharacter.imageUrl
-            }
-            val isSilhouette = readyInfo?.canRescue == true
+            // TODO: canRescue 검증 완료 후 조건 복구 -> readyInfo?.canRescue == true && ...
+            val guideCharacterId = readyInfo?.rescueCharacterId ?: mainCharacter.characterId
+            val guideCharacterImageUrl = readyInfo?.rescueCharacterMainImageUrl
+                ?: readyInfo?.mainCharacterMainImageUrl
+                ?: mainCharacter.imageUrl
+            val isSilhouette = readyInfo?.rescueCharacterId != null
+
+            val targetCharacterId = readyInfo?.rescueCharacterId ?: state.selectedMainCharacterId
 
             _uiState.update {
                 it.copy(
                     selectedTab = AppTab.Brushing,
                     brushing = BrushingState(
-                        targetCharacterId = state.selectedMainCharacterId,
+                        targetCharacterId = targetCharacterId,
                         sessionId = System.currentTimeMillis(),
                         active = true,
                         isPreparing = false,
@@ -817,6 +813,7 @@ class TeethCureViewModel(
 
     private fun submitBrushingResult(state: AppUiState, brushing: BrushingState) {
         val profileId = state.selectedProfile?.id ?: return
+        android.util.Log.d("BrushingSubmit", "profileId=$profileId, characterId=${brushing.targetCharacterId}")
         val photoFile = pendingPhotoFile.also { pendingPhotoFile = null }
         val token = state.accessToken
         viewModelScope.launch(Dispatchers.IO) {
@@ -827,9 +824,19 @@ class TeethCureViewModel(
                     durationSec = brushing.elapsedSec,
                     purificationPercent = (brushing.purification * 100 / 2).coerceAtLeast(1),
                 )
-                if (response.rewardAvailable) {
-                    _uiState.update {
-                        it.copy(unlockedCharacterIds = it.unlockedCharacterIds + brushing.targetCharacterId)
+                android.util.Log.d("BrushingSubmit", "rewardAvailable=${response.rewardAvailable}, targetCharacterId=${brushing.targetCharacterId}")
+                // TODO: rewardAvailable 검증 완료 후 아래 조건 복구 -> if (response.rewardAvailable)
+                run {
+                    _uiState.update { state ->
+                        val pending = (state.pendingBrushingResult as? BrushingResult.Success)
+                            ?.copy(unlockedCharacterId = brushing.targetCharacterId)
+                        val result = (state.brushingResult as? BrushingResult.Success)
+                            ?.copy(unlockedCharacterId = brushing.targetCharacterId)
+                        state.copy(
+                            unlockedCharacterIds = state.unlockedCharacterIds + brushing.targetCharacterId,
+                            pendingBrushingResult = pending ?: state.pendingBrushingResult,
+                            brushingResult = result ?: state.brushingResult,
+                        )
                     }
                 }
                 val logId = response.brushingLogId
@@ -886,18 +893,14 @@ class TeethCureViewModel(
     }
 
     private fun onSuccess(state: AppUiState, brushing: BrushingState): AppUiState {
-        val unlocked = state.unlockedCharacterIds + brushing.targetCharacterId
         return state.copy(
-            unlockedCharacterIds = unlocked,
             brushing = brushing.copy(
                 active = false,
                 isPreparing = false,
                 resultMessage = "\uC591\uCE58 \uC131\uACF5! \uC815\uD654 \uB2E8\uACC4 ${brushing.purification}/3",
                 targetCharacterId = state.selectedMainCharacterId,
             ),
-            brushingResult = BrushingResult.Success(
-                unlockedCharacterId = brushing.targetCharacterId,
-            ),
+            brushingResult = BrushingResult.Success(unlockedCharacterId = null),
         )
     }
 
