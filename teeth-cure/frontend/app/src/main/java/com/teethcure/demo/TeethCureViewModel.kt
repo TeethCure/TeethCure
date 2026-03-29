@@ -881,21 +881,25 @@ class TeethCureViewModel(
         val purificationPercent = (brushing.purification * 100 / 3).coerceAtLeast(1)
         val token = state.accessToken
         viewModelScope.launch(Dispatchers.IO) {
+            android.util.Log.d("PhotoUpload", "=== 업로드 시작 profileId=$profileId file=${file.path} token=${token?.take(10)}")
             runCatching {
                 val repo = PhotoApiRepository(BuildConfig.PROFILE_API_BASE_URL, token)
                 // 1. 양치 결과 저장 → brushingLog 생성
+                android.util.Log.d("PhotoUpload", "1단계: saveBrushingResult 호출")
                 val saved = repo.saveBrushingResult(profileId, characterId, durationSec, purificationPercent)
-                android.util.Log.d("PhotoUpload", "saveBrushingResult success=$saved")
+                android.util.Log.d("PhotoUpload", "1단계 결과: success=$saved")
                 if (!saved) return@runCatching
                 // 2. 방금 생성된 로그 ID 조회
+                android.util.Log.d("PhotoUpload", "2단계: getLatestBrushingLogId 호출")
                 val logId = repo.getLatestBrushingLogId(profileId)
-                android.util.Log.d("PhotoUpload", "logId=$logId")
+                android.util.Log.d("PhotoUpload", "2단계 결과: logId=$logId")
                 if (logId == null) return@runCatching
                 // 3. 사진 업로드
+                android.util.Log.d("PhotoUpload", "3단계: uploadPhoto 호출")
                 val result = repo.uploadPhoto(file, profileId, logId)
-                android.util.Log.d("PhotoUpload", "uploadPhoto result=$result")
+                android.util.Log.d("PhotoUpload", "3단계 결과: $result")
             }.onFailure {
-                android.util.Log.e("PhotoUpload", "upload failed", it)
+                android.util.Log.e("PhotoUpload", "upload failed: ${it::class.simpleName}: ${it.message}", it)
             }
         }
     }

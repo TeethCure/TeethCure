@@ -802,7 +802,7 @@ private fun CalendarDayCell(day: CalendarDayUiModel, colors: MyPageColors, modif
 
         val dayNumber = day.dayOfMonth
 
-        if (day.photoFile != null) {
+        if (day.photoUrl != null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()

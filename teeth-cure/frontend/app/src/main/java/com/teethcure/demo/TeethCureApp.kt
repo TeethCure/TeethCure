@@ -266,6 +266,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                 PhotoApiRepository(BuildConfig.PROFILE_API_BASE_URL, token)
                             }
 
+                            // 갤러리 전체 사진 (/api/photos)
                             var serverPhotos by remember(myPageDestination, profileId) {
                                 mutableStateOf<List<com.teethcure.demo.photo.PhotoInfo>>(emptyList())
                             }
@@ -278,8 +279,25 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                 }
                             }
 
+                            // 달력 날짜별 사진 (/api/photos/by-date)
                             val datesWithPhotos = remember(serverPhotos) {
                                 serverPhotos.map { it.createdAt.toLocalDate() }.toSet()
+                            }
+                            var photosByDate by remember(profileId) {
+                                mutableStateOf<Map<java.time.LocalDate, List<String>>>(emptyMap())
+                            }
+                            LaunchedEffect(datesWithPhotos, profileId) {
+                                if (profileId != null && datesWithPhotos.isNotEmpty()) {
+                                    val map = mutableMapOf<java.time.LocalDate, List<String>>()
+                                    withContext(Dispatchers.IO) {
+                                        datesWithPhotos.forEach { date ->
+                                            val urls = photoApiRepo.getPhotosByDate(profileId, date)
+                                                .map { it.photoUrl }
+                                            if (urls.isNotEmpty()) map[date] = urls
+                                        }
+                                    }
+                                    photosByDate = map
+                                }
                             }
 
                             when (myPageDestination) {
@@ -316,11 +334,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                         onOpenCreateProfile = viewModel::openCreateProfileDialog,
                                         canCreateMore = uiState.profileSelection.canCreateMore,
                                         datesWithPhotos = datesWithPhotos,
-                                        getPhotosForDate = { date ->
-                                            serverPhotos
-                                                .filter { it.createdAt.toLocalDate() == date }
-                                                .map { it.photoUrl }
-                                        },
+                                        getPhotosForDate = { date -> photosByDate[date] ?: emptyList() },
                                     )
                                 }
                             }
