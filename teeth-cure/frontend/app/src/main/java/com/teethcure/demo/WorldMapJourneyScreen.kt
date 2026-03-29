@@ -7,6 +7,14 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
+import kotlin.math.sin
+import kotlin.math.PI
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -97,78 +105,172 @@ private fun WorldMapOverviewScreen(
     onOpenRegion: (Long) -> Unit,
 ) {
     val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
-    val toothBitmap = rememberImageBitmap("world_map/tooth.png")
-    val regionBitmaps = GameCatalog.regions.map { region ->
-        region to rememberImageBitmap(region.assetPath)
-    }
+    val basicPlanetBitmap = rememberImageBitmap("world_map/BasicPlanet.png")
+    val regionLayers = (1..5).map { rememberImageBitmap("world_map/World${it}.png") }
+    val particleLayers = (1..5).map { rememberImageBitmap("world_map/particle${it}.png") }
+
+    var zoomingRegionIndex by remember { mutableStateOf<Int?>(null) }
+    val zoomProgress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+
+    // Absolute Figma coordinates (Based on 1080x2361 canvas)
     val worldPlacements = listOf(
-        WorldMapPlacement(0, 0.36f, 0.08f, 0.64f),
-        WorldMapPlacement(1, 0.39f, 0.03f, 0.30f),
-        WorldMapPlacement(2, 0.42f, 0.28f, 0.05f),
-        WorldMapPlacement(3, 0.39f, 0.56f, 0.30f),
-        WorldMapPlacement(4, 0.40f, 0.56f, 0.60f),
+        WorldMapPlacement(0, 477.88f, 1216.2f),
+        WorldMapPlacement(1, 583.9f, 829f),
+        WorldMapPlacement(2, 360f, 666.82f),
+        WorldMapPlacement(3, 59f, 815f),
+        WorldMapPlacement(4, 107f, 1070.24f),
     )
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (backgroundBitmap == null || toothBitmap == null || regionBitmaps.any { it.second == null }) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Loading map...")
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0B1221))) {
+        if (backgroundBitmap == null || basicPlanetBitmap == null || regionLayers.any { it == null } || particleLayers.any { it == null }) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Loading Map...", color = Color.White)
             }
-        } else {
-            Image(
-                bitmap = backgroundBitmap,
-                contentDescription = "World background",
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
+            return
+        }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val cMaxWidth = maxWidth
+            val cMaxHeight = maxHeight
+            val cMaxWidthValue = maxWidth.value
+            val cMaxHeightValue = maxHeight.value
+            
+            val ratio = cMaxWidthValue / 1080f
+            // Center the entire Figma canvas vertically on the device
+            val globalYOffset = (cMaxHeightValue - (2361f * ratio)) / 2f
+            
+            val scale = 1f + 2f * zoomProgress.value
+            val targetRegion = zoomingRegionIndex?.let { worldPlacements[it] }
+
+            val targetCenterX = targetRegion?.let { (it.figmaX + regionLayers[zoomingRegionIndex ?: 0]!!.width / 2f) * ratio } ?: 0f
+            val targetCenterY = targetRegion?.let { (it.figmaY + regionLayers[zoomingRegionIndex ?: 0]!!.height / 2f) * ratio + globalYOffset } ?: 0f
+            
+            val targetOffsetX = if (targetRegion != null) (cMaxWidthValue / 2f - targetCenterX) else 0f
+            val targetOffsetY = if (targetRegion != null) (cMaxHeightValue * 0.55f - targetCenterY) else 0f
+            
+            val translateX = targetOffsetX * zoomProgress.value * scale
+            val translateY = targetOffsetY * zoomProgress.value * scale
+
+            val transition = rememberInfiniteTransition()
+            val floatTime by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 2f * PI.toFloat(),
+                animationSpec = infiniteRepeatable(tween(3000))
             )
 
-            BoxWithConstraints(
+            // Container for Map (handles zooming and panning)
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 12.dp, vertical = 20.dp),
-            ) {
-                val grayMatrix = remember { ColorMatrix().apply { setToSaturation(0f) } }
-                val verticalShift = maxHeight * 0.08f
-
-                worldPlacements.forEach { placement ->
-                    val region = GameCatalog.regions[placement.regionIndex]
-                    val bitmap = regionBitmaps[placement.regionIndex].second ?: return@forEach
-                    val isRegionUnlocked = characters.any {
-                        it.regionId == region.id && it.characterId in unlockedCharacterIds
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        this.translationX = translateX.dp.toPx()
+                        this.translationY = translateY.dp.toPx()
                     }
+            ) {
+                Image(
+                    bitmap = backgroundBitmap,
+                    contentDescription = "World background",
+                    modifier = Modifier.fillMaxWidth().height((2361f * ratio).dp).offset(y = globalYOffset.dp),
+                    contentScale = ContentScale.FillWidth,
+                )
 
+                // Base Blue Planet
+                val bpW = (1080f * ratio).dp
+                val bpH = (1032f * ratio).dp
+                Image(
+                    bitmap = basicPlanetBitmap,
+                    contentDescription = "Basic Planet",
+                    modifier = Modifier
+                        .size(bpW, bpH)
+                        .offset(
+                            x = 0.dp,
+                            y = (669f * ratio + globalYOffset).dp
+                        )
+                )
+
+                val grayMatrix = remember { ColorMatrix().apply { setToSaturation(0f) } }
+
+                worldPlacements.forEachIndexed { index, place ->
+                    val region = GameCatalog.regions[index]
+                    val isRegionUnlocked = characters.any { it.regionId == region.id && it.characterId in unlockedCharacterIds }
+                    val isSelected = index == zoomingRegionIndex
+                    val pieceScale = if (isSelected) 1f + 0.15f * zoomProgress.value else 1f
+                    
+                    val pieceW = (regionLayers[index]!!.width * ratio).dp
+                    val pieceH = (regionLayers[index]!!.height * ratio).dp
+
+                    // Continent Sprite
                     Image(
-                        bitmap = bitmap,
+                        bitmap = regionLayers[index]!!,
                         contentDescription = region.name,
                         modifier = Modifier
-                            .fillMaxWidth(placement.widthFraction)
+                            .size(pieceW, pieceH)
                             .offset(
-                                x = maxWidth * placement.xFraction,
-                                y = (maxHeight * placement.yFraction) + verticalShift,
+                                x = (place.figmaX * ratio).dp,
+                                y = (place.figmaY * ratio + globalYOffset).dp
                             )
-                            .clickable(enabled = isRegionUnlocked) {
-                                onOpenRegion(region.id)
+                            .graphicsLayer {
+                                scaleX = pieceScale
+                                scaleY = pieceScale
+                            }
+                            .clickable(enabled = zoomingRegionIndex == null) {
+                                zoomingRegionIndex = index
+                                scope.launch {
+                                    zoomProgress.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
+                                    onOpenRegion(region.id)
+                                    zoomProgress.snapTo(0f) // Reset instantly for when we return
+                                    zoomingRegionIndex = null
+                                }
                             },
-                        colorFilter = if (isRegionUnlocked) null else ColorFilter.colorMatrix(grayMatrix),
+                        colorFilter = if (isRegionUnlocked || isSelected) null else ColorFilter.colorMatrix(grayMatrix),
                     )
-                }
+                    
+                    // Floating Particle Sprite
+                    if (isRegionUnlocked || isSelected) {
+                        val pW = particleLayers[index]!!.width.toFloat()
+                        val pH = particleLayers[index]!!.height.toFloat()
+                        val particleSize = (1080f * ratio * 0.12f).dp
+                        val particleSizeH = particleSize * (pH / pW)
+                        val bounceY = sin(floatTime + index) * 5f
 
-                Image(
-                    bitmap = toothBitmap,
-                    contentDescription = "Center tooth",
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .offset(y = verticalShift)
-                        .fillMaxWidth(0.11f),
-                )
+                        Image(
+                            bitmap = particleLayers[index]!!,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(particleSize, particleSizeH)
+                                .offset(
+                                    x = (place.figmaX * ratio).dp + pieceW * 0.6f,
+                                    y = (place.figmaY * ratio).dp + globalYOffset.dp + pieceH * 0.2f
+                                )
+                                .graphicsLayer { translationY = bounceY * density }
+                        )
+                    }
+                }
             }
         }
 
+        // Overlay transition fade
+        if (zoomProgress.value > 0.05f) {
+            val alphaFade = ((zoomProgress.value) * 1.5f).coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.White.copy(alpha = alphaFade))
+                    .zIndex(10f)
+            )
+        }
+
+        // Top UI 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .zIndex(5f)
+                .graphicsLayer { alpha = 1f - zoomProgress.value },
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -181,7 +283,7 @@ private fun WorldMapOverviewScreen(
                 Text(
                     text = "TeethTeeth Kingdom",
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = Color.White,
                 )
             }
@@ -199,6 +301,7 @@ private fun WorldMapOverviewScreen(
         }
     }
 }
+
 
 @Composable
 private fun RegionDetailScreen(
@@ -642,9 +745,8 @@ private fun StoryVideoPanel(
 
 private data class WorldMapPlacement(
     val regionIndex: Int,
-    val widthFraction: Float,
-    val xFraction: Float,
-    val yFraction: Float,
+    val figmaX: Float,
+    val figmaY: Float,
 )
 
 private fun String.toWorldMapImageModel(): String {

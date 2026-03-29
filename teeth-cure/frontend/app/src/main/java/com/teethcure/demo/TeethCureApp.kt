@@ -1,4 +1,4 @@
-package com.teethcure.demo
+﻿package com.teethcure.demo
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -25,6 +25,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -109,6 +110,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -133,6 +135,7 @@ import com.teethcure.demo.gargle.GargleScreen
 import com.teethcure.demo.filter.PngFilterOverlay
 import com.teethcure.demo.filter.config.FilterAnimConfigs
 import com.teethcure.demo.guide.BrushingGuideDefaults
+import com.teethcure.demo.guide.BrushStrokeSide
 import com.teethcure.demo.guide.BrushingGuideView
 import com.teethcure.demo.guide.CharacterUiModel
 import com.teethcure.demo.guide.LegacyBrushZone
@@ -245,6 +248,12 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                 }
 
                 else -> {
+                    CreateProfileDialog(
+                        profileState = uiState.profileSelection,
+                        onDismiss = viewModel::dismissCreateProfileDialog,
+                        onClearCreateError = viewModel::clearCreateProfileError,
+                        onCreateProfile = viewModel::createProfile,
+                    )
                     when (uiState.selectedTab) {
                         AppTab.Main -> MainScreen(
                             uiState = uiState,
@@ -469,23 +478,23 @@ private fun MainScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset(y = (-30).dp),
+                .offset(y = (-20).dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .padding(bottom = 16.dp)
-                    .clip(SpeechBubbleShape(cornerRadius = 100.dp, tailWidth = 36.dp, tailHeight = 28.dp))
+                    .padding(bottom = 12.dp)
+                    .clip(SpeechBubbleShape(cornerRadius = 80.dp, tailWidth = 28.dp, tailHeight = 22.dp))
                     .background(Color.White)
-                    .border(4.dp, Color(0xFFFFF4DE), SpeechBubbleShape(cornerRadius = 100.dp, tailWidth = 36.dp, tailHeight = 28.dp))
-                    .padding(start = 64.dp, end = 64.dp, top = 56.dp, bottom = 84.dp),
+                    .border(3.dp, Color(0xFFFFF4DE), SpeechBubbleShape(cornerRadius = 80.dp, tailWidth = 28.dp, tailHeight = 22.dp))
+                    .padding(start = 50.dp, end = 50.dp, top = 45.dp, bottom = 68.dp),
                 contentAlignment = Alignment.Center
             ) {
                 val userName = uiState.selectedProfile?.name ?: "친구"
                 Text(
                     text = "${userName}, 안녕?",
                     style = MaterialTheme.typography.headlineLarge,
-                    fontSize = 36.sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF16324F),
                 )
@@ -493,7 +502,7 @@ private fun MainScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 260.dp),
+                    .heightIn(min = 210.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 if (mainCharacter != null) {
@@ -501,7 +510,7 @@ private fun MainScreen(
                         model = mainCharacter.imageUrl.toImageModel(),
                         contentDescription = mainCharacter.name,
                         modifier = Modifier
-                            .fillMaxWidth(0.9f)
+                            .fillMaxWidth(0.80f)
                             .aspectRatio(1f)
                             .offset(y = bounceOffset.dp),
                         contentScale = ContentScale.Fit,
@@ -560,29 +569,43 @@ private fun MainScreen(
                     onClick = onOpenWorldMap,
                     modifier = Modifier
                         .weight(1f)
-                        .height(56.dp),
+                        .height(68.dp),
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFFFA1DB),
                         contentColor = Color.White
                     ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
                 ) {
-                    Text("월드맵", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(
+                        text = "월드맵",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Button(
                     onClick = onOpenCollection,
                     modifier = Modifier
                         .weight(1f)
-                        .height(56.dp),
+                        .height(68.dp),
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFFFA1DB),
                         contentColor = Color.White
                     ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
                 ) {
-                    Text("캐릭터 변경", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(
+                        text = "캐릭터",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -1423,9 +1446,6 @@ private fun BrushingScreen(
 
     // BrushingAnalyzer를 연결하고 onStrokeDetected 대신 onSkeletonDetected 사용
     val analyzer = remember { BrushingAnalyzer() }
-    var currentIsFist by remember {mutableStateOf(false)}
-    var currentZone by remember {mutableStateOf(MouthZone.LEFT)}
-    var debugSkeleton by remember {mutableStateOf(SkeletonFrame.Empty)}
 
     val target = uiState.targetCharacter ?: run {
         Box(
@@ -1476,10 +1496,7 @@ private fun BrushingScreen(
             tracker.start(
                 onStrokeDetected = { },
                 onSkeletonDetected = { frame ->
-                    debugSkeleton = frame
                     val zone = analyzer.analyzeFrame(frame, System.currentTimeMillis())
-                    currentIsFist = analyzer.lastIsFist
-                    currentZone = analyzer.lastZone
                     if (zone != null) viewModel.applyStroke(zone)
                 },
             )
@@ -1543,8 +1560,14 @@ private fun BrushingScreen(
         val delta = brushing.leftStrokes - lastLeftStrokeCount
         repeat(delta.coerceAtLeast(0)) {
             guideViewRef
-                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.LEFT)
-                ?.let { area -> guideViewRef?.onBrushDetected(area, isValidMotion = true) }
+                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.RIGHT)
+                ?.let { area ->
+                    guideViewRef?.onBrushDetected(
+                        detectedArea = area,
+                        strokeSide = BrushStrokeSide.LEFT,
+                        isValidMotion = true,
+                    )
+                }
         }
         lastLeftStrokeCount = brushing.leftStrokes
     }
@@ -1554,8 +1577,14 @@ private fun BrushingScreen(
         val delta = brushing.rightStrokes - lastRightStrokeCount
         repeat(delta.coerceAtLeast(0)) {
             guideViewRef
-                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.RIGHT)
-                ?.let { area -> guideViewRef?.onBrushDetected(area, isValidMotion = true) }
+                ?.getSuggestedTargetAreaForZone(LegacyBrushZone.LEFT)
+                ?.let { area ->
+                    guideViewRef?.onBrushDetected(
+                        detectedArea = area,
+                        strokeSide = BrushStrokeSide.RIGHT,
+                        isValidMotion = true,
+                    )
+                }
         }
         lastRightStrokeCount = brushing.rightStrokes
     }
@@ -1610,21 +1639,7 @@ private fun BrushingScreen(
                                 .align(Alignment.CenterEnd)
                                 .padding(end = 8.dp),
                         )
-                        // 카메라 Box 안에 디버그 텍스트 추가
-                        Text(
-                            text = "isFist: $currentIsFist\n" +
-                                   "handX: ${"%.2f".format(analyzer.lastHandX)}\n" +
-                                   "mouthCX: ${"%.2f".format(analyzer.lastMouthCenterX)}\n" +
-                                   "zone: ${analyzer.lastZone}\n" +
-                                   "Strokes: L${brushing.leftStrokes}/R${brushing.rightStrokes}",
-                            color = Color(0xFF00FF99),
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(16.dp)
-                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                                .padding(8.dp)
-                        )
+
                     }
                 }
                 Box(
@@ -1696,27 +1711,6 @@ private fun BrushingScreen(
                     onImageCaptureReady = {},
                 )
 
-                // 1. 손 랜드마크 점 표시 ← 추가
-                SkeletonOverlay(
-                    frame = debugSkeleton,
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-                // 2. isFist + stroke count 디버그 텍스트 ← 추가
-                Text(
-                    text = "isFist: $currentIsFist\n" +
-                           "handX: ${"%.2f".format(analyzer.lastHandX)}\n" +
-                           "mouthCX: ${"%.2f".format(analyzer.lastMouthCenterX)}\n" +
-                           "zone: ${analyzer.lastZone}\n" +
-                           "Strokes: L${brushing.leftStrokes}/R${brushing.rightStrokes}",
-                    color = Color(0xFF00FF99),
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(16.dp)
-                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                        .padding(8.dp)
-                )
 
                 val filterId = FilterAnimConfigs.getConfigByDbId(uiState.selectedMainCharacterId)?.characterId
                 if (filterId != null) {
@@ -1861,6 +1855,102 @@ private fun String.toImageModel(): String {
     return when {
         trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
         else -> "file:///android_asset/$trimmed"
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CreateProfileDialog(
+    profileState: ProfileSelectionState,
+    onDismiss: () -> Unit,
+    onClearCreateError: () -> Unit,
+    onCreateProfile: (String, String) -> Unit,
+) {
+    var isBirthDatePickerVisible by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    var profileNameInput by rememberSaveable(
+        profileState.isCreateDialogVisible,
+        stateSaver = TextFieldValue.Saver,
+    ) { mutableStateOf(TextFieldValue()) }
+    var profileBirthDateInput by rememberSaveable(profileState.isCreateDialogVisible) {
+        mutableStateOf("")
+    }
+    val datePickerState = androidx.compose.material3.rememberDatePickerState(
+        initialSelectedDateMillis = profileBirthDateInput
+            .takeIf { it.isNotBlank() }
+            ?.let(::birthDateToEpochMillis),
+    )
+
+    LaunchedEffect(profileState.isCreateDialogVisible) {
+        if (profileState.isCreateDialogVisible) {
+            focusRequester.requestFocus()
+        }
+    }
+
+    if (profileState.isCreateDialogVisible) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("\uC0C8 \uD504\uB85C\uD544 \uB9CC\uB4E4\uAE30") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = profileNameInput,
+                        onValueChange = { profileNameInput = it; onClearCreateError() },
+                        label = { Text("\uC774\uB984") },
+                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                        singleLine = true,
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable(enabled = !profileState.isCreating) { isBirthDatePickerVisible = true },
+                    ) {
+                        OutlinedTextField(
+                            value = profileBirthDateInput,
+                            onValueChange = {},
+                            label = { Text("\uC0DD\uB144\uC6D4\uC77C (YYYY-MM-DD)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            readOnly = true,
+                            enabled = false,
+                            singleLine = true,
+                        )
+                    }
+                    profileState.createErrorMessage?.let { message ->
+                        Text(text = message, color = Color(0xFF8B1E3F), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { onCreateProfile(profileNameInput.text, profileBirthDateInput) },
+                    enabled = !profileState.isCreating,
+                ) {
+                    Text(if (profileState.isCreating) "\uC0DD\uC131 \uC911..." else "\uC0DD\uC131")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss, enabled = !profileState.isCreating) { Text("\uCDE8\uC18C") }
+            },
+        )
+    }
+
+    if (isBirthDatePickerVisible) {
+        DatePickerDialog(
+            onDismissRequest = { isBirthDatePickerVisible = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { selected ->
+                        profileBirthDateInput = epochMillisToBirthDate(selected)
+                        onClearCreateError()
+                    }
+                    isBirthDatePickerVisible = false
+                }) { Text("\uD655\uC778") }
+            },
+            dismissButton = {
+                TextButton(onClick = { isBirthDatePickerVisible = false }) { Text("\uCDE8\uC18C") }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
     }
 }
 

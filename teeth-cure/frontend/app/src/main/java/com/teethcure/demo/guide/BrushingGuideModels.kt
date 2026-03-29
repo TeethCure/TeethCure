@@ -46,6 +46,19 @@ data class GuideStep(
     val throwDurationMs: Long,
 )
 
+enum class BrushStrokeSide {
+    LEFT,
+    RIGHT,
+}
+
+enum class FoamFillOrder {
+    LEFT_TO_RIGHT,
+    RIGHT_TO_LEFT,
+    OUTER_TO_CENTER,
+    TOP_TO_BOTTOM,
+    BOTTOM_TO_TOP,
+}
+
 data class TargetAreaStatus(
     val targetArea: TargetArea,
     val cleanState: AreaCleanState = AreaCleanState.DIRTY,
@@ -246,6 +259,24 @@ object BrushingGuideDefaults {
     fun sceneSpecFor(toothState: ToothState): ToothSceneSpec {
         return requireNotNull(toothSceneSpecs[toothState]) {
             "Missing ToothSceneSpec for $toothState"
+        }
+    }
+
+    fun foamFillOrderFor(targetArea: TargetArea): FoamFillOrder {
+        return when (targetArea) {
+            TargetArea.CLOSED_CENTER -> FoamFillOrder.OUTER_TO_CENTER
+            TargetArea.OPEN_LOWER_CENTER_INNER -> FoamFillOrder.TOP_TO_BOTTOM
+            TargetArea.OPEN_UPPER_CENTER_INNER -> FoamFillOrder.BOTTOM_TO_TOP
+            else -> {
+                val visualSpec = requireNotNull(areaVisualSpecs[targetArea]) {
+                    "Missing TargetAreaVisualSpec for $targetArea"
+                }
+                if (visualSpec.xRatio < 0.5f) {
+                    FoamFillOrder.LEFT_TO_RIGHT
+                } else {
+                    FoamFillOrder.RIGHT_TO_LEFT
+                }
+            }
         }
     }
 

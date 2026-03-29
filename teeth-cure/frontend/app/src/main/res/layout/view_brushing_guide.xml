@@ -46,12 +46,28 @@
                     android:scaleType="fitCenter"
                     android:src="@drawable/tongue" />
 
-                <ImageView
-                    android:id="@+id/characterImageView"
-                    android:layout_width="80dp"
-                    android:layout_height="80dp"
-                    android:contentDescription="@null"
-                    android:scaleType="fitCenter" />
+                <FrameLayout
+                    android:id="@+id/characterContainer"
+                    android:layout_width="88dp"
+                    android:layout_height="88dp">
+
+                    <ImageView
+                        android:id="@+id/characterImageView"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:scaleType="fitCenter" />
+
+                    <ImageView
+                        android:id="@+id/characterFoamImageView"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:alpha="0"
+                        android:contentDescription="@null"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/foam"
+                        android:visibility="gone" />
+                </FrameLayout>
 
                 <ImageView
                     android:id="@+id/upperToothImageView"
