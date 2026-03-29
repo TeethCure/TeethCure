@@ -79,7 +79,10 @@ fun BrushingSuccessScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = "우와! 치카치카를 완벽하게 해냈어요!\n새로운 친구를 만났어요!",
+                        text = if (unlockedCharacter != null)
+                            "우와! 양치를 완벽하게 해냈어요!\n새로운 친구를 만났어요!"
+                        else
+                            "축하해요! 양치를 완벽하게 해냈어요!",
                         style = MaterialTheme.typography.bodyLarge,
                         color = Color(0xFF5C7792),
                         textAlign = TextAlign.Center,

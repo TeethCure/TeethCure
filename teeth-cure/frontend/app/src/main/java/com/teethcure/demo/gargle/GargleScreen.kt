@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,20 +30,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 
 // 프레임 순서: 1→2→3→2→3→4
 private val GARGLE_FRAME_SEQUENCE = listOf(1, 2, 3, 2, 3, 4)
 
-// 총 반복 횟수 (5회 = 30초)
+// 총 반복 횟수
 private const val GARGLE_TOTAL_CYCLES = 4
 
-// 프레임당 표시 시간 (1초)
-private const val GARGLE_FRAME_DURATION_MS = 1000L
+// 프레임별 표시 시간: 2, 3번은 0.5초로 빠르게, 1, 4번은 1초
+private val GARGLE_FRAME_DURATION_MS: Map<Int, Long> = mapOf(
+    1 to 1000L,
+    2 to 500L,
+    3 to 500L,
+    4 to 1000L,
+)
+
+private val GARGLE_CYCLE_DURATION_MS =
+    GARGLE_FRAME_SEQUENCE.sumOf { GARGLE_FRAME_DURATION_MS[it] ?: 1000L }
 
 private fun gargleImagePath(frameNumber: Int): String =
     "file:///android_asset/gargle/gargle_$frameNumber.png"
@@ -51,17 +65,20 @@ private fun gargleImagePath(frameNumber: Int): String =
 fun GargleScreen(
     onFinished: () -> Unit,
 ) {
-    val totalFrames = GARGLE_FRAME_SEQUENCE.size * GARGLE_TOTAL_CYCLES
     var currentTick by remember { mutableStateOf(0) }
+    var progress by remember { mutableStateOf(0f) }
 
     val currentFrameNumber = GARGLE_FRAME_SEQUENCE[currentTick % GARGLE_FRAME_SEQUENCE.size]
-    val progress = currentTick.toFloat() / totalFrames
 
-    // 타이머 루프: 1초마다 tick 증가 → 전체 프레임 소화 후 onFinished 호출
+    // 타이머 루프: 프레임별 duration 적용, progress는 set 완료 시점마다 1/GARGLE_TOTAL_CYCLES 증가
     LaunchedEffect(Unit) {
-        repeat(totalFrames) { tick ->
-            currentTick = tick
-            delay(GARGLE_FRAME_DURATION_MS)
+        repeat(GARGLE_TOTAL_CYCLES) { cycle ->
+            GARGLE_FRAME_SEQUENCE.forEachIndexed { frameIndex, frameNum ->
+                currentTick = cycle * GARGLE_FRAME_SEQUENCE.size + frameIndex
+                val duration = GARGLE_FRAME_DURATION_MS[frameNum] ?: 1000L
+                delay(duration)
+            }
+            progress = (cycle + 1).toFloat() / GARGLE_TOTAL_CYCLES
         }
         onFinished()
     }
@@ -71,14 +88,19 @@ fun GargleScreen(
         AnimatedContent(
             targetState = currentFrameNumber,
             transitionSpec = {
-                (scaleIn(
-                    initialScale = 0.85f,
-                    animationSpec = tween(
-                        durationMillis = 300,
-                        easing = FastOutSlowInEasing,
-                    ),
-                ) + fadeIn(animationSpec = tween(durationMillis = 300)))
-                    .togetherWith(scaleOut(targetScale = 0.85f) + fadeOut())
+                if (targetState == 2 || targetState == 3) {
+                    // 2, 3번 프레임은 즉시 전환
+                    fadeIn(animationSpec = tween(0)) togetherWith fadeOut(animationSpec = tween(0))
+                } else {
+                    (scaleIn(
+                        initialScale = 0.85f,
+                        animationSpec = tween(
+                            durationMillis = 300,
+                            easing = FastOutSlowInEasing,
+                        ),
+                    ) + fadeIn(animationSpec = tween(durationMillis = 300)))
+                        .togetherWith(scaleOut(targetScale = 0.85f) + fadeOut())
+                }
             },
             label = "gargle_frame",
         ) { frameNumber ->
@@ -96,14 +118,8 @@ fun GargleScreen(
                 .fillMaxSize()
                 .padding(horizontal = 32.dp, vertical = 48.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.Bottom,
         ) {
-            Text(
-                text = "가글해요!",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-            )
 
             // 진행 바
             LinearProgressIndicator(

@@ -54,7 +54,8 @@ public class ProfileDtos {
 
     public record ProfileItem(
             Long profileId,
-            String profileName
+            String profileName,
+            LocalDate birthDate
     ) {
 
     }

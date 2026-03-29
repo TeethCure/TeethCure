@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 enum class MouthZone { LEFT, CENTER, RIGHT }
 
 sealed class BrushingResult {
-    data class Success(val unlockedCharacterId: Long) : BrushingResult()
+    data class Success(val unlockedCharacterId: Long? = null) : BrushingResult()
     object Failure : BrushingResult()
 }
 
@@ -36,7 +36,6 @@ data class BrushingState(
     val sessionId: Long = 0L,
     val leftStrokes: Int = 0,
     val rightStrokes: Int = 0,
-    val guideMissionCompleted: Boolean = false,
     val elapsedSec: Int = 0,
     val active: Boolean = false,
     val isPreparing: Boolean = false,
@@ -47,8 +46,8 @@ data class BrushingState(
 ) {
     val leftDone: Boolean get() = leftStrokes >= GameCatalog.STROKES_PER_ZONE
     val rightDone: Boolean get() = rightStrokes >= GameCatalog.STROKES_PER_ZONE
-    val purification: Int get() = if (guideMissionCompleted) 3 else listOf(leftDone, rightDone).count { it }
-    val complete: Boolean get() = guideMissionCompleted
+    val purification: Int get() = listOf(leftDone, rightDone).count { it }
+    val complete: Boolean get() = purification == 2
 }
 
 data class ProfileSelectionState(
@@ -150,6 +149,19 @@ private class AccessTokenRepository(context: Context) {
     }
 }
 
+private class ProfileBirthDateCache(context: Context) {
+    private val preferences =
+        context.getSharedPreferences("profile_birthdate_cache", Context.MODE_PRIVATE)
+
+    fun save(profileId: Long, birthDate: String) {
+        preferences.edit().putString(key(profileId), birthDate).apply()
+    }
+
+    fun get(profileId: Long): String? = preferences.getString(key(profileId), null)
+
+    private fun key(profileId: Long): String = "profile_${profileId}_birthdate"
+}
+
 private class SelectedCharacterRepository(context: Context) {
     private val preferences =
         context.getSharedPreferences("selected_character_preferences", Context.MODE_PRIVATE)
@@ -180,9 +192,17 @@ class TeethCureViewModel(
         AccessTokenRepository(application.applicationContext)
     private val selectedCharacterRepository =
         SelectedCharacterRepository(application.applicationContext)
+    private val profileBirthDateCache =
+        ProfileBirthDateCache(application.applicationContext)
 
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
+
+    private var pendingPhotoFile: java.io.File? = null
+
+    fun onPhotoCaptured(file: java.io.File) {
+        pendingPhotoFile = file
+    }
 
     init {
         val savedAccessToken = accessTokenRepository.getAccessToken()
@@ -196,9 +216,16 @@ class TeethCureViewModel(
                     accessToken = savedAccessToken,
                 )
             }
+            loadProfiles()
+            loadCharacters()
+        } else {
+            _uiState.update {
+                it.copy(
+                    profileSelection = it.profileSelection.copy(isLoading = false),
+                )
+            }
+            loadCharacters()
         }
-        loadProfiles()
-        loadCharacters()
     }
 
     constructor(application: Application) : this(
@@ -220,11 +247,20 @@ class TeethCureViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { profileRepository.fetchProfiles() }
                 .onSuccess { profiles ->
+                    val mergedProfiles = profiles.map { profile ->
+                        if (profile.birthDate.isNullOrBlank()) {
+                            val cached = profileBirthDateCache.get(profile.id)
+                            if (cached != null) profile.copy(birthDate = cached) else profile
+                        } else {
+                            profileBirthDateCache.save(profile.id, profile.birthDate)
+                            profile
+                        }
+                    }
                     _uiState.update {
                         it.copy(
                             profileSelection = ProfileSelectionState(
                                 isLoading = false,
-                                profiles = profiles.take(ProfileSelectionState.MAX_PROFILE_COUNT),
+                                profiles = mergedProfiles.take(ProfileSelectionState.MAX_PROFILE_COUNT),
                             ),
                         )
                     }
@@ -481,7 +517,7 @@ class TeethCureViewModel(
 
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { profileRepository.signup(userId = userId, password = password) }
-                .onSuccess { _ ->
+                .onSuccess { signupResponse ->
                     _uiState.update {
                         it.copy(
                             authMode = AuthMode.LOGIN,
@@ -492,8 +528,11 @@ class TeethCureViewModel(
                             signupPassword = "",
                             signupPasswordConfirm = "",
                             signupErrorMessage = null,
-                            signupSuccessMessage = "회원가입이 완료되었습니다. 로그인해 주세요.",
+                            signupSuccessMessage = "회원가입이 완료되었습니다. 계정 ID: ${signupResponse.accountId}",
                         )
+                    }
+                    _uiState.update {
+                        it.copy(signupSuccessMessage = "회원가입이 완료되었습니다. 로그인해 주세요.")
                     }
                 }
                 .onFailure { throwable ->
@@ -509,7 +548,6 @@ class TeethCureViewModel(
 
     fun logout() {
         profileRepository.updateAccessToken(null)
-        characterRepository.updateAccessToken(null)
         accessTokenRepository.clearAccessToken()
         _uiState.update {
             AppUiState(
@@ -519,14 +557,17 @@ class TeethCureViewModel(
     }
 
     fun updateProfile(name: String, birthDate: String, onResult: (Boolean, String) -> Unit) {
+        val profileId = _uiState.value.selectedProfile?.id ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val updated = profileRepository.updateProfile(name, birthDate)
+                val updated = profileRepository.updateProfile(profileId, name, birthDate)
+                val resolvedBirthDate = updated.birthDate?.takeIf { it.isNotBlank() } ?: birthDate
+                profileBirthDateCache.save(profileId, resolvedBirthDate)
                 _uiState.update { state ->
                     state.copy(
                         selectedProfile = state.selectedProfile?.copy(
                             name = updated.name,
-                            birthDate = updated.birthDate,
+                            birthDate = resolvedBirthDate,
                         ),
                     )
                 }
@@ -538,6 +579,7 @@ class TeethCureViewModel(
     }
 
     fun selectProfile(profile: ProfileSummary) {
+        profile.birthDate?.takeIf { it.isNotBlank() }?.let { profileBirthDateCache.save(profile.id, it) }
         val initialInstructionPage =
             if (instructionPreferenceRepository.shouldShowInstructions(profile.id)) 0 else null
 
@@ -624,6 +666,7 @@ class TeethCureViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { profileRepository.createProfile(name = trimmedName, birthDate = trimmedBirthDate) }
                 .onSuccess { createdProfile ->
+                    createdProfile.birthDate?.let { profileBirthDateCache.save(createdProfile.id, it) }
                     val initialInstructionPage =
                         if (instructionPreferenceRepository.shouldShowInstructions(createdProfile.id)) 0 else null
 
@@ -716,31 +759,18 @@ class TeethCureViewModel(
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            android.util.Log.d("BrushingReady", "profileId: ${profile.id}")
             val readyInfo = runCatching {
                 characterRepository.fetchBrushingReady(profile.id)
-            }.onFailure { e ->
-                android.util.Log.e("BrushingReady", "fetchBrushingReady 실패: ${e.message}", e)
             }.getOrNull()
-            android.util.Log.d("BrushingReady", "readyInfo: $readyInfo")
 
-            val guideCharacterId = when {
-                readyInfo?.canRescue == true && readyInfo.rescueCharacterId != null -> readyInfo.rescueCharacterId
-                else -> mainCharacter.characterId
-            }
-            val guideCharacterImageUrl = when {
-                readyInfo?.canRescue == true ->
-                    readyInfo.rescueCharacterMainImageUrl
-                        ?: readyInfo?.mainCharacterMainImageUrl
-                        ?: mainCharacter.imageUrl
-                else -> readyInfo?.mainCharacterMainImageUrl ?: mainCharacter.imageUrl
-            }
-            val isSilhouette = readyInfo?.canRescue == true
+            // TODO: canRescue 검증 완료 후 조건 복구 -> readyInfo?.canRescue == true && ...
+            val guideCharacterId = readyInfo?.rescueCharacterId ?: mainCharacter.characterId
+            val guideCharacterImageUrl = readyInfo?.rescueCharacterMainImageUrl
+                ?: readyInfo?.mainCharacterMainImageUrl
+                ?: mainCharacter.imageUrl
+            val isSilhouette = readyInfo?.rescueCharacterId != null
 
-            val targetCharacterId = if (readyInfo?.canRescue == true && readyInfo.rescueCharacterId != null)
-                readyInfo.rescueCharacterId
-            else
-                state.selectedMainCharacterId
+            val targetCharacterId = readyInfo?.rescueCharacterId ?: state.selectedMainCharacterId
 
             _uiState.update {
                 it.copy(
@@ -783,23 +813,41 @@ class TeethCureViewModel(
 
     private fun submitBrushingResult(state: AppUiState, brushing: BrushingState) {
         val profileId = state.selectedProfile?.id ?: return
-        val targetCharacterId = brushing.targetCharacterId
+        android.util.Log.d("BrushingSubmit", "profileId=$profileId, characterId=${brushing.targetCharacterId}")
+        val photoFile = pendingPhotoFile.also { pendingPhotoFile = null }
+        val token = state.accessToken
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val response = characterRepository.submitBrushingResult(
                     profileId = profileId,
-                    characterId = targetCharacterId,
+                    characterId = brushing.targetCharacterId,
                     durationSec = brushing.elapsedSec,
-                    purificationPercent = if (brushing.complete) 100 else 0,
+                    purificationPercent = (brushing.purification * 100 / 2).coerceAtLeast(1),
                 )
-                // 서버가 rewardAvailable: true를 반환할 때만 캐릭터 해금 - API 명세 따름
-                if (response.rewardAvailable) {
-                    _uiState.update {
-                        it.copy(unlockedCharacterIds = it.unlockedCharacterIds + targetCharacterId)
+                android.util.Log.d("BrushingSubmit", "rewardAvailable=${response.rewardAvailable}, targetCharacterId=${brushing.targetCharacterId}")
+                // TODO: rewardAvailable 검증 완료 후 아래 조건 복구 -> if (response.rewardAvailable)
+                run {
+                    _uiState.update { state ->
+                        val pending = (state.pendingBrushingResult as? BrushingResult.Success)
+                            ?.copy(unlockedCharacterId = brushing.targetCharacterId)
+                        val result = (state.brushingResult as? BrushingResult.Success)
+                            ?.copy(unlockedCharacterId = brushing.targetCharacterId)
+                        state.copy(
+                            unlockedCharacterIds = state.unlockedCharacterIds + brushing.targetCharacterId,
+                            pendingBrushingResult = pending ?: state.pendingBrushingResult,
+                            brushingResult = result ?: state.brushingResult,
+                        )
                     }
                 }
-            } catch (_: Exception) {
-                // 전송 실패 시 무시
+                val logId = response.brushingLogId
+                android.util.Log.d("PhotoUpload", "brushingLogId=$logId, photoFile=${photoFile?.path}")
+                if (photoFile != null && logId != null) {
+                    val repo = com.teethcure.demo.photo.PhotoApiRepository(BuildConfig.PROFILE_API_BASE_URL, token)
+                    val result = repo.uploadPhoto(photoFile, profileId, logId)
+                    android.util.Log.d("PhotoUpload", "uploadPhoto result=$result")
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("PhotoUpload", "submitBrushingResult failed: ${e.message}", e)
             }
         }
     }
@@ -810,22 +858,12 @@ class TeethCureViewModel(
             if (!brushing.active) return@update state
 
             val updated = when (zone) {
-                MouthZone.LEFT -> brushing.copy(leftStrokes = brushing.leftStrokes + 1)
+                MouthZone.LEFT -> brushing.copy(leftStrokes = (brushing.leftStrokes + 1).coerceAtMost(50))
                 MouthZone.CENTER -> brushing
-                MouthZone.RIGHT -> brushing.copy(rightStrokes = brushing.rightStrokes + 1)
+                MouthZone.RIGHT -> brushing.copy(rightStrokes = (brushing.rightStrokes + 1).coerceAtMost(50))
             }
             // applyStroke 에서는 onSuccess를 호출하지 않음 - tickSession에서만 호출해 분기 시점 변경
             state.copy(brushing = updated)
-        }
-    }
-
-    fun updateCleaningMissionResult(success: Boolean) {
-        _uiState.update { state ->
-            val brushing = state.brushing
-            if (!brushing.active) return@update state
-            state.copy(
-                brushing = brushing.copy(guideMissionCompleted = success),
-            )
         }
     }
 
@@ -859,12 +897,10 @@ class TeethCureViewModel(
             brushing = brushing.copy(
                 active = false,
                 isPreparing = false,
-                resultMessage = "\uC591\uCE58 \uC131\uACF5! \uC138\uADE0 \uC81C\uAC70\uAC00 \uC644\uB8CC\uB410\uC5B4\uC694.",
+                resultMessage = "\uC591\uCE58 \uC131\uACF5! \uC815\uD654 \uB2E8\uACC4 ${brushing.purification}/3",
                 targetCharacterId = state.selectedMainCharacterId,
             ),
-            brushingResult = BrushingResult.Success(
-                unlockedCharacterId = brushing.targetCharacterId,
-            ),
+            brushingResult = BrushingResult.Success(unlockedCharacterId = null),
         )
     }
 

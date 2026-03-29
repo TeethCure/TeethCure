@@ -39,7 +39,8 @@ public class ProfileController {
         List<ProfileItem> responses = profiles.stream()
                 .map(p -> new ProfileItem(
                         p.getProfileId(),
-                        p.getProfileName()
+                        p.getProfileName(),
+                        p.getBirthDate()
                 ))
                 .collect(Collectors.toList());
 
