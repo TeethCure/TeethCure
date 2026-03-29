@@ -36,12 +36,12 @@ class ProfileRepository(
                     )
                 }
 
-                parseProfiles(responseBody).ifEmpty { mockProfiles() }
+                parseProfiles(responseBody)
             } finally {
                 connection.disconnect()
             }
         }.getOrElse {
-            mockProfiles()
+            emptyList()
         }
     }
 

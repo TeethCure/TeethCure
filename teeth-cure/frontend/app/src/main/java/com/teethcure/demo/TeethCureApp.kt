@@ -125,6 +125,7 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameNanos
 import com.teethcure.demo.brushing.BrushingAnalyzer
 import com.teethcure.demo.brushing.BrushingFailureScreen
 import com.teethcure.demo.brushing.BrushingSuccessScreen
