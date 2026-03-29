@@ -602,14 +602,7 @@ class TeethCureViewModel(
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val createdProfile = profileRepository.createProfile(name = trimmedName, birthDate = trimmedBirthDate)
-                characterRepository.selectCharacter(
-                    profileId = createdProfile.id,
-                    characterId = GameCatalog.DEFAULT_MAIN_CHARACTER_ID,
-                )
-                createdProfile
-            }
+            runCatching { profileRepository.createProfile(name = trimmedName, birthDate = trimmedBirthDate) }
                 .onSuccess { createdProfile ->
                     val initialInstructionPage =
                         if (instructionPreferenceRepository.shouldShowInstructions(createdProfile.id)) 0 else null
