@@ -1095,7 +1095,7 @@ class BrushingGuideView @JvmOverloads constructor(
                     count = 10,
                     minXRatio = 0.12f,
                     maxXRatio = 0.30f,
-                    minYRatio = 0.70f,
+                    minYRatio = 0.78f,
                     maxYRatio = 0.88f,
                 )
             }
@@ -1113,17 +1113,17 @@ class BrushingGuideView @JvmOverloads constructor(
                     count = 10,
                     minXRatio = 0.70f,
                     maxXRatio = 0.88f,
-                    minYRatio = 0.70f,
+                    minYRatio = 0.78f,
                     maxYRatio = 0.88f,
                 )
             }
             TargetArea.OPEN_UPPER_RIGHT_MOLAR -> openLandingCenters.getOrPut(targetArea) {
                 generateRandomOpenLandingCenters(
                     count = 10,
-                    minXRatio = 0.12f,
-                    maxXRatio = 0.30f,
-                    minYRatio = 0.12f,
-                    maxYRatio = 0.28f,
+                    minXRatio = 0.09f,
+                    maxXRatio = 0.28f,
+                    minYRatio = 0.10f,
+                    maxYRatio = 0.22f,
                 )
             }
             TargetArea.OPEN_UPPER_CENTER_INNER -> openLandingCenters.getOrPut(targetArea) {
@@ -1138,10 +1138,10 @@ class BrushingGuideView @JvmOverloads constructor(
             TargetArea.OPEN_UPPER_LEFT_MOLAR -> openLandingCenters.getOrPut(targetArea) {
                 generateRandomOpenLandingCenters(
                     count = 10,
-                    minXRatio = 0.70f,
+                    minXRatio = 0.71f,
                     maxXRatio = 0.88f,
-                    minYRatio = 0.12f,
-                    maxYRatio = 0.28f,
+                    minYRatio = 0.10f,
+                    maxYRatio = 0.22f,
                 )
             }
         }
