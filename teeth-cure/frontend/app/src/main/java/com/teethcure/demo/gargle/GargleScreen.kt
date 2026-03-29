@@ -120,36 +120,6 @@ fun GargleScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Bottom,
         ) {
-            val text = "가글해요!"
-            var fontSize by remember { mutableStateOf(120.sp) }
-            Box {
-                // 테두리 레이어
-                Text(
-                    text = text,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = MaterialTheme.typography.displaySmall.copy(
-                        fontSize = fontSize,
-                        drawStyle = Stroke(width = 10f, join = StrokeJoin.Round),
-                        color = Color(0xFF4FC3F7),
-                    ),
-                )
-                // 채움 레이어 (크기 조정 기준)
-                Text(
-                    text = text,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = MaterialTheme.typography.displaySmall.copy(fontSize = fontSize),
-                    color = Color.White,
-                    onTextLayout = { result ->
-                        if (result.didOverflowWidth) fontSize = fontSize * 0.95f
-                    },
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
 
             // 진행 바
             LinearProgressIndicator(
