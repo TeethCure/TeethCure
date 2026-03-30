@@ -1,4 +1,4 @@
-package com.teethcure.demo
+﻿package com.teethcure.demo
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -25,6 +25,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -109,6 +110,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -130,6 +132,8 @@ import com.teethcure.demo.brushing.BrushingAnalyzer
 import com.teethcure.demo.brushing.BrushingFailureScreen
 import com.teethcure.demo.brushing.BrushingSuccessScreen
 import com.teethcure.demo.gargle.GargleScreen
+import com.teethcure.demo.photo.CharacterPhotoScreen
+import com.teethcure.demo.photo.CharacterStoryScreen
 import com.teethcure.demo.filter.PngFilterOverlay
 import com.teethcure.demo.filter.config.FilterAnimConfigs
 import com.teethcure.demo.guide.BrushingGuideDefaults
@@ -184,6 +188,27 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                     GargleScreen(onFinished = viewModel::finishGargle)
                 }
 
+                uiState.photoFlow is PhotoFlowState.Story -> {
+                    val story = uiState.photoFlow as PhotoFlowState.Story
+                    CharacterStoryScreen(
+                        character = story.character,
+                        videoUrl = story.videoUrl,
+                        onNext = viewModel::proceedToPhotoCamera,
+                    )
+                }
+
+                uiState.photoFlow is PhotoFlowState.Camera -> {
+                    val camera = uiState.photoFlow as PhotoFlowState.Camera
+                    CharacterPhotoScreen(
+                        character = camera.character,
+                        onPhotoCaptured = { file -> viewModel.uploadCharacterPhoto(file) },
+                        onFinished = {
+                            myPageDestination = MyPageDestination.Gallery
+                            viewModel.finishPhotoFlow()
+                        },
+                    )
+                }
+
                 uiState.brushingResult is BrushingResult.Success -> {
                     val result = uiState.brushingResult as BrushingResult.Success
                     val unlockedCharacter = uiState.characterCatalog.characters
@@ -191,6 +216,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                     BrushingSuccessScreen(
                         unlockedCharacter = unlockedCharacter,
                         onGoHome = viewModel::dismissBrushingResult,
+                        onNext = { character -> viewModel.startPhotoFlow(character) },
                     )
                 }
 
@@ -476,23 +502,23 @@ private fun MainScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset(y = (-30).dp),
+                .offset(y = (-20).dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .padding(bottom = 16.dp)
-                    .clip(SpeechBubbleShape(cornerRadius = 100.dp, tailWidth = 36.dp, tailHeight = 28.dp))
+                    .padding(bottom = 12.dp)
+                    .clip(SpeechBubbleShape(cornerRadius = 80.dp, tailWidth = 28.dp, tailHeight = 22.dp))
                     .background(Color.White)
-                    .border(4.dp, Color(0xFFFFF4DE), SpeechBubbleShape(cornerRadius = 100.dp, tailWidth = 36.dp, tailHeight = 28.dp))
-                    .padding(start = 64.dp, end = 64.dp, top = 56.dp, bottom = 84.dp),
+                    .border(3.dp, Color(0xFFFFF4DE), SpeechBubbleShape(cornerRadius = 80.dp, tailWidth = 28.dp, tailHeight = 22.dp))
+                    .padding(start = 50.dp, end = 50.dp, top = 45.dp, bottom = 68.dp),
                 contentAlignment = Alignment.Center
             ) {
                 val userName = uiState.selectedProfile?.name ?: "친구"
                 Text(
                     text = "${userName}, 안녕?",
                     style = MaterialTheme.typography.headlineLarge,
-                    fontSize = 36.sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF16324F),
                 )
@@ -500,7 +526,7 @@ private fun MainScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 260.dp),
+                    .heightIn(min = 210.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 if (mainCharacter != null) {
@@ -508,7 +534,7 @@ private fun MainScreen(
                         model = mainCharacter.imageUrl.toImageModel(),
                         contentDescription = mainCharacter.name,
                         modifier = Modifier
-                            .fillMaxWidth(0.9f)
+                            .fillMaxWidth(0.80f)
                             .aspectRatio(1f)
                             .offset(y = bounceOffset.dp),
                         contentScale = ContentScale.Fit,
@@ -567,29 +593,43 @@ private fun MainScreen(
                     onClick = onOpenWorldMap,
                     modifier = Modifier
                         .weight(1f)
-                        .height(56.dp),
+                        .height(68.dp),
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFFFA1DB),
                         contentColor = Color.White
                     ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
                 ) {
-                    Text("월드맵", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(
+                        text = "월드맵",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Button(
                     onClick = onOpenCollection,
                     modifier = Modifier
                         .weight(1f)
-                        .height(56.dp),
+                        .height(68.dp),
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFFFA1DB),
                         contentColor = Color.White
                     ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
                 ) {
-                    Text("캐릭터 변경", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(
+                        text = "캐릭터",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -1062,6 +1102,11 @@ private fun ProfileSelectionScreen(
         initialSelectedDateMillis = profileBirthDateInput
             .takeIf { it.isNotBlank() }
             ?.let(::birthDateToEpochMillis),
+        selectableDates = object : androidx.compose.material3.SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                return utcTimeMillis <= System.currentTimeMillis()
+            }
+        },
     )
 
     LaunchedEffect(profileState.isCreateDialogVisible) {
@@ -1607,21 +1652,28 @@ private fun BrushingScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(20.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFFFFF4DE))
+                            .border(2.dp, Color(0xFFE2F6FF), RoundedCornerShape(16.dp))
+                            .padding(4.dp),
                     ) {
                         LinearProgressIndicator(
                             progress = { elapsed / total.toFloat() },
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(12.dp)),
+                            color = Color(0xFF4FD3FF),
+                            trackColor = Color(0xFFEAF4FF),
                         )
                         Text(
                             text = "${formatSec(elapsed)} / ${formatSec(total)}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF102033),
+                            color = Color(0xFF16324F),
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
-                                .padding(end = 8.dp),
+                                .padding(end = 10.dp),
                         )
 
                     }
@@ -1863,6 +1915,11 @@ private fun CreateProfileDialog(
         initialSelectedDateMillis = profileBirthDateInput
             .takeIf { it.isNotBlank() }
             ?.let(::birthDateToEpochMillis),
+        selectableDates = object : androidx.compose.material3.SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                return utcTimeMillis <= System.currentTimeMillis()
+            }
+        },
     )
 
     LaunchedEffect(profileState.isCreateDialogVisible) {

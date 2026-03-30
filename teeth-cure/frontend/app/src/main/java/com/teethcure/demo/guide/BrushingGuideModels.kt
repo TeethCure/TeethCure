@@ -128,9 +128,9 @@ object BrushingGuideDefaults {
     )
 
     val areaVisualSpecs: Map<TargetArea, TargetAreaVisualSpec> = mapOf(
-        TargetArea.CLOSED_RIGHT to TargetAreaVisualSpec(0.18f, 0.86f, 0.16f),
+        TargetArea.CLOSED_RIGHT to TargetAreaVisualSpec(0.27f, 0.86f, 0.24f),
         TargetArea.CLOSED_CENTER to TargetAreaVisualSpec(0.50f, 0.86f, 0.17f),
-        TargetArea.CLOSED_LEFT to TargetAreaVisualSpec(0.82f, 0.86f, 0.16f),
+        TargetArea.CLOSED_LEFT to TargetAreaVisualSpec(0.73f, 0.86f, 0.24f),
         TargetArea.OPEN_LOWER_RIGHT_MOLAR to TargetAreaVisualSpec(0.20f, 0.78f, 0.17f),
         TargetArea.OPEN_LOWER_CENTER_INNER to TargetAreaVisualSpec(0.50f, 0.77f, 0.17f),
         TargetArea.OPEN_LOWER_LEFT_MOLAR to TargetAreaVisualSpec(0.80f, 0.78f, 0.17f),
@@ -155,18 +155,6 @@ object BrushingGuideDefaults {
         GuideStep(
             id = 2,
             toothState = ToothState.OPEN,
-            targetArea = TargetArea.OPEN_LOWER_CENTER_INNER,
-            germRepeatCount = DEFAULT_GERM_REPEAT_COUNT,
-            germTargetXRatio = 0.50f,
-            germTargetYRatio = 0.75f,
-            arrowXRatio = 0.50f,
-            arrowYRatio = 0.84f,
-            arrowRotation = 180f,
-            throwDurationMs = DEFAULT_THROW_DURATION_MS,
-        ),
-        GuideStep(
-            id = 3,
-            toothState = ToothState.OPEN,
             targetArea = TargetArea.OPEN_LOWER_LEFT_MOLAR,
             germRepeatCount = DEFAULT_GERM_REPEAT_COUNT,
             germTargetXRatio = 0.80f,
@@ -177,7 +165,7 @@ object BrushingGuideDefaults {
             throwDurationMs = DEFAULT_THROW_DURATION_MS,
         ),
         GuideStep(
-            id = 4,
+            id = 3,
             toothState = ToothState.OPEN,
             targetArea = TargetArea.OPEN_UPPER_RIGHT_MOLAR,
             germRepeatCount = DEFAULT_GERM_REPEAT_COUNT,
@@ -189,19 +177,7 @@ object BrushingGuideDefaults {
             throwDurationMs = DEFAULT_THROW_DURATION_MS,
         ),
         GuideStep(
-            id = 5,
-            toothState = ToothState.OPEN,
-            targetArea = TargetArea.OPEN_UPPER_CENTER_INNER,
-            germRepeatCount = DEFAULT_GERM_REPEAT_COUNT,
-            germTargetXRatio = 0.50f,
-            germTargetYRatio = 0.24f,
-            arrowXRatio = 0.50f,
-            arrowYRatio = 0.16f,
-            arrowRotation = 180f,
-            throwDurationMs = DEFAULT_THROW_DURATION_MS,
-        ),
-        GuideStep(
-            id = 6,
+            id = 4,
             toothState = ToothState.OPEN,
             targetArea = TargetArea.OPEN_UPPER_LEFT_MOLAR,
             germRepeatCount = DEFAULT_GERM_REPEAT_COUNT,
@@ -209,6 +185,30 @@ object BrushingGuideDefaults {
             germTargetYRatio = 0.23f,
             arrowXRatio = 0.90f,
             arrowYRatio = 0.18f,
+            arrowRotation = 180f,
+            throwDurationMs = DEFAULT_THROW_DURATION_MS,
+        ),
+        GuideStep(
+            id = 5,
+            toothState = ToothState.OPEN,
+            targetArea = TargetArea.OPEN_LOWER_CENTER_INNER,
+            germRepeatCount = DEFAULT_GERM_REPEAT_COUNT,
+            germTargetXRatio = 0.50f,
+            germTargetYRatio = 0.75f,
+            arrowXRatio = 0.50f,
+            arrowYRatio = 0.84f,
+            arrowRotation = 180f,
+            throwDurationMs = DEFAULT_THROW_DURATION_MS,
+        ),
+        GuideStep(
+            id = 6,
+            toothState = ToothState.OPEN,
+            targetArea = TargetArea.OPEN_UPPER_CENTER_INNER,
+            germRepeatCount = DEFAULT_GERM_REPEAT_COUNT,
+            germTargetXRatio = 0.50f,
+            germTargetYRatio = 0.24f,
+            arrowXRatio = 0.50f,
+            arrowYRatio = 0.16f,
             arrowRotation = 180f,
             throwDurationMs = DEFAULT_THROW_DURATION_MS,
         ),
@@ -226,18 +226,6 @@ object BrushingGuideDefaults {
         ),
         GuideStep(
             id = 8,
-            toothState = ToothState.CLOSED,
-            targetArea = TargetArea.CLOSED_CENTER,
-            germRepeatCount = DEFAULT_GERM_REPEAT_COUNT,
-            germTargetXRatio = 0.50f,
-            germTargetYRatio = 0.60f,
-            arrowXRatio = 0.50f,
-            arrowYRatio = 0.67f,
-            arrowRotation = 180f,
-            throwDurationMs = DEFAULT_THROW_DURATION_MS,
-        ),
-        GuideStep(
-            id = 9,
             toothState = ToothState.CLOSED,
             targetArea = TargetArea.CLOSED_LEFT,
             germRepeatCount = DEFAULT_GERM_REPEAT_COUNT,
@@ -264,7 +252,6 @@ object BrushingGuideDefaults {
 
     fun foamFillOrderFor(targetArea: TargetArea): FoamFillOrder {
         return when (targetArea) {
-            TargetArea.CLOSED_CENTER -> FoamFillOrder.OUTER_TO_CENTER
             TargetArea.OPEN_LOWER_CENTER_INNER -> FoamFillOrder.TOP_TO_BOTTOM
             TargetArea.OPEN_UPPER_CENTER_INNER -> FoamFillOrder.BOTTOM_TO_TOP
             else -> {
