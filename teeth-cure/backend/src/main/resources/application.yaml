@@ -3,6 +3,8 @@ spring:
     name: backend
   profiles:
     active: local
+  flyway:
+    encoding: UTF-8
 
 token:
   access-token-expiration-millis: ${EXPIRATION_MILLIS}
