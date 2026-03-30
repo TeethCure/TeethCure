@@ -71,6 +71,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun WorldMapJourneyScreen(
@@ -536,10 +538,12 @@ private fun RegionDetailScreen(
         isDetailLoading = true
         repository.updateAccessToken(accessToken)
         detail = runCatching {
-            repository.fetchCharacterCollectionDetail(
-                profileId = profileId,
-                characterId = characterId,
-            )
+            withContext(Dispatchers.IO) {
+                repository.fetchCharacterCollectionDetail(
+                    profileId = profileId,
+                    characterId = characterId,
+                )
+            }
         }.getOrNull()
         isDetailLoading = false
     }
