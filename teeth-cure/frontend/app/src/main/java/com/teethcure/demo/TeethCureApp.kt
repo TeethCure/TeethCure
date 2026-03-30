@@ -132,6 +132,8 @@ import com.teethcure.demo.brushing.BrushingAnalyzer
 import com.teethcure.demo.brushing.BrushingFailureScreen
 import com.teethcure.demo.brushing.BrushingSuccessScreen
 import com.teethcure.demo.gargle.GargleScreen
+import com.teethcure.demo.photo.CharacterPhotoScreen
+import com.teethcure.demo.photo.CharacterStoryScreen
 import com.teethcure.demo.filter.PngFilterOverlay
 import com.teethcure.demo.filter.config.FilterAnimConfigs
 import com.teethcure.demo.guide.BrushingGuideDefaults
@@ -186,6 +188,27 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                     GargleScreen(onFinished = viewModel::finishGargle)
                 }
 
+                uiState.photoFlow is PhotoFlowState.Story -> {
+                    val story = uiState.photoFlow as PhotoFlowState.Story
+                    CharacterStoryScreen(
+                        character = story.character,
+                        videoUrl = story.videoUrl,
+                        onNext = viewModel::proceedToPhotoCamera,
+                    )
+                }
+
+                uiState.photoFlow is PhotoFlowState.Camera -> {
+                    val camera = uiState.photoFlow as PhotoFlowState.Camera
+                    CharacterPhotoScreen(
+                        character = camera.character,
+                        onPhotoCaptured = { file -> viewModel.uploadCharacterPhoto(file) },
+                        onFinished = {
+                            myPageDestination = MyPageDestination.Gallery
+                            viewModel.finishPhotoFlow()
+                        },
+                    )
+                }
+
                 uiState.brushingResult is BrushingResult.Success -> {
                     val result = uiState.brushingResult as BrushingResult.Success
                     val unlockedCharacter = uiState.characterCatalog.characters
@@ -193,6 +216,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                     BrushingSuccessScreen(
                         unlockedCharacter = unlockedCharacter,
                         onGoHome = viewModel::dismissBrushingResult,
+                        onNext = { character -> viewModel.startPhotoFlow(character) },
                     )
                 }
 
@@ -1623,21 +1647,28 @@ private fun BrushingScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(20.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFFFFF4DE))
+                            .border(2.dp, Color(0xFFE2F6FF), RoundedCornerShape(16.dp))
+                            .padding(4.dp),
                     ) {
                         LinearProgressIndicator(
                             progress = { elapsed / total.toFloat() },
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(12.dp)),
+                            color = Color(0xFF4FD3FF),
+                            trackColor = Color(0xFFEAF4FF),
                         )
                         Text(
                             text = "${formatSec(elapsed)} / ${formatSec(total)}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF102033),
+                            color = Color(0xFF16324F),
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
-                                .padding(end = 8.dp),
+                                .padding(end = 10.dp),
                         )
 
                     }
