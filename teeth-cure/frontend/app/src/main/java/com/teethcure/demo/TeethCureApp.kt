@@ -201,6 +201,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                     val camera = uiState.photoFlow as PhotoFlowState.Camera
                     CharacterPhotoScreen(
                         character = camera.character,
+                        mainCharacterId = uiState.selectedMainCharacterId,
                         onPhotoCaptured = { file -> viewModel.uploadCharacterPhoto(file) },
                         onFinished = {
                             myPageDestination = MyPageDestination.Gallery
