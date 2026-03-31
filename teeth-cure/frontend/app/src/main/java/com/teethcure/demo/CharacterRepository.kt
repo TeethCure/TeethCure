@@ -30,6 +30,7 @@ class CharacterRepository(
     private val baseUrl: String = BuildConfig.PROFILE_API_BASE_URL,
 ) {
     private var accessToken: String? = null
+    private val collectionDetailCache = mutableMapOf<Pair<Long, Long>, CharacterCollectionDetail>()
 
     fun updateAccessToken(token: String?) {
         accessToken = token
@@ -90,6 +91,9 @@ class CharacterRepository(
             val statusCode = connection.responseCode
             if (statusCode !in 200..299) {
                 throw IllegalStateException("Character selection failed. (HTTP $statusCode)")
+            }
+            synchronized(collectionDetailCache) {
+                collectionDetailCache.keys.removeAll { (cachedProfileId, _) -> cachedProfileId == profileId }
             }
         } finally {
             connection.disconnect()
@@ -163,8 +167,24 @@ class CharacterRepository(
         profileId: Long,
         characterId: Long,
     ): CharacterCollectionDetail {
+        val cacheKey = profileId to characterId
+        synchronized(collectionDetailCache) {
+            collectionDetailCache[cacheKey]?.let {
+                android.util.Log.d("StoryFlow", "detail cache hit profileId=$profileId characterId=$characterId")
+                return it
+            }
+        }
+        android.util.Log.d("StoryFlow", "detail fetch start profileId=$profileId characterId=$characterId")
         val responseBody = get("/api/collections/detail?profileId=$profileId&characterId=$characterId")
-        return parseCharacterCollectionDetail(responseBody)
+        return parseCharacterCollectionDetail(responseBody).also { detail ->
+            synchronized(collectionDetailCache) {
+                collectionDetailCache[cacheKey] = detail
+            }
+            android.util.Log.d(
+                "StoryFlow",
+                "detail fetch success profileId=$profileId characterId=$characterId hasVideo=${!detail.characterStoryVideoUrl.isNullOrBlank()}",
+            )
+        }
     }
 
     private fun get(path: String): String {
