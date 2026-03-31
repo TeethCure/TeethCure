@@ -102,6 +102,9 @@ public class BrushingService {
 
         boolean succeed = request.purificationPercent() == 100;
 
+        // TODO: 테스트용, 검증 완료 후 삭제
+        RewardAvailable = true;
+
         // 로그 저장 (성공/실패와 관계 없이 항상 저장)
         BrushingLog log = new BrushingLog(
                 profile,
