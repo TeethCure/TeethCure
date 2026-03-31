@@ -73,14 +73,13 @@ public class CharacterService {
         }
 
         Character character = characterRepository.getByCharacterId(characterId);
-        String videoUrl = videoLocalPath + "/" + character.getCharacterStoryVideoUrl();
         return new CharacterDetailResponse(
                 pc.getProfileCharacterId(),
                 pc.isSelected(),
                 character.getCharacterId(),
                 character.getCharacterName(),
                 character.getRegion().getRegionId(),
-                videoUrl,
+                character.getCharacterStoryVideoUrl(),
                 character.getCharacterMainImageUrl(),
                 character.getCharacterDescription()
         );

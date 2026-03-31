@@ -49,6 +49,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -448,7 +449,14 @@ fun SettingsScreen(
             SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(currentBirthDate)?.time
         }.getOrNull()
     }
-    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = initialMillis,
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                return utcTimeMillis <= System.currentTimeMillis()
+            }
+        },
+    )
     val selectedBirthDate = remember(datePickerState.selectedDateMillis) {
         datePickerState.selectedDateMillis?.let {
             SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(it))
