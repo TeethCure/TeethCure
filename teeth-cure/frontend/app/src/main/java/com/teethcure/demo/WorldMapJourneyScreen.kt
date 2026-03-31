@@ -78,6 +78,15 @@ fun WorldMapJourneyScreen(
     onBack: () -> Unit,
 ) {
     val characters = uiState.characterCatalog.characters
+    val availableRegionIds = remember(uiState.availableRegionIds, characters, uiState.unlockedCharacterIds) {
+        if (uiState.availableRegionIds.isNotEmpty()) {
+            uiState.availableRegionIds
+        } else {
+            characters
+                .filter { it.characterId in uiState.unlockedCharacterIds }
+                .mapTo(linkedSetOf()) { it.regionId }
+        }
+    }
     var selectedRegionId by rememberSaveable(uiState.selectedProfile?.id) { mutableStateOf<Long?>(null) }
     val selectedRegion = selectedRegionId?.let(GameCatalog::regionById)
 
@@ -101,7 +110,7 @@ fun WorldMapJourneyScreen(
 
     WorldMapOverviewScreen(
         characters = characters,
-        unlockedCharacterIds = uiState.unlockedCharacterIds,
+        availableRegionIds = availableRegionIds,
         onBack = onBack,
         onOpenRegion = { selectedRegionId = it },
     )
@@ -110,7 +119,7 @@ fun WorldMapJourneyScreen(
 @Composable
 private fun WorldMapOverviewScreen(
     characters: List<CharacterInfo>,
-    unlockedCharacterIds: Set<Long>,
+    availableRegionIds: Set<Long>,
     onBack: () -> Unit,
     onOpenRegion: (Long) -> Unit,
 ) {
@@ -206,7 +215,7 @@ private fun WorldMapOverviewScreen(
 
                 worldPlacements.forEachIndexed { index, place ->
                     val region = GameCatalog.regions[index]
-                    val isRegionUnlocked = characters.any { it.regionId == region.id && it.characterId in unlockedCharacterIds }
+                    val isRegionUnlocked = region.id in availableRegionIds
                     val isSelected = index == zoomingRegionIndex
                     val pieceScale = if (isSelected) 1f + 0.15f * zoomProgress.value else 1f
                     
@@ -227,7 +236,7 @@ private fun WorldMapOverviewScreen(
                                 scaleX = pieceScale
                                 scaleY = pieceScale
                             }
-                            .clickable(enabled = zoomingRegionIndex == null) {
+                            .clickable(enabled = zoomingRegionIndex == null && isRegionUnlocked) {
                                 zoomingRegionIndex = index
                                 scope.launch {
                                     zoomProgress.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
@@ -306,7 +315,7 @@ private fun WorldMapOverviewScreen(
             )
             Spacer(modifier = Modifier.weight(1f))
             Text(
-                text = "Progress: ${unlockedCharacterIds.size}/${characters.size}",
+                text = "Progress: ${availableRegionIds.size}/${GameCatalog.regions.size}",
                 color = Color.White,
             )
         }

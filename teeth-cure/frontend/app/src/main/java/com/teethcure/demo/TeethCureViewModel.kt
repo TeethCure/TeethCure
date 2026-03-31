@@ -80,6 +80,7 @@ data class CharacterCatalogState(
 data class AppUiState(
     val selectedTab: AppTab = AppTab.Main,
     val unlockedCharacterIds: Set<Long> = emptySet(),
+    val availableRegionIds: Set<Long> = emptySet(),
     val selectedMainCharacterId: Long = -1L,
     val isUpdatingMainCharacter: Boolean = false,
     val brushing: BrushingState = BrushingState(targetCharacterId = -1L),
@@ -105,6 +106,7 @@ data class AppUiState(
     val accessToken: String? = null,
     val mainCharacterUpdateMessage: String? = null,
     val photoFlow: PhotoFlowState = PhotoFlowState.Idle,
+    val brushingLogDates: Set<java.time.LocalDate> = emptySet(),
 ) {
     val mainCharacter: CharacterInfo?
         get() = characterCatalog.characters.firstOrNull { it.characterId == selectedMainCharacterId }
@@ -298,32 +300,66 @@ class TeethCureViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val characters = characterRepository.fetchCharacters()
-                val unlockedCharacterIds = if (BuildConfig.DEBUG && _uiState.value.accessToken == "debug-all-token") {
+                val selectedProfile = _uiState.value.selectedProfile
+                val isDebugAllProfile = BuildConfig.DEBUG && _uiState.value.accessToken == "debug-all-token"
+                val unlockedCharacterIds = if (isDebugAllProfile) {
                     characters.map { it.characterId }.toSet()
                 } else {
-                    _uiState.value.selectedProfile
+                    selectedProfile
                         ?.let { profile -> characterRepository.fetchUnlockedCharacterIds(profile.id) }
                         ?: setOf(GameCatalog.DEFAULT_MAIN_CHARACTER_ID)
                 }
-                characters to unlockedCharacterIds
+                val availableRegionIds = if (isDebugAllProfile) {
+                    GameCatalog.regions.mapTo(linkedSetOf()) { it.id }
+                } else {
+                    selectedProfile
+                        ?.let { profile -> characterRepository.fetchAvailableRegionIds(profile.id) }
+                        ?: linkedSetOf(GameCatalog.regions.firstOrNull()?.id ?: 1L)
+                }
+                val serverSelectedMainCharacterId = selectedProfile
+                    ?.let { profile -> characterRepository.fetchSelectedMainCharacterId(profile.id) }
+                Triple(
+                    characters,
+                    unlockedCharacterIds,
+                    serverSelectedMainCharacterId to availableRegionIds,
+                )
             }
-                .onSuccess { (characters, unlockedCharacterIds) ->
+                .onSuccess { (characters, unlockedCharacterIds, selectionAndRegions) ->
                     _uiState.update { state ->
+                        val (serverSelectedMainCharacterId, availableRegionIds) = selectionAndRegions
                         val resolvedUnlockedCharacterIds = (unlockedCharacterIds + GameCatalog.DEFAULT_MAIN_CHARACTER_ID)
+                            .map { it.toLong() }
                             .filter { unlockedId -> characters.any { it.characterId == unlockedId } }
                             .toSet()
+                        val unlockedRegionIds = characters
+                            .asSequence()
+                            .filter { it.characterId in resolvedUnlockedCharacterIds }
+                            .map { it.regionId }
+                            .toCollection(linkedSetOf())
+                        val resolvedAvailableRegionIds = (
+                            availableRegionIds +
+                                unlockedRegionIds +
+                                setOf(GameCatalog.regions.firstOrNull()?.id ?: 1L)
+                            )
+                            .filter { regionId -> GameCatalog.regionById(regionId) != null }
+                            .toCollection(linkedSetOf())
                         val resolvedMainCharacterId = resolveMainCharacterId(
                             characters = characters,
                             unlockedCharacterIds = resolvedUnlockedCharacterIds,
+                            serverMainCharacterId = serverSelectedMainCharacterId,
                             currentMainCharacterId = state.selectedMainCharacterId,
                             selectedProfile = state.selectedProfile,
                         )
+                        state.selectedProfile
+                            ?.takeIf { resolvedMainCharacterId > 0L }
+                            ?.let { selectedCharacterRepository.saveSelectedCharacterId(it.id, resolvedMainCharacterId) }
                         state.copy(
                             characterCatalog = CharacterCatalogState(
                                 isLoading = false,
                                 characters = characters,
                             ),
                             unlockedCharacterIds = resolvedUnlockedCharacterIds,
+                            availableRegionIds = resolvedAvailableRegionIds,
                             selectedMainCharacterId = resolvedMainCharacterId,
                             brushing = state.brushing.copy(
                                 targetCharacterId = resolveBrushingCharacterId(
@@ -1012,10 +1048,17 @@ class TeethCureViewModel(
     private fun resolveMainCharacterId(
         characters: List<CharacterInfo>,
         unlockedCharacterIds: Set<Long>,
+        serverMainCharacterId: Long?,
         currentMainCharacterId: Long,
         selectedProfile: ProfileSummary?,
     ): Long {
         if (characters.isEmpty()) return -1L
+        if (serverMainCharacterId != null &&
+            serverMainCharacterId in unlockedCharacterIds &&
+            characters.any { it.characterId == serverMainCharacterId }
+        ) {
+            return serverMainCharacterId
+        }
         if (currentMainCharacterId in unlockedCharacterIds &&
             characters.any { it.characterId == currentMainCharacterId }
         ) {
@@ -1052,6 +1095,7 @@ class TeethCureViewModel(
                 selectedMainCharacterId = resolveMainCharacterId(
                     characters = state.characterCatalog.characters,
                     unlockedCharacterIds = state.unlockedCharacterIds,
+                    serverMainCharacterId = null,
                     currentMainCharacterId = state.selectedMainCharacterId,
                     selectedProfile = profile,
                 ),

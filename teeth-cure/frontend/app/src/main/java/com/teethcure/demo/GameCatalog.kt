@@ -20,7 +20,7 @@ object GameCatalog {
     const val WORLD_MAP_ASSET = "world_map/World1_FoamWaterfallForest.png"
     const val STROKES_PER_ZONE = 5
     const val SESSION_DURATION_SEC = 60
-    const val DEFAULT_MAIN_CHARACTER_ID = 5L
+    const val DEFAULT_MAIN_CHARACTER_ID = 1L
 
     private val unveilRegionOrder = listOf(1L, 2L, 3L, 4L)
     private val unveilCharacterIdsInOrder = listOf(

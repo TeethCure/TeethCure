@@ -26,6 +26,11 @@ data class CharacterCollectionDetail(
     val characterDescription: String,
 )
 
+data class RegionProgressItem(
+    val regionId: Long,
+    val isCleared: Boolean,
+)
+
 class CharacterRepository(
     private val baseUrl: String = BuildConfig.PROFILE_API_BASE_URL,
 ) {
@@ -51,14 +56,103 @@ class CharacterRepository(
         if (profileId <= 0L) return fallback
 
         return runCatching {
-            val responseBody = get("/api/collections/$profileId")
-            parseCharacters(responseBody)
-                .mapTo(linkedSetOf()) { it.characterId }
+            val responseBody = get("/api/collections/all?profileId=$profileId")
+            parseUnlockedIds(responseBody)
+                .toSet()
                 .ifEmpty { fallback }
         }.getOrElse {
             fallback
         }
     }
+
+    fun fetchSelectedMainCharacterId(profileId: Long): Long? {
+        if (profileId <= 0L) return null
+
+        return runCatching {
+            val responseBody = get("/api/brushing/ready?profileId=$profileId")
+            parseSelectedMainCharacterId(responseBody)
+        }.getOrNull()
+    }
+
+    fun fetchAvailableRegionIds(profileId: Long): Set<Long> {
+        val fallback = linkedSetOf(GameCatalog.regions.firstOrNull()?.id ?: 1L)
+        if (profileId <= 0L) return fallback
+
+        return runCatching {
+            val responseBody = get("/api/regions/progress?profileId=$profileId")
+            parseAvailableRegionIds(responseBody)
+                .ifEmpty { fallback }
+        }.getOrElse {
+            fallback
+        }
+    }
+
+    private fun parseUnlockedIds(rawJson: String): List<Long> {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty()) return emptyList()
+
+        val jsonArray = when {
+            trimmed.startsWith("[") -> JSONArray(trimmed)
+            trimmed.startsWith("{") -> extractArray(JSONObject(trimmed))
+            else -> JSONArray()
+        }
+
+        val result = mutableListOf<Long>()
+        for (i in 0 until jsonArray.length()) {
+            val item = jsonArray.opt(i) ?: continue
+            when (item) {
+                is Number -> result.add(item.toLong())
+                is JSONObject -> {
+                    val id = item.optLongAny("characters_id", "charactersId", "characterId", "id")
+                    if (id != null) result.add(id)
+                }
+                is String -> item.toLongOrNull()?.let(result::add)
+            }
+        }
+        return result
+    }
+
+    private fun parseSelectedMainCharacterId(rawJson: String): Long? {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty() || !trimmed.startsWith("{")) return null
+
+        val root = JSONObject(trimmed)
+        return root.optLongAny("mainCharacterId", "main_character_id")
+    }
+
+    private fun parseAvailableRegionIds(rawJson: String): Set<Long> {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty()) return emptySet()
+
+        val regionArray = when {
+            trimmed.startsWith("[") -> JSONArray(trimmed)
+            trimmed.startsWith("{") -> JSONObject(trimmed).optJSONArray("regions") ?: JSONArray()
+            else -> JSONArray()
+        }
+
+        val progressItems = buildList {
+            for (index in 0 until regionArray.length()) {
+                val item = regionArray.optJSONObject(index) ?: continue
+                val regionId = item.optLongAny("regionId", "regionsId", "regions_id") ?: continue
+                add(
+                    RegionProgressItem(
+                        regionId = regionId,
+                        isCleared = item.optBooleanAny("isCleared", "cleared"),
+                    ),
+                )
+            }
+        }
+
+        if (progressItems.isEmpty()) return emptySet()
+
+        val availableRegionIds = linkedSetOf<Long>()
+        for (item in progressItems) {
+            availableRegionIds.add(item.regionId)
+            if (!item.isCleared) break
+        }
+        return availableRegionIds
+    }
+
 
     fun selectCharacter(
         profileId: Long,

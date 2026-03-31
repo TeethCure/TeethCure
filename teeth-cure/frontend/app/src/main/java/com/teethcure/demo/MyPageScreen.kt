@@ -95,6 +95,7 @@ enum class MyPageDestination {
 private data class CalendarDayUiModel(
     val dayOfMonth: Int?,
     val photoUrl: String?,
+    val isBrushed: Boolean = false,
 )
 
 private data class MyPageColors(
@@ -144,11 +145,12 @@ fun MyPageScreen(
     onOpenCreateProfile: () -> Unit = {},
     canCreateMore: Boolean = true,
     datesWithPhotos: Set<LocalDate> = emptySet(),
+    brushingLogDates: Set<LocalDate> = emptySet(),
     getPhotosForDate: (LocalDate) -> List<String> = { emptyList() },
 ) {
     val currentMonth = remember { YearMonth.now() }
-    val calendarDays = remember(currentMonth, datesWithPhotos) {
-        buildCalendarDays(currentMonth, datesWithPhotos, getPhotosForDate)
+    val calendarDays = remember(currentMonth, datesWithPhotos, brushingLogDates) {
+        buildCalendarDays(currentMonth, datesWithPhotos, brushingLogDates, getPhotosForDate)
     }
     val colors = rememberMyPageColors()
     val otherProfiles = remember(profiles, currentProfileId) {
@@ -835,11 +837,29 @@ private fun CalendarDayCell(day: CalendarDayUiModel, colors: MyPageColors, modif
                     .background(colors.calendarCell),
                 contentAlignment = Alignment.Center,
             ) {
+                if (day.isBrushed) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(4.dp)
+                            .background(Color(0xFF4FD3FF).copy(alpha = 0.15f), RoundedCornerShape(8.dp))
+                            .border(1.5.dp, Color(0xFF4FD3FF).copy(alpha = 0.4f), RoundedCornerShape(8.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "✨",
+                            fontSize = 14.sp,
+                            modifier = Modifier.offset(y = (-4).dp)
+                        )
+                    }
+                }
+                
                 Text(
                     text = dayNumber.toString(),
-                    color = colors.secondaryText,
+                    color = if (day.isBrushed) Color(0xFF16324F) else colors.secondaryText,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = if (day.isBrushed) FontWeight.Bold else FontWeight.Medium,
+                    modifier = if (day.isBrushed) Modifier.offset(y = 8.dp) else Modifier
                 )
             }
         }
@@ -854,21 +874,23 @@ private fun formatBirthDateLabel(birthDate: String?): String {
 private fun buildCalendarDays(
     month: YearMonth,
     datesWithPhotos: Set<LocalDate>,
+    brushingLogDates: Set<LocalDate>,
     getPhotosForDate: (LocalDate) -> List<String>,
 ): List<CalendarDayUiModel> {
     val firstDayOffset = month.atDay(1).dayOfWeek.value % 7
     val totalDays = month.lengthOfMonth()
     val days = mutableListOf<CalendarDayUiModel>()
 
-    repeat(firstDayOffset) { days += CalendarDayUiModel(dayOfMonth = null, photoUrl = null) }
+    repeat(firstDayOffset) { days += CalendarDayUiModel(dayOfMonth = null, photoUrl = null, isBrushed = false) }
 
     for (day in 1..totalDays) {
         val date = month.atDay(day)
         val photoUrl = if (date in datesWithPhotos) getPhotosForDate(date).firstOrNull() else null
-        days += CalendarDayUiModel(dayOfMonth = day, photoUrl = photoUrl)
+        val isBrushed = date in brushingLogDates
+        days += CalendarDayUiModel(dayOfMonth = day, photoUrl = photoUrl, isBrushed = isBrushed)
     }
 
-    while (days.size % 7 != 0) { days += CalendarDayUiModel(dayOfMonth = null, photoUrl = null) }
+    while (days.size % 7 != 0) { days += CalendarDayUiModel(dayOfMonth = null, photoUrl = null, isBrushed = false) }
 
     return days
 }

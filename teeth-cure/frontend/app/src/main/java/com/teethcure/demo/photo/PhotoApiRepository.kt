@@ -134,6 +134,32 @@ class PhotoApiRepository(
         }
     }
 
+    /**
+     * GET /api/brushing/logs/{profileId} → 전체 로그 반환
+     */
+    fun getAllBrushingLogs(profileId: Long): List<LocalDateTime> {
+        val url = URL("${baseUrl.trimEnd('/')}/api/brushing/logs/$profileId")
+        val conn = openGetConnection(url)
+        return try {
+            val statusCode = conn.responseCode
+            val body = readBody(conn, statusCode)
+            if (statusCode !in 200..299) return emptyList()
+            val logs = JSONObject(body).optJSONArray("logs") ?: return emptyList()
+            buildList {
+                for (i in 0 until logs.length()) {
+                    val item = logs.optJSONObject(i) ?: continue
+                    val createdAtStr = item.optString("createdAt", "")
+                    if (createdAtStr.isNotBlank()) {
+                        add(parseDateTime(createdAtStr))
+                    }
+                }
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+
     private fun fetchPhotoList(path: String): List<PhotoInfo> {
         val url = URL("${baseUrl.trimEnd('/')}$path")
         val conn = openGetConnection(url)

@@ -1,4 +1,4 @@
-﻿package com.teethcure.demo
+package com.teethcure.demo
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -300,21 +300,28 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             }
                             // Map<LocalDate, List<photoUrl>>
                             var photosByDate by remember { mutableStateOf<Map<java.time.LocalDate, List<String>>>(emptyMap()) }
+                            var brushingLogDates by remember { mutableStateOf<Set<java.time.LocalDate>>(emptySet()) }
+
                             LaunchedEffect(profileId) {
                                 if (profileId > 0) {
-                                    val grouped = withContext(Dispatchers.IO) {
+                                    val (groupedPhotos, logs) = withContext(Dispatchers.IO) {
                                         val photos = photoApiRepo.getPhotos(profileId)
-                                        android.util.Log.d("Gallery", "loaded ${photos.size} photos")
-                                        photos.groupBy(
+                                        val logs = photoApiRepo.getAllBrushingLogs(profileId)
+                                        android.util.Log.d("Gallery", "loaded ${photos.size} photos and ${logs.size} logs")
+                                        
+                                        val grouped = photos.groupBy(
                                             keySelector = { it.createdAt.toLocalDate() },
                                             valueTransform = { it.photoUrl },
                                         )
+                                        grouped to logs.map { it.toLocalDate() }.toSet()
                                     }
-                                    android.util.Log.d("Gallery", "grouped dates: ${grouped.keys}")
-                                    photosByDate = grouped
+                                    photosByDate = groupedPhotos
+                                    brushingLogDates = logs
                                 }
                             }
-                            val datesWithPhotos = photosByDate.keys
+                            val datesForCalendar = remember(photosByDate, brushingLogDates) {
+                                photosByDate.keys + brushingLogDates
+                            }
 
                             when (myPageDestination) {
                                 MyPageDestination.Gallery -> {
@@ -351,7 +358,8 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                                         onOpenSettings = { myPageDestination = MyPageDestination.Settings },
                                         onOpenCreateProfile = viewModel::openCreateProfileDialog,
                                         canCreateMore = uiState.profileSelection.canCreateMore,
-                                        datesWithPhotos = datesWithPhotos,
+                                        datesWithPhotos = datesForCalendar,
+                                        brushingLogDates = brushingLogDates,
                                         getPhotosForDate = { date -> photosByDate[date].orEmpty() },
                                     )
                                 }
@@ -2135,11 +2143,15 @@ private fun CollectionScreen(
             characters.filter { it.characterId in uiState.unlockedCharacterIds },
         )
     }
-    val unlockedRegionIds = remember(unlockedCharacters) {
-        unlockedCharacters.mapTo(linkedSetOf()) { it.regionId }
+    val availableRegionIds = remember(uiState.availableRegionIds, unlockedCharacters) {
+        if (uiState.availableRegionIds.isNotEmpty()) {
+            uiState.availableRegionIds
+        } else {
+            unlockedCharacters.mapTo(linkedSetOf()) { it.regionId }
+        }
     }
-    val initialRegionId = remember(unlockedRegionIds) {
-        GameCatalog.regions.firstOrNull { it.id in unlockedRegionIds }?.id
+    val initialRegionId = remember(availableRegionIds) {
+        GameCatalog.regions.firstOrNull { it.id in availableRegionIds }?.id
             ?: GameCatalog.regions.firstOrNull()?.id
             ?: -1L
     }
@@ -2437,12 +2449,12 @@ private fun CollectionScreen(
                                 verticalAlignment = Alignment.Bottom,
                             ) {
                                 GameCatalog.regions.forEach { region ->
-                                    val isUnlocked = region.id in unlockedRegionIds
+                                    val isUnlocked = region.id in availableRegionIds
                                     RegionIconButton(
                                         region = region,
                                         isUnlocked = isUnlocked,
                                         isSelected = region.id == safeSelectedRegionId,
-                                        onClick = { selectedRegionId = region.id },
+                                        onClick = { if (isUnlocked) selectedRegionId = region.id },
                                     )
                                 }
                             }
