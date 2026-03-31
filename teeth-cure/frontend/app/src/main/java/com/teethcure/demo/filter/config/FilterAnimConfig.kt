@@ -539,7 +539,11 @@ object FilterAnimConfigs {
         18L to "lullyeeth",
         19L to "melodyeeth",
         20L to "milkyteeth",
-        // Region 5 ID는 확인 후 추가
+        21L to "brushteeth",
+        22L to "cocoteeth",
+        23L to "gloweeth",
+        24L to "flossyeeth",
+        25L to "viviteeth",
     )
 
     /** DB Long ID로 필터 config 조회 */
