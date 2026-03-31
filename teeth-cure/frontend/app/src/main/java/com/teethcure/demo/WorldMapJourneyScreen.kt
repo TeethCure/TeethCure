@@ -5,7 +5,6 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.view.Surface as AndroidSurface
 import android.view.TextureView
-import android.widget.VideoView
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -50,6 +49,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -80,7 +81,7 @@ fun WorldMapJourneyScreen(
     onBack: () -> Unit,
 ) {
     val characters = uiState.characterCatalog.characters
-    var selectedRegionId by rememberSaveable(uiState.selectedProfile?.id) { mutableStateOf<Long?>(null) }
+    var selectedRegionId by remember(uiState.selectedProfile?.id) { mutableStateOf<Long?>(null) }
     val selectedRegion = selectedRegionId?.let(GameCatalog::regionById)
 
     if (selectedRegion != null) {
@@ -511,7 +512,7 @@ private fun RegionDetailScreen(
 ) {
     val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
     val regionBitmap = rememberImageBitmap(region.assetPath)
-    var selectedCharacterId by rememberSaveable(region.id) { mutableStateOf<Long?>(null) }
+    var selectedCharacterId by remember(region.id, profileId) { mutableStateOf<Long?>(null) }
     val selectedCharacter = selectedCharacterId?.let { id ->
         characters.firstOrNull { it.characterId == id }
     }
@@ -526,9 +527,15 @@ private fun RegionDetailScreen(
     var isDetailLoading by remember(region.id, selectedCharacterId, profileId) {
         mutableStateOf(false)
     }
+    var detailRequestId by remember(region.id, profileId) { mutableLongStateOf(0L) }
+
+    LaunchedEffect(profileId, unlockedCharacterIds) {
+        selectedCharacterId = selectedCharacterId?.takeIf { it in unlockedCharacterIds }
+    }
 
     LaunchedEffect(selectedCharacterId, profileId, accessToken) {
         val characterId = selectedCharacterId
+        android.util.Log.d("StoryFlow", "worldmap selection profileId=$profileId characterId=$characterId")
         detail = null
         if (characterId == null || profileId <= 0L) {
             isDetailLoading = false
@@ -537,7 +544,9 @@ private fun RegionDetailScreen(
 
         isDetailLoading = true
         repository.updateAccessToken(accessToken)
-        detail = runCatching {
+        val requestId = detailRequestId + 1L
+        detailRequestId = requestId
+        val loadedDetail = runCatching {
             withContext(Dispatchers.IO) {
                 repository.fetchCharacterCollectionDetail(
                     profileId = profileId,
@@ -545,7 +554,19 @@ private fun RegionDetailScreen(
                 )
             }
         }.getOrNull()
-        isDetailLoading = false
+        if (detailRequestId == requestId && selectedCharacterId == characterId) {
+            detail = loadedDetail
+            isDetailLoading = false
+            android.util.Log.d(
+                "StoryFlow",
+                "worldmap detail applied profileId=$profileId characterId=$characterId hasVideo=${!loadedDetail?.characterStoryVideoUrl.isNullOrBlank()}",
+            )
+        } else {
+            android.util.Log.d(
+                "StoryFlow",
+                "worldmap detail ignored requestId=$requestId currentRequestId=$detailRequestId selectedCharacterId=$selectedCharacterId",
+            )
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -886,6 +907,107 @@ private fun StoryVideoPanel(
     videoUrl: String?,
     isLoading: Boolean,
 ) {
+    var videoAspectRatio by remember(videoUrl) { mutableStateOf(16f / 9f) }
+    var textureView by remember(videoUrl) { mutableStateOf<TextureView?>(null) }
+
+    DisposableEffect(videoUrl, textureView) {
+        val currentTextureView = textureView
+        var mediaPlayer: MediaPlayer? = null
+        var surface: AndroidSurface? = null
+
+        fun releasePlayer() {
+            mediaPlayer?.setSurface(null)
+            mediaPlayer?.release()
+            mediaPlayer = null
+            surface?.release()
+            surface = null
+            if (!videoUrl.isNullOrBlank()) {
+                android.util.Log.d("StoryFlow", "story panel dispose url=$videoUrl")
+            }
+        }
+
+        if (!videoUrl.isNullOrBlank() && currentTextureView != null) {
+            val listener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(
+                    surfaceTexture: SurfaceTexture,
+                    width: Int,
+                    height: Int,
+                ) {
+                    runCatching {
+                        surface = AndroidSurface(surfaceTexture)
+                        mediaPlayer = MediaPlayer().apply {
+                            setDataSource(videoUrl)
+                            setSurface(surface)
+                            isLooping = true
+                            setOnPreparedListener {
+                                if (it.videoWidth > 0 && it.videoHeight > 0) {
+                                    videoAspectRatio = it.videoWidth.toFloat() / it.videoHeight.toFloat()
+                                }
+                                android.util.Log.d("StoryFlow", "story panel prepared url=$videoUrl")
+                                it.start()
+                            }
+                            setOnInfoListener { _, what, extra ->
+                                android.util.Log.d(
+                                    "StoryFlow",
+                                    "story panel info url=$videoUrl what=$what extra=$extra",
+                                )
+                                false
+                            }
+                            setOnVideoSizeChangedListener { _, width, height ->
+                                if (width > 0 && height > 0) {
+                                    videoAspectRatio = width.toFloat() / height.toFloat()
+                                }
+                            }
+                            setOnCompletionListener {
+                                android.util.Log.d("StoryFlow", "story panel completion url=$videoUrl")
+                            }
+                            setOnErrorListener { _, what, extra ->
+                                android.util.Log.d(
+                                    "StoryFlow",
+                                    "story panel error url=$videoUrl what=$what extra=$extra",
+                                )
+                                true
+                            }
+                            android.util.Log.d("StoryFlow", "story panel create view url=$videoUrl")
+                            prepareAsync()
+                        }
+                    }.onFailure {
+                        android.util.Log.d("StoryFlow", "story panel error url=$videoUrl what=-1 extra=-1")
+                        releasePlayer()
+                    }
+                }
+
+                override fun onSurfaceTextureSizeChanged(
+                    surface: SurfaceTexture,
+                    width: Int,
+                    height: Int,
+                ) = Unit
+
+                override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
+                    releasePlayer()
+                    return true
+                }
+
+                override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+            }
+
+            currentTextureView.surfaceTextureListener = listener
+            if (currentTextureView.isAvailable) {
+                currentTextureView.surfaceTexture?.let { availableTexture ->
+                    listener.onSurfaceTextureAvailable(
+                        availableTexture,
+                        currentTextureView.width,
+                        currentTextureView.height,
+                    )
+                }
+            }
+        }
+
+        onDispose {
+            releasePlayer()
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -893,23 +1015,22 @@ private fun StoryVideoPanel(
             .background(Color(0xFF102033)),
     ) {
         if (!videoUrl.isNullOrBlank()) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { context ->
-                    VideoView(context).apply {
-                        setVideoURI(Uri.parse(videoUrl))
-                        setOnPreparedListener { mediaPlayer ->
-                            mediaPlayer.isLooping = true
-                            start()
-                        }
-                    }
-                },
-                update = { videoView ->
-                    if (!videoView.isPlaying) {
-                        videoView.start()
-                    }
-                },
-            )
+            key(videoUrl) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AndroidView(
+                        factory = { viewContext ->
+                            TextureView(viewContext).also { textureView = it }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(videoAspectRatio),
+                        update = { textureView = it },
+                    )
+                }
+            }
         } else {
             Column(
                 modifier = Modifier
