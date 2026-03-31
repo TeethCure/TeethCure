@@ -105,6 +105,8 @@ data class AppUiState(
     val accessToken: String? = null,
     val mainCharacterUpdateMessage: String? = null,
     val photoFlow: PhotoFlowState = PhotoFlowState.Idle,
+    val lastBrushingLogId: Long? = null,
+    val photoRefreshKey: Int = 0,
 ) {
     val mainCharacter: CharacterInfo?
         get() = characterCatalog.characters.firstOrNull { it.characterId == selectedMainCharacterId }
@@ -848,6 +850,9 @@ class TeethCureViewModel(
                 }
                 val logId = response.brushingLogId
                 android.util.Log.d("PhotoUpload", "brushingLogId=$logId, photoFile=${photoFile?.path}")
+                if (logId != null) {
+                    _uiState.update { it.copy(lastBrushingLogId = logId) }
+                }
                 if (photoFile != null && logId != null) {
                     val repo = com.teethcure.demo.photo.PhotoApiRepository(BuildConfig.PROFILE_API_BASE_URL, token)
                     val result = repo.uploadPhoto(photoFile, profileId, logId)
@@ -895,18 +900,13 @@ class TeethCureViewModel(
         }
     }
 
-    // 포토 플로우: 성공 화면 → 스토리 → 카메라
+    // 포토 플로우: 성공 화면 → 카메라
     fun startPhotoFlow(character: CharacterInfo) {
-        val profileId = _uiState.value.selectedProfile?.id ?: return
-        _uiState.update { it.copy(brushingResult = null) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val videoUrl = runCatching {
-                characterRepository.fetchCharacterCollectionDetail(profileId, character.characterId)
-                    .characterStoryVideoUrl
-            }.getOrNull()
-            _uiState.update {
-                it.copy(photoFlow = PhotoFlowState.Story(character = character, videoUrl = videoUrl))
-            }
+        _uiState.update {
+            it.copy(
+                brushingResult = null,
+                photoFlow = PhotoFlowState.Camera(character = character),
+            )
         }
     }
 
@@ -916,19 +916,25 @@ class TeethCureViewModel(
     }
 
     fun finishPhotoFlow() {
-        _uiState.update { it.copy(photoFlow = PhotoFlowState.Idle, selectedTab = AppTab.MyPage) }
+        _uiState.update { it.copy(
+            photoFlow = PhotoFlowState.Idle,
+            selectedTab = AppTab.MyPage,
+            photoRefreshKey = it.photoRefreshKey + 1,
+        ) }
     }
 
     fun uploadCharacterPhoto(file: java.io.File) {
         val state = _uiState.value
         val profileId = state.selectedProfile?.id ?: return
+        val logId = state.lastBrushingLogId ?: return
         val token = state.accessToken
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val repo = com.teethcure.demo.photo.PhotoApiRepository(BuildConfig.PROFILE_API_BASE_URL, token)
-                repo.uploadPhoto(file, profileId, brushingLogId = 0L)
+                repo.uploadPhoto(file, profileId, brushingLogId = logId)
             }.onSuccess {
                 android.util.Log.d("CharacterPhoto", "기념 사진 업로드 완료: ${it?.photoId}")
+                _uiState.update { s -> s.copy(photoRefreshKey = s.photoRefreshKey + 1) }
             }.onFailure {
                 android.util.Log.e("CharacterPhoto", "기념 사진 업로드 실패: ${it.message}", it)
             }
