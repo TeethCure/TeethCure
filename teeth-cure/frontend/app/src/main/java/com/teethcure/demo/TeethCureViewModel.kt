@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 enum class MouthZone { LEFT, CENTER, RIGHT }
 
@@ -208,6 +209,7 @@ class TeethCureViewModel(
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     private var pendingPhotoFile: java.io.File? = null
+    private val characterLoadGeneration = AtomicLong(0L)
 
     fun onPhotoCaptured(file: java.io.File) {
         pendingPhotoFile = file
@@ -288,6 +290,9 @@ class TeethCureViewModel(
     }
 
     fun loadCharacters() {
+        val requestGeneration = characterLoadGeneration.incrementAndGet()
+        val profileSnapshot = _uiState.value.selectedProfile
+        val accessTokenSnapshot = _uiState.value.accessToken
         _uiState.update {
             it.copy(
                 characterCatalog = it.characterCatalog.copy(
@@ -373,6 +378,11 @@ class TeethCureViewModel(
                 }
                 .onFailure { throwable ->
                     _uiState.update {
+                        if (characterLoadGeneration.get() != requestGeneration ||
+                            it.selectedProfile?.id != profileSnapshot?.id
+                        ) {
+                            return@update it
+                        }
                         it.copy(
                             characterCatalog = it.characterCatalog.copy(
                                 isLoading = false,

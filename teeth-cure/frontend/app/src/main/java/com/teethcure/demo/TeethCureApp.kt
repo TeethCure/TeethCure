@@ -1110,6 +1110,11 @@ private fun ProfileSelectionScreen(
         initialSelectedDateMillis = profileBirthDateInput
             .takeIf { it.isNotBlank() }
             ?.let(::birthDateToEpochMillis),
+        selectableDates = object : androidx.compose.material3.SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                return utcTimeMillis <= System.currentTimeMillis()
+            }
+        },
     )
 
     LaunchedEffect(profileState.isCreateDialogVisible) {
@@ -1918,6 +1923,11 @@ private fun CreateProfileDialog(
         initialSelectedDateMillis = profileBirthDateInput
             .takeIf { it.isNotBlank() }
             ?.let(::birthDateToEpochMillis),
+        selectableDates = object : androidx.compose.material3.SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                return utcTimeMillis <= System.currentTimeMillis()
+            }
+        },
     )
 
     LaunchedEffect(profileState.isCreateDialogVisible) {

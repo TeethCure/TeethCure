@@ -89,6 +89,27 @@ fun CharacterStoryScreen(
     videoUrl: String?,
     onNext: () -> Unit,
 ) {
+    var isVideoReady by remember(videoUrl) { mutableStateOf(videoUrl.isNullOrBlank()) }
+    LaunchedEffect(videoUrl, isVideoReady) {
+        if (videoUrl.isNullOrBlank()) {
+            android.util.Log.d("StoryFlow", "story screen fallback image mode")
+            delay(3_000)
+            onNext()
+            return@LaunchedEffect
+        }
+        if (!isVideoReady) {
+            android.util.Log.d("StoryFlow", "story screen waiting for video")
+            delay(5_000)
+            if (!isVideoReady) {
+                android.util.Log.d("StoryFlow", "story screen timeout; advancing without prepared callback")
+                onNext()
+            }
+            return@LaunchedEffect
+        }
+        android.util.Log.d("StoryFlow", "story screen video ready; advancing after hold")
+        delay(3_000)
+        onNext()
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -119,7 +140,14 @@ fun CharacterStoryScreen(
                                 setVideoURI(Uri.parse(videoUrl))
                                 setOnPreparedListener { mp ->
                                     mp.isLooping = true
+                                    isVideoReady = true
+                                    android.util.Log.d("StoryFlow", "story video prepared url=$videoUrl")
                                     start()
+                                }
+                                setOnErrorListener { _, _, _ ->
+                                    isVideoReady = true
+                                    android.util.Log.d("StoryFlow", "story video error url=$videoUrl")
+                                    false
                                 }
                             }
                         },
@@ -149,10 +177,6 @@ fun CharacterStoryScreen(
             Spacer(modifier = Modifier.height(48.dp))
 
             // 자동 진행 (3초 후)
-            LaunchedEffect(Unit) {
-                delay(3_000)
-                onNext()
-            }
         }
     }
 }
