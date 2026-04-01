@@ -295,6 +295,7 @@ fun CharacterPhotoScreen(
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .setTargetResolution(android.util.Size(480, 640))
+                        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                         .build()
                     analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
                         try {
