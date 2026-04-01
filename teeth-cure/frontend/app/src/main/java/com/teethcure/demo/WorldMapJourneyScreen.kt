@@ -83,11 +83,17 @@ fun WorldMapJourneyScreen(
     uiState: AppUiState,
     onBack: () -> Unit,
 ) {
-    BgmPlayer(resId = R.raw.worldmap_bgm) // 배경음악 재생
-
     val characters = uiState.characterCatalog.characters
     var selectedRegionId by remember(uiState.selectedProfile?.id) { mutableStateOf<Long?>(null) }
     val selectedRegion = selectedRegionId?.let(GameCatalog::regionById)
+    
+    // Hoisted video states for BGM control
+    var showIntroVideo by rememberSaveable { mutableStateOf(false) }
+    var selectedCharacterIdInRegion by remember(selectedRegionId, uiState.selectedProfile?.id) { mutableStateOf<Long?>(null) }
+    
+    val isBgmDucked = showIntroVideo || (selectedRegionId != null && selectedCharacterIdInRegion != null)
+    
+    BgmPlayer(resId = R.raw.worldmap_bgm, isDucked = isBgmDucked) // 배경음악 재생 (영상 재생 시 소리 줄임)
 
     if (selectedRegion != null) {
         RegionDetailScreen(
@@ -98,8 +104,14 @@ fun WorldMapJourneyScreen(
             unlockedCharacterIds = uiState.unlockedCharacterIds,
             profileId = uiState.selectedProfile?.id ?: -1L,
             accessToken = uiState.accessToken,
-            onBack = { selectedRegionId = null },
+            selectedCharacterId = selectedCharacterIdInRegion,
+            onCharacterSelected = { selectedCharacterIdInRegion = it },
+            onBack = { 
+                selectedCharacterIdInRegion = null
+                selectedRegionId = null 
+            },
             onHome = {
+                selectedCharacterIdInRegion = null
                 selectedRegionId = null
                 onBack()
             },
@@ -110,6 +122,8 @@ fun WorldMapJourneyScreen(
     WorldMapOverviewScreen(
         characters = characters,
         unlockedCharacterIds = uiState.unlockedCharacterIds,
+        showIntroVideo = showIntroVideo,
+        onShowIntroVideoChange = { showIntroVideo = it },
         onBack = onBack,
         onOpenRegion = { selectedRegionId = it },
     )
@@ -119,10 +133,11 @@ fun WorldMapJourneyScreen(
 private fun WorldMapOverviewScreen(
     characters: List<CharacterInfo>,
     unlockedCharacterIds: Set<Long>,
+    showIntroVideo: Boolean,
+    onShowIntroVideoChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onOpenRegion: (Long) -> Unit,
 ) {
-    var showIntroVideo by rememberSaveable { mutableStateOf(false) }
     val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
     val basicPlanetBitmap = rememberImageBitmap("world_map/BasicPlanet.png")
     val regionLayers = (1..5).map { rememberImageBitmap("world_map/World${it}.png") }
@@ -324,13 +339,13 @@ private fun WorldMapOverviewScreen(
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
                 .padding(top = 8.dp, end = 12.dp),
-            onClick = { showIntroVideo = true },
+            onClick = { onShowIntroVideoChange(true) },
         )
 
         if (showIntroVideo) {
             AssetVideoOverlay(
                 assetPath = "world_map/intro.mp4",
-                onFinished = { showIntroVideo = false },
+                onFinished = { onShowIntroVideoChange(false) },
             )
         }
     }
@@ -516,12 +531,13 @@ private fun RegionDetailScreen(
     unlockedCharacterIds: Set<Long>,
     profileId: Long,
     accessToken: String?,
+    selectedCharacterId: Long?,
+    onCharacterSelected: (Long?) -> Unit,
     onBack: () -> Unit,
     onHome: () -> Unit,
 ) {
     val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
     val regionBitmap = rememberImageBitmap(region.assetPath)
-    var selectedCharacterId by remember(region.id, profileId) { mutableStateOf<Long?>(null) }
     val selectedCharacter = selectedCharacterId?.let { id ->
         characters.firstOrNull { it.characterId == id }
     }
@@ -539,7 +555,10 @@ private fun RegionDetailScreen(
     var detailRequestId by remember(region.id, profileId) { mutableLongStateOf(0L) }
 
     LaunchedEffect(profileId, unlockedCharacterIds) {
-        selectedCharacterId = selectedCharacterId?.takeIf { it in unlockedCharacterIds }
+        val verifiedId = selectedCharacterId?.takeIf { it in unlockedCharacterIds }
+        if (verifiedId != selectedCharacterId) {
+            onCharacterSelected(verifiedId)
+        }
     }
 
     LaunchedEffect(selectedCharacterId, profileId, accessToken) {
@@ -642,8 +661,9 @@ private fun RegionDetailScreen(
                 unlockedCharacterIds = unlockedCharacterIds,
                 selectedCharacterId = selectedCharacterId,
                 onCharacterToggle = { characterId ->
-                    selectedCharacterId =
+                    onCharacterSelected(
                         if (selectedCharacterId == characterId) null else characterId
+                    )
                 },
                 modifier = Modifier.weight(1f),
             )
@@ -1088,30 +1108,41 @@ private fun String.toWorldMapImageModel(): String {
     }
 }
 @Composable
-private fun BgmPlayer(resId: Int) {
+private fun BgmPlayer(resId: Int, isDucked: Boolean) {
     val context = LocalContext.current
-    DisposableEffect(resId) {
-        android.util.Log.d("BGM", "Starting BgmPlayer with resId: $resId")
-        val mediaPlayer = try {
-            MediaPlayer.create(context, resId)
+    
+    // Remember the MediaPlayer so it persists during recomposition
+    val mediaPlayer = remember(resId) {
+        android.util.Log.d("BGM", "Creating MediaPlayer for resId: $resId")
+        try {
+            MediaPlayer.create(context, resId).apply {
+                isLooping = true
+                setVolume(1.0f, 1.0f)
+                start() // Start immediately
+            }
         } catch (e: Exception) {
             android.util.Log.e("BGM", "Error creating MediaPlayer: ${e.message}")
             null
         }
+    }
 
-        if (mediaPlayer == null) {
-            android.util.Log.e("BGM", "MediaPlayer is null for resId: $resId")
-        } else {
-            mediaPlayer.apply {
-                isLooping = true
-                setVolume(1.0f, 1.0f)
-                start()
-                android.util.Log.d("BGM", "MediaPlayer started")
+    // Dynamic volume control (ducking)
+    LaunchedEffect(isDucked, mediaPlayer) {
+        mediaPlayer?.let {
+            if (isDucked) {
+                android.util.Log.d("BGM", "Ducking BGM Volume")
+                it.setVolume(0.15f, 0.15f)
+            } else {
+                android.util.Log.d("BGM", "Restoring BGM Volume")
+                it.setVolume(1.0f, 1.0f)
             }
         }
+    }
 
+    // Lifecyle management
+    DisposableEffect(mediaPlayer) {
         onDispose {
-            android.util.Log.d("BGM", "Disposing BgmPlayer for resId: $resId")
+            android.util.Log.d("BGM", "Releasing BGM MediaPlayer")
             runCatching {
                 mediaPlayer?.stop()
                 mediaPlayer?.release()

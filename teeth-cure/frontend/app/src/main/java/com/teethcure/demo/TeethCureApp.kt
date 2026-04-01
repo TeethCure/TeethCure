@@ -546,8 +546,7 @@ private fun MainScreen(
                         modifier = Modifier
                             .fillMaxWidth(0.80f)
                             .aspectRatio(1f)
-                            .offset(y = bounceOffset.dp)
-                            .soundClickable(onClick = onOpenCollection),
+                            .offset(y = bounceOffset.dp),
                         contentScale = ContentScale.Fit,
                     )
                 } else {
