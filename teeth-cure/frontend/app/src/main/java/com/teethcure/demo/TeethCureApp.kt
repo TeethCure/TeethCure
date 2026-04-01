@@ -580,7 +580,7 @@ private fun MainScreen(
         ) {
             remainingBrushingMinutes?.takeIf { it > 0L }?.let { remainingMinutes ->
                 Text(
-                    text = "${remainingMinutes}분 후에 해금할 수 있어요",
+                    text = "${formatRemainingBrushingTime(remainingMinutes)} 후에 티스를 구할 수 있어요",
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF16324F),
@@ -696,6 +696,11 @@ private fun calculateRemainingBrushingMinutes(lastBrushingAt: String?): Long? {
     } catch (_: DateTimeParseException) {
         null
     }
+}
+private fun formatRemainingBrushingTime(remainingMinutes: Long): String {
+    val hours = remainingMinutes / 60
+    val minutes = remainingMinutes % 60
+    return String.format(Locale.getDefault(), "%d시간 %d분", hours, minutes)
 }
 
 @Composable
