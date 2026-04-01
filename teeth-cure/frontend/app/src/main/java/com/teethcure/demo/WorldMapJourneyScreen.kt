@@ -18,6 +18,9 @@ import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 import kotlin.math.sin
 import kotlin.math.PI
+import com.teethcure.demo.util.LocalSoundEffectPlayer
+import com.teethcure.demo.util.soundClickable
+import com.teethcure.demo.util.rememberSoundClickHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -80,6 +83,8 @@ fun WorldMapJourneyScreen(
     uiState: AppUiState,
     onBack: () -> Unit,
 ) {
+    BgmPlayer(resId = R.raw.worldmap_bgm) // 배경음악 재생
+
     val characters = uiState.characterCatalog.characters
     var selectedRegionId by remember(uiState.selectedProfile?.id) { mutableStateOf<Long?>(null) }
     val selectedRegion = selectedRegionId?.let(GameCatalog::regionById)
@@ -230,7 +235,7 @@ private fun WorldMapOverviewScreen(
                                 scaleX = pieceScale
                                 scaleY = pieceScale
                             }
-                            .clickable(enabled = zoomingRegionIndex == null) {
+                            .soundClickable(enabled = zoomingRegionIndex == null) {
                                 zoomingRegionIndex = index
                                 scope.launch {
                                     zoomProgress.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
@@ -336,12 +341,16 @@ private fun WorldMapInfoButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val soundPlayer = LocalSoundEffectPlayer.current
     Surface(
         modifier = modifier.size(42.dp),
         shape = CircleShape,
         color = Color.White.copy(alpha = 0.2f),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.8f)),
-        onClick = onClick,
+        onClick = {
+            soundPlayer?.playClickSound()
+            onClick()
+        },
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -790,6 +799,7 @@ private fun CharacterPortraitCard(
     modifier: Modifier = Modifier,
     onClick: (Long) -> Unit,
 ) {
+    val soundPlayer = LocalSoundEffectPlayer.current
     val cardBorder = if (isSelected) BorderStroke(2.dp, Color(0xFFFFD54F)) else null
 
     Column(
@@ -801,7 +811,7 @@ private fun CharacterPortraitCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clickable(enabled = isUnlocked) { onClick(character.characterId) },
+                .soundClickable(enabled = isUnlocked) { onClick(character.characterId) },
             shape = RoundedCornerShape(20.dp),
             color = if (isSelected) Color.White.copy(alpha = 0.22f) else Color.Transparent,
             border = cardBorder,
@@ -876,12 +886,13 @@ private fun BackDrawableButton(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
+    val soundPlayer = LocalSoundEffectPlayer.current
     Image(
         painter = painterResource(R.drawable.back),
         contentDescription = contentDescription,
         modifier = Modifier
             .height(42.dp)
-            .clickable(onClick = onClick),
+            .soundClickable(onClick = onClick),
         contentScale = ContentScale.Fit,
     )
 }
@@ -891,12 +902,13 @@ private fun HomeDrawableButton(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
+    val soundPlayer = LocalSoundEffectPlayer.current
     Image(
         painter = painterResource(R.drawable.home),
         contentDescription = contentDescription,
         modifier = Modifier
             .height(36.dp)
-            .clickable(onClick = onClick),
+            .soundClickable(onClick = onClick),
         contentScale = ContentScale.Fit,
     )
 }
@@ -1073,5 +1085,19 @@ private fun String.toWorldMapImageModel(): String {
     return when {
         trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
         else -> "file:///android_asset/$trimmed"
+    }
+}
+@Composable
+private fun BgmPlayer(resId: Int) {
+    val context = LocalContext.current
+    DisposableEffect(resId) {
+        val mediaPlayer = MediaPlayer.create(context, resId)
+        mediaPlayer?.isLooping = true
+        mediaPlayer?.start()
+
+        onDispose {
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+        }
     }
 }

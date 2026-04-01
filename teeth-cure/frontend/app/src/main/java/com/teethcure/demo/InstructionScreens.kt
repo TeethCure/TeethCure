@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.teethcure.demo.util.LocalSoundEffectPlayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -186,7 +187,10 @@ private fun InstructionIllustrationCard(
             )
 
             Button(
-                onClick = onNext,
+                onClick = {
+                    LocalSoundEffectPlayer.current?.playClickSound()
+                    onNext()
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(page.buttonLabel)
@@ -218,7 +222,10 @@ private fun InstructionSummaryCard(
             )
 
             Button(
-                onClick = onNext,
+                onClick = {
+                    LocalSoundEffectPlayer.current?.playClickSound()
+                    onNext()
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("OK")

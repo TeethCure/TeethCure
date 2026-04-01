@@ -32,6 +32,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
+import com.teethcure.demo.util.LocalSoundEffectPlayer
 import androidx.compose.ui.res.painterResource
 
 @Composable
@@ -130,8 +131,12 @@ fun BrushingSuccessScreen(
 
             // Buttons
             if (unlockedCharacter != null && onNext != null) {
+                val soundPlayer = LocalSoundEffectPlayer.current
                 Button(
-                    onClick = { onNext(unlockedCharacter) },
+                    onClick = {
+                        soundPlayer?.playClickSound()
+                        onNext(unlockedCharacter)
+                    },
                     modifier = Modifier
                         .fillMaxWidth(0.8f)
                         .height(64.dp)
@@ -154,8 +159,12 @@ fun BrushingSuccessScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
+            val soundPlayer = LocalSoundEffectPlayer.current
             Button(
-                onClick = onGoHome,
+                onClick = {
+                    soundPlayer?.playClickSound()
+                    onGoHome()
+                },
                 modifier = Modifier
                     .fillMaxWidth(0.8f)
                     .height(64.dp)
@@ -243,8 +252,12 @@ fun BrushingFailureScreen(
                 Spacer(modifier = Modifier.height(48.dp))
 
             // Buttons
+            val soundPlayer = LocalSoundEffectPlayer.current
             Button(
-                onClick = onRetry,
+                onClick = {
+                    soundPlayer?.playClickSound()
+                    onRetry()
+                },
                 modifier = Modifier
                     .fillMaxWidth(0.8f)
                     .height(64.dp)
@@ -267,8 +280,12 @@ fun BrushingFailureScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            val soundPlayer = LocalSoundEffectPlayer.current
             Button(
-                onClick = onGoHome,
+                onClick = {
+                    soundPlayer?.playClickSound()
+                    onGoHome()
+                },
                 modifier = Modifier
                     .fillMaxWidth(0.8f)
                     .height(64.dp)

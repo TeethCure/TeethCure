@@ -12,7 +12,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import com.teethcure.demo.util.LocalSoundEffectPlayer
+import com.teethcure.demo.util.soundClickable
+import androidx.compose.foundation.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -212,9 +214,9 @@ fun MyPageScreen(
                                 .offset(x = 6.dp, y = 6.dp)
                                 .size(42.dp)
                                 .clip(CircleShape)
-                                .background(colors.card)
+                                 .background(colors.card)
                                 .border(1.5.dp, colors.subtleBorder, CircleShape)
-                                .clickable { showProfilePicker = !showProfilePicker },
+                                .soundClickable { showProfilePicker = !showProfilePicker },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -294,7 +296,7 @@ fun MyPageScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.45f))
-                    .clickable { showProfilePicker = false },
+                    .soundClickable { showProfilePicker = false },
             )
         }
 
@@ -333,7 +335,7 @@ fun MyPageScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(40.dp))
                                 .background(Color.Black.copy(alpha = 0.35f))
-                                .clickable {
+                                .soundClickable {
                                     onSelectProfile(profile)
                                     showProfilePicker = false
                                 }
@@ -387,7 +389,7 @@ fun MyPageScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(40.dp))
                                 .background(Color.Black.copy(alpha = 0.35f))
-                                .clickable {
+                                .soundClickable {
                                     showProfilePicker = false
                                     onOpenCreateProfile()
                                 }
@@ -467,10 +469,18 @@ fun SettingsScreen(
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("확인") }
+                val soundPlayer = LocalSoundEffectPlayer.current
+                TextButton(onClick = {
+                    soundPlayer?.playClickSound()
+                    showDatePicker = false
+                }) { Text("확인") }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("취소") }
+                val soundPlayer = LocalSoundEffectPlayer.current
+                TextButton(onClick = {
+                    soundPlayer?.playClickSound()
+                    showDatePicker = false
+                }) { Text("취소") }
             },
         ) {
             DatePicker(state = datePickerState)
@@ -544,7 +554,7 @@ fun SettingsScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showDatePicker = true },
+                            .soundClickable { showDatePicker = true },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color(0xFF5CC8FF),
                             focusedLabelColor = Color(0xFF5CC8FF),
@@ -566,6 +576,7 @@ fun SettingsScreen(
                 Button(
                     onClick = {
                         if (!isSaving && name.isNotBlank() && selectedBirthDate.isNotBlank()) {
+                            LocalSoundEffectPlayer.current?.playClickSound()
                             isSaving = true
                             onSaveProfile(name, selectedBirthDate) { success, message ->
                                 isSaving = false
@@ -603,7 +614,7 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 13.sp,
                     color = Color(0xFFFF7A7A),
-                    modifier = Modifier.clickable(onClick = onLogout),
+                    modifier = Modifier.soundClickable(onClick = onLogout),
                 )
             }
         }
@@ -700,7 +711,7 @@ private fun GalleryPhotoItem(url: String, onClick: () -> Unit) {
         modifier = Modifier
             .aspectRatio(1f)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
+            .soundClickable(onClick = onClick),
     )
 }
 
@@ -715,7 +726,7 @@ private fun PhotoViewerDialog(url: String, onDismiss: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.92f))
-                .clickable(onClick = onDismiss),
+                .soundClickable(onClick = onDismiss),
             contentAlignment = Alignment.Center,
         ) {
             AsyncImage(
@@ -734,7 +745,7 @@ private fun PhotoViewerDialog(url: String, onDismiss: () -> Unit) {
                     .size(36.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.2f))
-                    .clickable(onClick = onDismiss),
+                    .soundClickable(onClick = onDismiss),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(text = "✕", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -755,7 +766,7 @@ private fun SmallIconButton(
             .clip(RoundedCornerShape(16.dp))
             .background(colors.card)
             .border(2.5.dp, colors.subtleBorder, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
+            .soundClickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         content()
@@ -769,7 +780,7 @@ private fun BackArrowButton(onClick: () -> Unit, colors: MyPageColors) {
         contentDescription = "뒤로가기",
         modifier = Modifier
             .size(36.dp)
-            .clickable(onClick = onClick),
+            .soundClickable(onClick = onClick),
     )
 }
 

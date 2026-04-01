@@ -1,4 +1,4 @@
-﻿package com.teethcure.demo
+package com.teethcure.demo
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -141,6 +141,8 @@ import com.teethcure.demo.guide.BrushStrokeSide
 import com.teethcure.demo.guide.BrushingGuideView
 import com.teethcure.demo.guide.CharacterUiModel
 import com.teethcure.demo.guide.LegacyBrushZone
+import com.teethcure.demo.util.LocalSoundEffectPlayer
+import com.teethcure.demo.util.soundClickable
 
 @Composable
 fun TeethCureApp(viewModel: TeethCureViewModel) {
@@ -423,6 +425,7 @@ private fun MainScreen(
 ) {
     val mainCharacter = uiState.mainCharacter
     val infiniteTransition = rememberInfiniteTransition(label = "bounce_transition")
+    val soundPlayer = LocalSoundEffectPlayer.current
     val bounceOffset by infiniteTransition.animateFloat(
         initialValue = -12f,
         targetValue = 12f,
@@ -463,8 +466,11 @@ private fun MainScreen(
                 state = rememberTooltipState(),
                 modifier = Modifier.align(Alignment.TopStart),
             ) {
-                Button(
-                    onClick = onOpenInstructions,
+                    Button(
+                        onClick = {
+                            soundPlayer?.playClickSound()
+                            onOpenInstructions()
+                        },
                     modifier = Modifier.size(56.dp),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
@@ -496,7 +502,7 @@ private fun MainScreen(
                     .size(56.dp)
                     .clip(CircleShape)
                     .border(2.dp, Color(0xFFFFF4DE), CircleShape)
-                    .clickable(onClick = onOpenMyPage)
+                    .soundClickable(onClick = onOpenMyPage)
             )
         }
 
@@ -566,7 +572,10 @@ private fun MainScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Button(
-                onClick = onStartBrushing,
+                onClick = {
+                    soundPlayer?.playClickSound()
+                    onStartBrushing()
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(68.dp),
@@ -591,7 +600,10 @@ private fun MainScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Button(
-                    onClick = onOpenWorldMap,
+                    onClick = {
+                        soundPlayer?.playClickSound()
+                        onOpenWorldMap()
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .height(68.dp),
@@ -904,15 +916,22 @@ private fun AuthScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val soundPlayer = LocalSoundEffectPlayer.current
             Button(
-                onClick = onShowLogin,
+                onClick = {
+                    soundPlayer?.playClickSound()
+                    onShowLogin()
+                },
                 modifier = Modifier.weight(1f),
                 enabled = !isLoginMode,
             ) {
                 Text("로그인")
             }
             Button(
-                onClick = onShowSignup,
+                onClick = {
+                    soundPlayer?.playClickSound()
+                    onShowSignup()
+                },
                 modifier = Modifier.weight(1f),
                 enabled = isLoginMode,
             ) {
@@ -1004,13 +1023,19 @@ private fun LoginForm(
     }
     Spacer(modifier = Modifier.height(12.dp))
     Button(
-        onClick = onSubmit,
+        onClick = {
+            LocalSoundEffectPlayer.current?.playClickSound()
+            onSubmit()
+        },
         enabled = !isLoading,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(if (isLoading) "로그인 중..." else "로그인")
     }
-    TextButton(onClick = onSwitchMode) {
+    TextButton(onClick = {
+        LocalSoundEffectPlayer.current?.playClickSound()
+        onSwitchMode()
+    }) {
         Text("계정이 없으면 회원가입")
     }
 }
@@ -1066,13 +1091,19 @@ private fun SignupForm(
     }
     Spacer(modifier = Modifier.height(12.dp))
     Button(
-        onClick = onSubmit,
+        onClick = {
+            LocalSoundEffectPlayer.current?.playClickSound()
+            onSubmit()
+        },
         enabled = !isLoading,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(if (isLoading) "회원가입 중..." else "회원가입")
     }
-    TextButton(onClick = onSwitchMode) {
+    TextButton(onClick = {
+        LocalSoundEffectPlayer.current?.playClickSound()
+        onSwitchMode()
+    }) {
         Text("이미 계정이 있으면 로그인")
     }
 }
@@ -1132,7 +1163,10 @@ private fun ProfileSelectionScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
             )
-            TextButton(onClick = onLogout) {
+            TextButton(onClick = {
+                LocalSoundEffectPlayer.current?.playClickSound()
+                onLogout()
+            }) {
                 Text(
                     text = "로그아웃",
                     color = Color(0xFFFF7A7A),
@@ -1169,7 +1203,10 @@ private fun ProfileSelectionScreen(
                             textAlign = TextAlign.Center,
                             color = Color(0xFF8B1E3F),
                         )
-                        Button(onClick = onRetry) {
+                        Button(onClick = {
+                            LocalSoundEffectPlayer.current?.playClickSound()
+                            onRetry()
+                        }) {
                             Text("다시 시도")
                         }
                     }
@@ -1184,7 +1221,7 @@ private fun ProfileSelectionScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelectProfile(profile) },
+                                .soundClickable { onSelectProfile(profile) },
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
@@ -1212,7 +1249,7 @@ private fun ProfileSelectionScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onOpenCreateProfile() }
+                                .soundClickable { onOpenCreateProfile() }
                                 .border(1.dp, Color(0xFFC9DCEC), RoundedCornerShape(12.dp)),
                         ) {
                             Column(
@@ -1269,7 +1306,7 @@ private fun ProfileSelectionScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = !profileState.isCreating) {
+                            .soundClickable(enabled = !profileState.isCreating) {
                                 isBirthDatePickerVisible = true
                             },
                     ) {
@@ -1295,6 +1332,7 @@ private fun ProfileSelectionScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        LocalSoundEffectPlayer.current?.playClickSound()
                         onCreateProfile(profileNameInput.text, profileBirthDateInput)
                     },
                     enabled = !profileState.isCreating,
@@ -1310,7 +1348,10 @@ private fun ProfileSelectionScreen(
             },
             dismissButton = {
                 TextButton(
-                    onClick = onDismissCreateProfile,
+                    onClick = {
+                        LocalSoundEffectPlayer.current?.playClickSound()
+                        onDismissCreateProfile()
+                    },
                     enabled = !profileState.isCreating,
                 ) {
                     Text("\uCDE8\uC18C")
@@ -1325,6 +1366,7 @@ private fun ProfileSelectionScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        LocalSoundEffectPlayer.current?.playClickSound()
                         datePickerState.selectedDateMillis?.let { selected ->
                             profileBirthDateInput = epochMillisToBirthDate(selected)
                             onClearCreateError()
@@ -1337,7 +1379,10 @@ private fun ProfileSelectionScreen(
             },
             dismissButton = {
                 TextButton(
-                    onClick = { isBirthDatePickerVisible = false },
+                    onClick = {
+                        LocalSoundEffectPlayer.current?.playClickSound()
+                        isBirthDatePickerVisible = false
+                    },
                 ) {
                     Text("\uCDE8\uC18C")
                 }
