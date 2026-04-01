@@ -235,8 +235,9 @@ class CharacterRepository(
     private fun parseCharacter(item: JSONObject): CharacterInfo? {
         val characterId = item.optLongAny("characters_id", "charactersId", "characterId", "id")
         val regionId = item.optLongAny("regions_id", "regionsId", "regionId")
+        // API에서 한국어 characterName을 그대로 사용
         val name = item.optStringAny("characters_name", "charactersName", "characterName", "name")
-        val imageUrl = item.optStringAny(
+        val rawImageUrl = item.optStringAny(
             "characters_main_image_url",
             "charactersMainImageUrl",
             "characterMainImageUrl",
@@ -245,8 +246,16 @@ class CharacterRepository(
         )
         val isDefault = item.optBooleanAny("is_default", "isDefault")
 
-        if (characterId == null || regionId == null || name.isBlank() || imageUrl.isBlank()) {
+        if (characterId == null || regionId == null || name.isBlank() || rawImageUrl.isBlank()) {
             return null
+        }
+
+        // 백엔드 URL → 로컬 에셋 경로로 변환 (이름은 한국어, 이미지는 로컬 에셋)
+        // ex) "https://.../AquaTeeth.png" → "characters/AquaTeeth.png"
+        val imageUrl = if (rawImageUrl.startsWith("http://") || rawImageUrl.startsWith("https://")) {
+            "characters/${rawImageUrl.substringAfterLast("/")}"
+        } else {
+            rawImageUrl
         }
 
         return CharacterInfo(
