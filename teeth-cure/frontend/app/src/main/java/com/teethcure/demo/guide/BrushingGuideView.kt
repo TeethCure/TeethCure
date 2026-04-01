@@ -677,8 +677,15 @@ class BrushingGuideView @JvmOverloads constructor(
 
     private fun resolveBadCharacterAsset(character: CharacterUiModel): String? {
         if (currentToothState != ToothState.OPEN) return null
-        val characterName = character.characterName?.takeIf { it.isNotBlank() } ?: return null
-        val assetPath = "Bad_characters/Bad_${characterName}.png"
+        // remoteImageUrl에서 영어 파일명 추출 (한글 이름 대신 에셋 파일명 기반으로 탐색)
+        // ex) "file:///android_asset/characters/AquaTeeth.png" → "AquaTeeth"
+        // ex) "https://.../images/AquaTeeth.png" → "AquaTeeth"
+        val englishName = character.remoteImageUrl
+            ?.substringAfterLast("/")
+            ?.substringBeforeLast(".")
+            ?.takeIf { it.isNotBlank() }
+            ?: return null
+        val assetPath = "Bad_characters/Bad_${englishName}.png"
         return if (assetExists(assetPath)) "file:///android_asset/$assetPath" else null
     }
 
