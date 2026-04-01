@@ -300,7 +300,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             }
                             // Map<LocalDate, List<photoUrl>>
                             var photosByDate by remember { mutableStateOf<Map<java.time.LocalDate, List<String>>>(emptyMap()) }
-                            LaunchedEffect(profileId) {
+                            LaunchedEffect(profileId, uiState.photoRefreshKey) {
                                 if (profileId > 0) {
                                     val grouped = withContext(Dispatchers.IO) {
                                         val photos = photoApiRepo.getPhotos(profileId)
@@ -1102,6 +1102,11 @@ private fun ProfileSelectionScreen(
         initialSelectedDateMillis = profileBirthDateInput
             .takeIf { it.isNotBlank() }
             ?.let(::birthDateToEpochMillis),
+        selectableDates = object : androidx.compose.material3.SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                return utcTimeMillis <= System.currentTimeMillis()
+            }
+        },
     )
 
     LaunchedEffect(profileState.isCreateDialogVisible) {
@@ -1910,6 +1915,11 @@ private fun CreateProfileDialog(
         initialSelectedDateMillis = profileBirthDateInput
             .takeIf { it.isNotBlank() }
             ?.let(::birthDateToEpochMillis),
+        selectableDates = object : androidx.compose.material3.SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                return utcTimeMillis <= System.currentTimeMillis()
+            }
+        },
     )
 
     LaunchedEffect(profileState.isCreateDialogVisible) {

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 enum class MouthZone { LEFT, CENTER, RIGHT }
 
@@ -105,6 +106,8 @@ data class AppUiState(
     val accessToken: String? = null,
     val mainCharacterUpdateMessage: String? = null,
     val photoFlow: PhotoFlowState = PhotoFlowState.Idle,
+    val lastBrushingLogId: Long? = null,
+    val photoRefreshKey: Int = 0,
 ) {
     val mainCharacter: CharacterInfo?
         get() = characterCatalog.characters.firstOrNull { it.characterId == selectedMainCharacterId }
@@ -206,6 +209,7 @@ class TeethCureViewModel(
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     private var pendingPhotoFile: java.io.File? = null
+    private val characterLoadGeneration = AtomicLong(0L)
 
     fun onPhotoCaptured(file: java.io.File) {
         pendingPhotoFile = file
@@ -286,6 +290,9 @@ class TeethCureViewModel(
     }
 
     fun loadCharacters() {
+        val requestGeneration = characterLoadGeneration.incrementAndGet()
+        val profileSnapshot = _uiState.value.selectedProfile
+        val accessTokenSnapshot = _uiState.value.accessToken
         _uiState.update {
             it.copy(
                 characterCatalog = it.characterCatalog.copy(
@@ -298,17 +305,22 @@ class TeethCureViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val characters = characterRepository.fetchCharacters()
-                val unlockedCharacterIds = if (BuildConfig.DEBUG && _uiState.value.accessToken == "debug-all-token") {
+                val unlockedCharacterIds = if (BuildConfig.DEBUG && accessTokenSnapshot == "debug-all-token") {
                     characters.map { it.characterId }.toSet()
                 } else {
-                    _uiState.value.selectedProfile
+                    profileSnapshot
                         ?.let { profile -> characterRepository.fetchUnlockedCharacterIds(profile.id) }
                         ?: setOf(GameCatalog.DEFAULT_MAIN_CHARACTER_ID)
                 }
-                characters to unlockedCharacterIds
+                Triple(characters, unlockedCharacterIds, profileSnapshot?.id)
             }
-                .onSuccess { (characters, unlockedCharacterIds) ->
+                .onSuccess { (characters, unlockedCharacterIds, requestedProfileId) ->
                     _uiState.update { state ->
+                        if (characterLoadGeneration.get() != requestGeneration ||
+                            state.selectedProfile?.id != requestedProfileId
+                        ) {
+                            return@update state
+                        }
                         val resolvedUnlockedCharacterIds = (unlockedCharacterIds + GameCatalog.DEFAULT_MAIN_CHARACTER_ID)
                             .filter { unlockedId -> characters.any { it.characterId == unlockedId } }
                             .toSet()
@@ -337,6 +349,11 @@ class TeethCureViewModel(
                 }
                 .onFailure { throwable ->
                     _uiState.update {
+                        if (characterLoadGeneration.get() != requestGeneration ||
+                            it.selectedProfile?.id != profileSnapshot?.id
+                        ) {
+                            return@update it
+                        }
                         it.copy(
                             characterCatalog = it.characterCatalog.copy(
                                 isLoading = false,
@@ -848,6 +865,9 @@ class TeethCureViewModel(
                 }
                 val logId = response.brushingLogId
                 android.util.Log.d("PhotoUpload", "brushingLogId=$logId, photoFile=${photoFile?.path}")
+                if (logId != null) {
+                    _uiState.update { it.copy(lastBrushingLogId = logId) }
+                }
                 if (photoFile != null && logId != null) {
                     val repo = com.teethcure.demo.photo.PhotoApiRepository(BuildConfig.PROFILE_API_BASE_URL, token)
                     val result = repo.uploadPhoto(photoFile, profileId, logId)
@@ -895,18 +915,13 @@ class TeethCureViewModel(
         }
     }
 
-    // 포토 플로우: 성공 화면 → 스토리 → 카메라
+    // 포토 플로우: 성공 화면 → 카메라
     fun startPhotoFlow(character: CharacterInfo) {
-        val profileId = _uiState.value.selectedProfile?.id ?: return
-        _uiState.update { it.copy(brushingResult = null) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val videoUrl = runCatching {
-                characterRepository.fetchCharacterCollectionDetail(profileId, character.characterId)
-                    .characterStoryVideoUrl
-            }.getOrNull()
-            _uiState.update {
-                it.copy(photoFlow = PhotoFlowState.Story(character = character, videoUrl = videoUrl))
-            }
+        _uiState.update {
+            it.copy(
+                brushingResult = null,
+                photoFlow = PhotoFlowState.Camera(character = character),
+            )
         }
     }
 
@@ -916,19 +931,25 @@ class TeethCureViewModel(
     }
 
     fun finishPhotoFlow() {
-        _uiState.update { it.copy(photoFlow = PhotoFlowState.Idle, selectedTab = AppTab.MyPage) }
+        _uiState.update { it.copy(
+            photoFlow = PhotoFlowState.Idle,
+            selectedTab = AppTab.MyPage,
+            photoRefreshKey = it.photoRefreshKey + 1,
+        ) }
     }
 
     fun uploadCharacterPhoto(file: java.io.File) {
         val state = _uiState.value
         val profileId = state.selectedProfile?.id ?: return
+        val logId = state.lastBrushingLogId ?: return
         val token = state.accessToken
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val repo = com.teethcure.demo.photo.PhotoApiRepository(BuildConfig.PROFILE_API_BASE_URL, token)
-                repo.uploadPhoto(file, profileId, brushingLogId = 0L)
+                repo.uploadPhoto(file, profileId, brushingLogId = logId)
             }.onSuccess {
                 android.util.Log.d("CharacterPhoto", "기념 사진 업로드 완료: ${it?.photoId}")
+                _uiState.update { s -> s.copy(photoRefreshKey = s.photoRefreshKey + 1) }
             }.onFailure {
                 android.util.Log.e("CharacterPhoto", "기념 사진 업로드 실패: ${it.message}", it)
             }
