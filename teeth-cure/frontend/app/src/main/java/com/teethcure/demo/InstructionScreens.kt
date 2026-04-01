@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.teethcure.demo.util.LocalSoundEffectPlayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -185,8 +186,12 @@ private fun InstructionIllustrationCard(
                 color = Color(0xFF27445A),
             )
 
+            val soundPlayer = LocalSoundEffectPlayer.current
             Button(
-                onClick = onNext,
+                onClick = {
+                    soundPlayer?.playClickSound()
+                    onNext()
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(page.buttonLabel)
@@ -217,8 +222,12 @@ private fun InstructionSummaryCard(
                 color = Color(0xFF27445A),
             )
 
+            val soundPlayer = LocalSoundEffectPlayer.current
             Button(
-                onClick = onNext,
+                onClick = {
+                    soundPlayer?.playClickSound()
+                    onNext()
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("OK")

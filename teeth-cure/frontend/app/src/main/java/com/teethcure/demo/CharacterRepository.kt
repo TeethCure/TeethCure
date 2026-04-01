@@ -15,6 +15,10 @@ data class BrushingReadyInfo(
     val canRescue: Boolean,
 )
 
+data class BrushingStatusInfo(
+    val lastBrushingAt: String?,
+)
+
 data class CharacterCollectionDetail(
     val profileCharacterId: Long?,
     val isSelected: Boolean,
@@ -167,6 +171,11 @@ class CharacterRepository(
         return parseBrushingReady(responseBody)
     }
 
+    fun fetchBrushingStatus(profileId: Long): BrushingStatusInfo {
+        val responseBody = get("/api/brushing/status?profileId=$profileId")
+        return parseBrushingStatus(responseBody)
+    }
+
     fun fetchCharacterCollectionDetail(
         profileId: Long,
         characterId: Long,
@@ -292,6 +301,16 @@ class CharacterRepository(
                 "rescue_character_main_image_url",
             ).ifBlank { null },
             canRescue = root.optBooleanAny("canRescue", "can_rescue"),
+        )
+    }
+
+    private fun parseBrushingStatus(rawJson: String): BrushingStatusInfo {
+        val root = JSONObject(rawJson)
+        return BrushingStatusInfo(
+            lastBrushingAt = root.optStringAny(
+                "lastBrushingAt",
+                "last_brushing_at",
+            ).ifBlank { null },
         )
     }
 

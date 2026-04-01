@@ -18,6 +18,9 @@ import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 import kotlin.math.sin
 import kotlin.math.PI
+import com.teethcure.demo.util.LocalSoundEffectPlayer
+import com.teethcure.demo.util.soundClickable
+import com.teethcure.demo.util.rememberSoundClickHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -83,6 +86,14 @@ fun WorldMapJourneyScreen(
     val characters = uiState.characterCatalog.characters
     var selectedRegionId by remember(uiState.selectedProfile?.id) { mutableStateOf<Long?>(null) }
     val selectedRegion = selectedRegionId?.let(GameCatalog::regionById)
+    
+    // Hoisted video states for BGM control
+    var showIntroVideo by rememberSaveable { mutableStateOf(false) }
+    var selectedCharacterIdInRegion by remember(selectedRegionId, uiState.selectedProfile?.id) { mutableStateOf<Long?>(null) }
+    
+    val isBgmDucked = showIntroVideo || (selectedRegionId != null && selectedCharacterIdInRegion != null)
+    
+    BgmPlayer(resId = R.raw.worldmap_bgm, isDucked = isBgmDucked) // 배경음악 재생 (영상 재생 시 소리 줄임)
 
     if (selectedRegion != null) {
         RegionDetailScreen(
@@ -93,8 +104,14 @@ fun WorldMapJourneyScreen(
             unlockedCharacterIds = uiState.unlockedCharacterIds,
             profileId = uiState.selectedProfile?.id ?: -1L,
             accessToken = uiState.accessToken,
-            onBack = { selectedRegionId = null },
+            selectedCharacterId = selectedCharacterIdInRegion,
+            onCharacterSelected = { selectedCharacterIdInRegion = it },
+            onBack = { 
+                selectedCharacterIdInRegion = null
+                selectedRegionId = null 
+            },
             onHome = {
+                selectedCharacterIdInRegion = null
                 selectedRegionId = null
                 onBack()
             },
@@ -105,6 +122,8 @@ fun WorldMapJourneyScreen(
     WorldMapOverviewScreen(
         characters = characters,
         unlockedCharacterIds = uiState.unlockedCharacterIds,
+        showIntroVideo = showIntroVideo,
+        onShowIntroVideoChange = { showIntroVideo = it },
         onBack = onBack,
         onOpenRegion = { selectedRegionId = it },
     )
@@ -114,10 +133,11 @@ fun WorldMapJourneyScreen(
 private fun WorldMapOverviewScreen(
     characters: List<CharacterInfo>,
     unlockedCharacterIds: Set<Long>,
+    showIntroVideo: Boolean,
+    onShowIntroVideoChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onOpenRegion: (Long) -> Unit,
 ) {
-    var showIntroVideo by rememberSaveable { mutableStateOf(false) }
     val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
     val basicPlanetBitmap = rememberImageBitmap("world_map/BasicPlanet.png")
     val regionLayers = (1..5).map { rememberImageBitmap("world_map/World${it}.png") }
@@ -230,7 +250,7 @@ private fun WorldMapOverviewScreen(
                                 scaleX = pieceScale
                                 scaleY = pieceScale
                             }
-                            .clickable(enabled = zoomingRegionIndex == null) {
+                            .soundClickable(enabled = zoomingRegionIndex == null) {
                                 zoomingRegionIndex = index
                                 scope.launch {
                                     zoomProgress.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
@@ -295,7 +315,7 @@ private fun WorldMapOverviewScreen(
                     onClick = onBack,
                 )
                 Text(
-                    text = "TeethTeeth Kingdom",
+                    text = "티스티스별",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = Color.White,
@@ -319,13 +339,13 @@ private fun WorldMapOverviewScreen(
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
                 .padding(top = 8.dp, end = 12.dp),
-            onClick = { showIntroVideo = true },
+            onClick = { onShowIntroVideoChange(true) },
         )
 
         if (showIntroVideo) {
             AssetVideoOverlay(
                 assetPath = "world_map/intro.mp4",
-                onFinished = { showIntroVideo = false },
+                onFinished = { onShowIntroVideoChange(false) },
             )
         }
     }
@@ -336,12 +356,16 @@ private fun WorldMapInfoButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val soundPlayer = LocalSoundEffectPlayer.current
     Surface(
         modifier = modifier.size(42.dp),
         shape = CircleShape,
         color = Color.White.copy(alpha = 0.2f),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.8f)),
-        onClick = onClick,
+        onClick = {
+            soundPlayer?.playClickSound()
+            onClick()
+        },
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -507,12 +531,13 @@ private fun RegionDetailScreen(
     unlockedCharacterIds: Set<Long>,
     profileId: Long,
     accessToken: String?,
+    selectedCharacterId: Long?,
+    onCharacterSelected: (Long?) -> Unit,
     onBack: () -> Unit,
     onHome: () -> Unit,
 ) {
     val backgroundBitmap = rememberImageBitmap("world_map/WorldBackground.png")
     val regionBitmap = rememberImageBitmap(region.assetPath)
-    var selectedCharacterId by remember(region.id, profileId) { mutableStateOf<Long?>(null) }
     val selectedCharacter = selectedCharacterId?.let { id ->
         characters.firstOrNull { it.characterId == id }
     }
@@ -530,7 +555,10 @@ private fun RegionDetailScreen(
     var detailRequestId by remember(region.id, profileId) { mutableLongStateOf(0L) }
 
     LaunchedEffect(profileId, unlockedCharacterIds) {
-        selectedCharacterId = selectedCharacterId?.takeIf { it in unlockedCharacterIds }
+        val verifiedId = selectedCharacterId?.takeIf { it in unlockedCharacterIds }
+        if (verifiedId != selectedCharacterId) {
+            onCharacterSelected(verifiedId)
+        }
     }
 
     LaunchedEffect(selectedCharacterId, profileId, accessToken) {
@@ -633,8 +661,9 @@ private fun RegionDetailScreen(
                 unlockedCharacterIds = unlockedCharacterIds,
                 selectedCharacterId = selectedCharacterId,
                 onCharacterToggle = { characterId ->
-                    selectedCharacterId =
+                    onCharacterSelected(
                         if (selectedCharacterId == characterId) null else characterId
+                    )
                 },
                 modifier = Modifier.weight(1f),
             )
@@ -806,6 +835,7 @@ private fun CharacterPortraitCard(
     modifier: Modifier = Modifier,
     onClick: (Long) -> Unit,
 ) {
+    val soundPlayer = LocalSoundEffectPlayer.current
     val cardBorder = if (isSelected) BorderStroke(2.dp, Color(0xFFFFD54F)) else null
 
     Column(
@@ -817,7 +847,7 @@ private fun CharacterPortraitCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clickable(enabled = isUnlocked) { onClick(character.characterId) },
+                .soundClickable(enabled = isUnlocked) { onClick(character.characterId) },
             shape = RoundedCornerShape(20.dp),
             color = if (isSelected) Color.White.copy(alpha = 0.22f) else Color.Transparent,
             border = cardBorder,
@@ -892,12 +922,13 @@ private fun BackDrawableButton(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
+    val soundPlayer = LocalSoundEffectPlayer.current
     Image(
         painter = painterResource(R.drawable.back),
         contentDescription = contentDescription,
         modifier = Modifier
             .height(42.dp)
-            .clickable(onClick = onClick),
+            .soundClickable(onClick = onClick),
         contentScale = ContentScale.Fit,
     )
 }
@@ -907,12 +938,13 @@ private fun HomeDrawableButton(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
+    val soundPlayer = LocalSoundEffectPlayer.current
     Image(
         painter = painterResource(R.drawable.home),
         contentDescription = contentDescription,
         modifier = Modifier
             .height(36.dp)
-            .clickable(onClick = onClick),
+            .soundClickable(onClick = onClick),
         contentScale = ContentScale.Fit,
     )
 }
@@ -1089,5 +1121,48 @@ private fun String.toWorldMapImageModel(): String {
     return when {
         trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
         else -> "file:///android_asset/$trimmed"
+    }
+}
+@Composable
+private fun BgmPlayer(resId: Int, isDucked: Boolean) {
+    val context = LocalContext.current
+    
+    // Remember the MediaPlayer so it persists during recomposition
+    val mediaPlayer = remember(resId) {
+        android.util.Log.d("BGM", "Creating MediaPlayer for resId: $resId")
+        try {
+            MediaPlayer.create(context, resId).apply {
+                isLooping = true
+                setVolume(1.0f, 1.0f)
+                start() // Start immediately
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("BGM", "Error creating MediaPlayer: ${e.message}")
+            null
+        }
+    }
+
+    // Dynamic volume control (ducking)
+    LaunchedEffect(isDucked, mediaPlayer) {
+        mediaPlayer?.let {
+            if (isDucked) {
+                android.util.Log.d("BGM", "Ducking BGM Volume")
+                it.setVolume(0.15f, 0.15f)
+            } else {
+                android.util.Log.d("BGM", "Restoring BGM Volume")
+                it.setVolume(1.0f, 1.0f)
+            }
+        }
+    }
+
+    // Lifecyle management
+    DisposableEffect(mediaPlayer) {
+        onDispose {
+            android.util.Log.d("BGM", "Releasing BGM MediaPlayer")
+            runCatching {
+                mediaPlayer?.stop()
+                mediaPlayer?.release()
+            }
+        }
     }
 }

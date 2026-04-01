@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.concurrent.atomic.AtomicLong
 
 enum class MouthZone { LEFT, CENTER, RIGHT }
@@ -108,6 +111,7 @@ data class AppUiState(
     val photoFlow: PhotoFlowState = PhotoFlowState.Idle,
     val lastBrushingLogId: Long? = null,
     val photoRefreshKey: Int = 0,
+    val lastBrushingAt: String? = null,
 ) {
     val mainCharacter: CharacterInfo?
         get() = characterCatalog.characters.firstOrNull { it.characterId == selectedMainCharacterId }
@@ -572,6 +576,7 @@ class TeethCureViewModel(
 
     fun logout() {
         profileRepository.updateAccessToken(null)
+        characterRepository.updateAccessToken(null)
         accessTokenRepository.clearAccessToken()
         _uiState.update {
             AppUiState(
@@ -615,11 +620,13 @@ class TeethCureViewModel(
                 selectedProfile = profile,
                 instructionPage = initialInstructionPage,
                 brushing = BrushingState(targetCharacterId = -1L),
+                lastBrushingAt = null,
             )
         }
 
         loadCharacters()
         syncSelectedCharacterForProfile(profile)
+        refreshBrushingStatus(profile.id)
     }
 
     fun openCreateProfileDialog() {
@@ -705,6 +712,7 @@ class TeethCureViewModel(
                             selectedProfile = createdProfile,
                             instructionPage = initialInstructionPage,
                             brushing = BrushingState(targetCharacterId = -1L),
+                            lastBrushingAt = null,
                             profileSelection = state.profileSelection.copy(
                                 profiles = updatedProfiles,
                                 isCreateDialogVisible = false,
@@ -715,6 +723,7 @@ class TeethCureViewModel(
                     }
                     loadCharacters()
                     syncSelectedCharacterForProfile(createdProfile)
+                    refreshBrushingStatus(createdProfile.id)
                 }
                 .onFailure { throwable ->
                     updateCreateError(
@@ -733,6 +742,7 @@ class TeethCureViewModel(
                 selectedProfile = null,
                 instructionPage = null,
                 brushing = BrushingState(targetCharacterId = -1L),
+                lastBrushingAt = null,
             )
         }
     }
@@ -873,6 +883,7 @@ class TeethCureViewModel(
                     val result = repo.uploadPhoto(photoFile, profileId, logId)
                     android.util.Log.d("PhotoUpload", "uploadPhoto result=$result")
                 }
+                _uiState.update { it.copy(lastBrushingAt = normalizeBrushingTimestamp(response.lastBrushingAt)) }
             } catch (e: Exception) {
                 android.util.Log.e("PhotoUpload", "submitBrushingResult failed: ${e.message}", e)
             }
@@ -1080,6 +1091,43 @@ class TeethCureViewModel(
         }
     }
 
+    private fun refreshBrushingStatus(profileId: Long) {
+        if (profileId <= 0L) {
+            _uiState.update { it.copy(lastBrushingAt = null) }
+            return
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { characterRepository.fetchBrushingStatus(profileId) }
+                .onSuccess { status ->
+                    _uiState.update {
+                        it.copy(lastBrushingAt = normalizeBrushingTimestamp(status.lastBrushingAt))
+                    }
+                }
+                .onFailure {
+                    _uiState.update { state ->
+                        if (state.selectedProfile?.id == profileId) {
+                            state.copy(lastBrushingAt = null)
+                        } else {
+                            state
+                        }
+                    }
+                }
+        }
+    }
+
+    private fun normalizeBrushingTimestamp(rawValue: String?): String? {
+        val value = rawValue?.trim().orEmpty()
+        if (value.isBlank()) return null
+
+        return try {
+            LocalDateTime.parse(value, BRUSHING_STATUS_FORMATTER)
+            value
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    }
+
     private fun updateCreateError(message: String) {
         _uiState.update { state ->
             state.copy(
@@ -1093,5 +1141,6 @@ class TeethCureViewModel(
 
     private companion object {
         const val INSTRUCTION_PAGE_COUNT = 5
+        val BRUSHING_STATUS_FORMATTER: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE_TIME
     }
 }
