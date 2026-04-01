@@ -304,7 +304,7 @@ class TeethCureViewModel(
 
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val characters = characterRepository.fetchCharacters()
+                val characters = characterRepository.fetchCharacters(profileSnapshot?.id)
                 val unlockedCharacterIds = if (BuildConfig.DEBUG && accessTokenSnapshot == "debug-all-token") {
                     characters.map { it.characterId }.toSet()
                 } else {

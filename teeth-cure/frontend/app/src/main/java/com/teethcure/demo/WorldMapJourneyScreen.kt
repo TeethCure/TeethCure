@@ -717,34 +717,50 @@ private fun CelebrationRegionPanel(
         }
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val w = maxWidth
+            val h = maxHeight
             overlayCharacters.forEachIndexed { index, character ->
-                val bobTransition = rememberInfiniteTransition(label = "bob_${character.characterId}")
-                val bobOffset by bobTransition.animateFloat(
-                    initialValue = -6f,
-                    targetValue = 6f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(durationMillis = 850 + (index * 80)),
-                        repeatMode = RepeatMode.Reverse,
-                    ),
-                    label = "bob_offset_${character.characterId}",
-                )
                 val (xFraction, yFraction) = positions.getOrElse(index) { 0.5f to 0.5f }
-
-                AsyncImage(
-                    model = character.imageUrl.toWorldMapImageModel(),
-                    contentDescription = character.name,
-                    modifier = Modifier
-                        .fillMaxWidth(0.16f)
-                        .aspectRatio(1f)
-                        .offset(
-                            x = maxWidth * xFraction,
-                            y = (maxHeight * yFraction) + bobOffset.dp,
-                        ),
-                    contentScale = ContentScale.Fit,
+                BobCharacterImage(
+                    character = character,
+                    index = index,
+                    xOffset = w * xFraction,
+                    yOffset = h * yFraction,
                 )
             }
         }
     }
+}
+
+@Composable
+private fun BobCharacterImage(
+    character: CharacterInfo,
+    index: Int,
+    xOffset: androidx.compose.ui.unit.Dp,
+    yOffset: androidx.compose.ui.unit.Dp,
+) {
+    val bobTransition = rememberInfiniteTransition(label = "bob_${character.characterId}")
+    val bobOffset by bobTransition.animateFloat(
+        initialValue = -6f,
+        targetValue = 6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850 + (index * 80)),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "bob_offset_${character.characterId}",
+    )
+    AsyncImage(
+        model = character.imageUrl.toWorldMapImageModel(),
+        contentDescription = character.name,
+        modifier = Modifier
+            .fillMaxWidth(0.16f)
+            .aspectRatio(1f)
+            .offset(
+                x = xOffset,
+                y = yOffset + bobOffset.dp,
+            ),
+        contentScale = ContentScale.Fit,
+    )
 }
 
 @Composable
