@@ -52,7 +52,7 @@ class CharacterRepository(
         if (profileId <= 0L) return fallback
 
         return runCatching {
-            val responseBody = get("/api/collections/all?profileId=$profileId")
+            val responseBody = get("/api/collections/all?profileId=$profileId") // 버그 수정
             parseCharacters(responseBody)
                 .mapTo(linkedSetOf()) { it.characterId }
                 .ifEmpty { fallback }
