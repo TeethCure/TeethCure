@@ -201,6 +201,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                     val camera = uiState.photoFlow as PhotoFlowState.Camera
                     CharacterPhotoScreen(
                         character = camera.character,
+                        mainCharacterId = uiState.selectedMainCharacterId,
                         onPhotoCaptured = { file -> viewModel.uploadCharacterPhoto(file) },
                         onFinished = {
                             myPageDestination = MyPageDestination.Gallery
@@ -300,7 +301,7 @@ fun TeethCureApp(viewModel: TeethCureViewModel) {
                             }
                             // Map<LocalDate, List<photoUrl>>
                             var photosByDate by remember { mutableStateOf<Map<java.time.LocalDate, List<String>>>(emptyMap()) }
-                            LaunchedEffect(profileId) {
+                            LaunchedEffect(profileId, uiState.photoRefreshKey) {
                                 if (profileId > 0) {
                                     val grouped = withContext(Dispatchers.IO) {
                                         val photos = photoApiRepo.getPhotos(profileId)

@@ -17,6 +17,7 @@ import java.io.FileOutputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 import kotlinx.coroutines.suspendCancellableCoroutine
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -33,6 +34,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,7 +61,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -67,6 +71,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -89,6 +94,27 @@ fun CharacterStoryScreen(
     videoUrl: String?,
     onNext: () -> Unit,
 ) {
+    var isVideoReady by remember(videoUrl) { mutableStateOf(videoUrl.isNullOrBlank()) }
+    LaunchedEffect(videoUrl, isVideoReady) {
+        if (videoUrl.isNullOrBlank()) {
+            android.util.Log.d("StoryFlow", "story screen fallback image mode")
+            delay(3_000)
+            onNext()
+            return@LaunchedEffect
+        }
+        if (!isVideoReady) {
+            android.util.Log.d("StoryFlow", "story screen waiting for video")
+            delay(5_000)
+            if (!isVideoReady) {
+                android.util.Log.d("StoryFlow", "story screen timeout; advancing without prepared callback")
+                onNext()
+            }
+            return@LaunchedEffect
+        }
+        android.util.Log.d("StoryFlow", "story screen video ready; advancing after hold")
+        delay(3_000)
+        onNext()
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -119,7 +145,14 @@ fun CharacterStoryScreen(
                                 setVideoURI(Uri.parse(videoUrl))
                                 setOnPreparedListener { mp ->
                                     mp.isLooping = true
+                                    isVideoReady = true
+                                    android.util.Log.d("StoryFlow", "story video prepared url=$videoUrl")
                                     start()
+                                }
+                                setOnErrorListener { _, _, _ ->
+                                    isVideoReady = true
+                                    android.util.Log.d("StoryFlow", "story video error url=$videoUrl")
+                                    false
                                 }
                             }
                         },
@@ -149,10 +182,6 @@ fun CharacterStoryScreen(
             Spacer(modifier = Modifier.height(48.dp))
 
             // 자동 진행 (3초 후)
-            LaunchedEffect(Unit) {
-                delay(3_000)
-                onNext()
-            }
         }
     }
 }
@@ -160,6 +189,7 @@ fun CharacterStoryScreen(
 @Composable
 fun CharacterPhotoScreen(
     character: CharacterInfo,
+    mainCharacterId: Long?,
     onPhotoCaptured: (java.io.File) -> Unit = {},
     onFinished: () -> Unit,
 ) {
@@ -184,14 +214,15 @@ fun CharacterPhotoScreen(
         }
     }
 
-    val filterId = remember(character.characterId) {
-        FilterAnimConfigs.getConfigByDbId(character.characterId)?.characterId
+    val filterId = remember(mainCharacterId) {
+        mainCharacterId?.let { FilterAnimConfigs.getConfigByDbId(it)?.characterId }
     }
 
     var phase by remember { mutableStateOf(PhotoPhase.INTRO) }
     var countdown by remember { mutableIntStateOf(3) }
     var previewBounds by remember { mutableStateOf(Rect()) }
     val flashAlpha = remember { Animatable(0f) }
+    var stickerDragOffset by remember { mutableStateOf(Offset.Zero) }
 
     // INTRO → COUNTDOWN → 촬영 자동 진행
     LaunchedEffect(phase) {
@@ -264,10 +295,14 @@ fun CharacterPhotoScreen(
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .setTargetResolution(android.util.Size(480, 640))
+                        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                         .build()
                     analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
-                        runCatching { faceTracker.processFrame(imageProxy, isFrontCamera = true) }
-                            .onFailure { imageProxy.close() }
+                        try {
+                            faceTracker.processFrame(imageProxy, isFrontCamera = true)
+                        } finally {
+                            imageProxy.close()
+                        }
                     }
 
                     runCatching {
@@ -303,9 +338,15 @@ fun CharacterPhotoScreen(
             },
             contentDescription = character.name,
             modifier = Modifier
-                .size(140.dp)
+                .size(210.dp)
                 .align(Alignment.BottomEnd)
-                .offset(x = (-16).dp, y = (-80).dp),
+                .offset(x = (-16).dp, y = (-80).dp)
+                .offset { IntOffset(stickerDragOffset.x.roundToInt(), stickerDragOffset.y.roundToInt()) }
+                .pointerInput(Unit) {
+                    detectDragGestures { _, dragAmount ->
+                        stickerDragOffset += dragAmount
+                    }
+                },
             contentScale = ContentScale.Fit,
         )
 
