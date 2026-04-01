@@ -1045,6 +1045,7 @@ private fun LoginForm(
         value = userId,
         onValueChange = onUserIdChange,
         label = { Text("아이디") },
+        supportingText = { Text("아이디는 영문자와 숫자 4자리 이상 15자리 이하") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -1092,6 +1093,16 @@ private fun LoginForm(
     }) {
         Text("계정이 없으면 회원가입")
     }
+    Text(
+        text = "*비밀번호는 영문자, 숫자, 특수문자를 모두 포함해야 합니다.",
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Text(
+        text = "*비밀번호는 8자리 이상 20자리 이하여야 합니다.",
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1112,6 +1123,7 @@ private fun SignupForm(
         value = userId,
         onValueChange = onUserIdChange,
         label = { Text("아이디") },
+        supportingText = { Text("아이디는 영문자와 숫자 4자리 이상 15자리 이하") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -1161,6 +1173,16 @@ private fun SignupForm(
     }) {
         Text("이미 계정이 있으면 로그인")
     }
+    Text(
+        text = "*비밀번호는 영문자, 숫자, 특수문자를 모두 포함해야 합니다.",
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Text(
+        text = "*비밀번호는 8자리 이상 20자리 이하여야 합니다.",
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
