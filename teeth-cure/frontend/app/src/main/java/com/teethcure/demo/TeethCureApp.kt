@@ -581,7 +581,8 @@ private fun MainScreen(
             remainingBrushingMinutes?.takeIf { it > 0L }?.let { remainingMinutes ->
                 Text(
                     text = "${formatRemainingBrushingTime(remainingMinutes)} 후에 티스를 구할 수 있어요",
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF16324F),
                     textAlign = TextAlign.Center,
