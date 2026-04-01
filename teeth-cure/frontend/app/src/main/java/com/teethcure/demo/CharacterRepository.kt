@@ -40,9 +40,13 @@ class CharacterRepository(
         accessToken = token
     }
 
-    fun fetchCharacters(): List<CharacterInfo> {
+    fun fetchCharacters(profileId: Long? = null): List<CharacterInfo> {
         return runCatching {
-            val responseBody = get("/api/characters")
+            val path = if (profileId != null && profileId > 0L)
+                "/api/collections/all?profileId=$profileId"
+            else
+                "/api/characters"
+            val responseBody = get(path)
             parseCharacters(responseBody)
                 .sortedWith(compareBy<CharacterInfo> { it.regionId }.thenBy { it.characterId })
                 .ifEmpty { mockCharacters() }
@@ -245,13 +249,20 @@ class CharacterRepository(
         val characterId = item.optLongAny("characters_id", "charactersId", "characterId", "id")
         val regionId = item.optLongAny("regions_id", "regionsId", "regionId")
         val name = item.optStringAny("characters_name", "charactersName", "characterName", "name")
-        val imageUrl = item.optStringAny(
+        val rawImageUrl = item.optStringAny(
             "characters_main_image_url",
             "charactersMainImageUrl",
             "characterMainImageUrl",
             "mainImageUrl",
             "imageUrl",
         )
+        // 백엔드 URL에서 파일명만 추출해 로컬 에셋 경로로 변환
+        // ex) "https://.../images/AquaTeeth.png" → "characters/AquaTeeth.png"
+        val imageUrl = if (rawImageUrl.isNotBlank()) {
+            "characters/${rawImageUrl.substringAfterLast("/")}"
+        } else {
+            ""
+        }
         val isDefault = item.optBooleanAny("is_default", "isDefault")
 
         if (characterId == null || regionId == null || name.isBlank() || imageUrl.isBlank()) {
