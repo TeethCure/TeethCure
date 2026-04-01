@@ -32,6 +32,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
+import com.teethcure.demo.util.LocalSoundEffectPlayer
 import androidx.compose.ui.res.painterResource
 
 @Composable
@@ -56,6 +57,7 @@ fun BrushingSuccessScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            val soundPlayer = LocalSoundEffectPlayer.current
             // Dialogue Box
             Box(
                 modifier = Modifier
@@ -131,7 +133,10 @@ fun BrushingSuccessScreen(
             // Buttons
             if (unlockedCharacter != null && onNext != null) {
                 Button(
-                    onClick = { onNext(unlockedCharacter) },
+                    onClick = {
+                        soundPlayer?.playClickSound()
+                        onNext(unlockedCharacter)
+                    },
                     modifier = Modifier
                         .fillMaxWidth(0.8f)
                         .height(64.dp)
@@ -155,7 +160,10 @@ fun BrushingSuccessScreen(
             }
 
             Button(
-                onClick = onGoHome,
+                onClick = {
+                    soundPlayer?.playClickSound()
+                    onGoHome()
+                },
                 modifier = Modifier
                     .fillMaxWidth(0.8f)
                     .height(64.dp)
@@ -202,6 +210,7 @@ fun BrushingFailureScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            val soundPlayer = LocalSoundEffectPlayer.current
             // No Background Box
             Column(
                 modifier = Modifier
@@ -244,7 +253,10 @@ fun BrushingFailureScreen(
 
             // Buttons
             Button(
-                onClick = onRetry,
+                onClick = {
+                    soundPlayer?.playClickSound()
+                    onRetry()
+                },
                 modifier = Modifier
                     .fillMaxWidth(0.8f)
                     .height(64.dp)
@@ -268,7 +280,10 @@ fun BrushingFailureScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             Button(
-                onClick = onGoHome,
+                onClick = {
+                    soundPlayer?.playClickSound()
+                    onGoHome()
+                },
                 modifier = Modifier
                     .fillMaxWidth(0.8f)
                     .height(64.dp)
