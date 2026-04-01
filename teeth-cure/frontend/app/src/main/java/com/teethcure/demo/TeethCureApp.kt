@@ -118,10 +118,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.delay
@@ -427,6 +430,7 @@ private fun MainScreen(
     onLogout: () -> Unit,
 ) {
     val mainCharacter = uiState.mainCharacter
+    val remainingBrushingMinutes = rememberRemainingBrushingMinutes(uiState.lastBrushingAt)
     val infiniteTransition = rememberInfiniteTransition(label = "bounce_transition")
     val soundPlayer = LocalSoundEffectPlayer.current
     val bounceOffset by infiniteTransition.animateFloat(
@@ -574,6 +578,17 @@ private fun MainScreen(
                 .padding(bottom = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            remainingBrushingMinutes?.takeIf { it > 0L }?.let { remainingMinutes ->
+                Text(
+                    text = "${formatRemainingBrushingTime(remainingMinutes)} 후에 티스를 구할 수 있어요",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF16324F),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
+            }
+
             Button(
                 onClick = {
                     soundPlayer?.playClickSound()
@@ -654,6 +669,38 @@ private fun MainScreen(
         }
     }
     }
+}
+
+@Composable
+private fun rememberRemainingBrushingMinutes(lastBrushingAt: String?): Long? {
+    var remainingMinutes by remember(lastBrushingAt) { mutableStateOf(calculateRemainingBrushingMinutes(lastBrushingAt)) }
+
+    LaunchedEffect(lastBrushingAt) {
+        while (true) {
+            remainingMinutes = calculateRemainingBrushingMinutes(lastBrushingAt)
+            delay(60_000)
+        }
+    }
+
+    return remainingMinutes
+}
+
+private fun calculateRemainingBrushingMinutes(lastBrushingAt: String?): Long? {
+    if (lastBrushingAt.isNullOrBlank()) return null
+
+    return try {
+        val brushedAt = LocalDateTime.parse(lastBrushingAt, DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        val availableAt = brushedAt.plusHours(3)
+        val remaining = Duration.between(LocalDateTime.now(), availableAt).toMinutes()
+        remaining.coerceAtLeast(0L)
+    } catch (_: DateTimeParseException) {
+        null
+    }
+}
+private fun formatRemainingBrushingTime(remainingMinutes: Long): String {
+    val hours = remainingMinutes / 60
+    val minutes = remainingMinutes % 60
+    return String.format(Locale.getDefault(), "%d시간 %d분", hours, minutes)
 }
 
 @Composable
