@@ -186,9 +186,10 @@ private fun InstructionIllustrationCard(
                 color = Color(0xFF27445A),
             )
 
+            val soundPlayer = LocalSoundEffectPlayer.current
             Button(
                 onClick = {
-                    LocalSoundEffectPlayer.current?.playClickSound()
+                    soundPlayer?.playClickSound()
                     onNext()
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -221,9 +222,10 @@ private fun InstructionSummaryCard(
                 color = Color(0xFF27445A),
             )
 
+            val soundPlayer = LocalSoundEffectPlayer.current
             Button(
                 onClick = {
-                    LocalSoundEffectPlayer.current?.playClickSound()
+                    soundPlayer?.playClickSound()
                     onNext()
                 },
                 modifier = Modifier.fillMaxWidth(),

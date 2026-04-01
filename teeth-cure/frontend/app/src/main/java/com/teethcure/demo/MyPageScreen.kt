@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import com.teethcure.demo.util.LocalSoundEffectPlayer
 import com.teethcure.demo.util.soundClickable
-import androidx.compose.foundation.Column
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -573,10 +573,11 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 // 확인 버튼
+                val soundPlayer = LocalSoundEffectPlayer.current
                 Button(
                     onClick = {
                         if (!isSaving && name.isNotBlank() && selectedBirthDate.isNotBlank()) {
-                            LocalSoundEffectPlayer.current?.playClickSound()
+                            soundPlayer?.playClickSound()
                             isSaving = true
                             onSaveProfile(name, selectedBirthDate) { success, message ->
                                 isSaving = false

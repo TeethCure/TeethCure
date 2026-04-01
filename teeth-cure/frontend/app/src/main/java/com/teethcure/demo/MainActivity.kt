@@ -5,9 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
-import com.teethcure.demo.ui.theme.TeethCureTheme
 import com.teethcure.demo.util.LocalSoundEffectPlayer
 import com.teethcure.demo.util.SoundEffectPlayer
 

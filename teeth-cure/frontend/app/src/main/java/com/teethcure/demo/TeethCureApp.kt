@@ -128,6 +128,9 @@ import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.withFrameNanos
+import com.teethcure.demo.util.LocalSoundEffectPlayer
+import com.teethcure.demo.util.soundClickable
+import com.teethcure.demo.util.rememberSoundClickHandler
 import com.teethcure.demo.brushing.BrushingAnalyzer
 import com.teethcure.demo.brushing.BrushingFailureScreen
 import com.teethcure.demo.brushing.BrushingSuccessScreen
@@ -543,7 +546,8 @@ private fun MainScreen(
                         modifier = Modifier
                             .fillMaxWidth(0.80f)
                             .aspectRatio(1f)
-                            .offset(y = bounceOffset.dp),
+                            .offset(y = bounceOffset.dp)
+                            .soundClickable(onClick = onOpenCollection),
                         contentScale = ContentScale.Fit,
                     )
                 } else {
@@ -624,7 +628,10 @@ private fun MainScreen(
                     )
                 }
                 Button(
-                    onClick = onOpenCollection,
+                    onClick = {
+                        soundPlayer?.playClickSound()
+                        onOpenCollection()
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .height(68.dp),
@@ -1022,9 +1029,10 @@ private fun LoginForm(
         )
     }
     Spacer(modifier = Modifier.height(12.dp))
+    val soundPlayer = LocalSoundEffectPlayer.current
     Button(
         onClick = {
-            LocalSoundEffectPlayer.current?.playClickSound()
+            soundPlayer?.playClickSound()
             onSubmit()
         },
         enabled = !isLoading,
@@ -1033,7 +1041,7 @@ private fun LoginForm(
         Text(if (isLoading) "로그인 중..." else "로그인")
     }
     TextButton(onClick = {
-        LocalSoundEffectPlayer.current?.playClickSound()
+        soundPlayer?.playClickSound()
         onSwitchMode()
     }) {
         Text("계정이 없으면 회원가입")
@@ -1090,9 +1098,10 @@ private fun SignupForm(
         )
     }
     Spacer(modifier = Modifier.height(12.dp))
+    val soundPlayer = LocalSoundEffectPlayer.current
     Button(
         onClick = {
-            LocalSoundEffectPlayer.current?.playClickSound()
+            soundPlayer?.playClickSound()
             onSubmit()
         },
         enabled = !isLoading,
@@ -1101,7 +1110,7 @@ private fun SignupForm(
         Text(if (isLoading) "회원가입 중..." else "회원가입")
     }
     TextButton(onClick = {
-        LocalSoundEffectPlayer.current?.playClickSound()
+        soundPlayer?.playClickSound()
         onSwitchMode()
     }) {
         Text("이미 계정이 있으면 로그인")
@@ -1163,8 +1172,9 @@ private fun ProfileSelectionScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
             )
+            val soundPlayer = LocalSoundEffectPlayer.current
             TextButton(onClick = {
-                LocalSoundEffectPlayer.current?.playClickSound()
+                soundPlayer?.playClickSound()
                 onLogout()
             }) {
                 Text(
@@ -1203,8 +1213,9 @@ private fun ProfileSelectionScreen(
                             textAlign = TextAlign.Center,
                             color = Color(0xFF8B1E3F),
                         )
+                        val soundPlayer = LocalSoundEffectPlayer.current
                         Button(onClick = {
-                            LocalSoundEffectPlayer.current?.playClickSound()
+                            soundPlayer?.playClickSound()
                             onRetry()
                         }) {
                             Text("다시 시도")
@@ -1330,9 +1341,10 @@ private fun ProfileSelectionScreen(
                 }
             },
             confirmButton = {
+                val soundPlayer = LocalSoundEffectPlayer.current
                 Button(
                     onClick = {
-                        LocalSoundEffectPlayer.current?.playClickSound()
+                        soundPlayer?.playClickSound()
                         onCreateProfile(profileNameInput.text, profileBirthDateInput)
                     },
                     enabled = !profileState.isCreating,
@@ -1347,9 +1359,10 @@ private fun ProfileSelectionScreen(
                 }
             },
             dismissButton = {
+                val soundPlayer = LocalSoundEffectPlayer.current
                 TextButton(
                     onClick = {
-                        LocalSoundEffectPlayer.current?.playClickSound()
+                        soundPlayer?.playClickSound()
                         onDismissCreateProfile()
                     },
                     enabled = !profileState.isCreating,
@@ -1364,9 +1377,10 @@ private fun ProfileSelectionScreen(
         DatePickerDialog(
             onDismissRequest = { isBirthDatePickerVisible = false },
             confirmButton = {
+                val soundPlayer = LocalSoundEffectPlayer.current
                 TextButton(
                     onClick = {
-                        LocalSoundEffectPlayer.current?.playClickSound()
+                        soundPlayer?.playClickSound()
                         datePickerState.selectedDateMillis?.let { selected ->
                             profileBirthDateInput = epochMillisToBirthDate(selected)
                             onClearCreateError()
@@ -1378,9 +1392,10 @@ private fun ProfileSelectionScreen(
                 }
             },
             dismissButton = {
+                val soundPlayer = LocalSoundEffectPlayer.current
                 TextButton(
                     onClick = {
-                        LocalSoundEffectPlayer.current?.playClickSound()
+                        soundPlayer?.playClickSound()
                         isBirthDatePickerVisible = false
                     },
                 ) {
@@ -1486,7 +1501,7 @@ private fun WorldMapScreen(
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "TeethTeeth Kingdom",
+                text = "티스티스별",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
@@ -2257,6 +2272,7 @@ private fun CollectionScreen(
                 .offset(y = (-16).dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val soundPlayer = LocalSoundEffectPlayer.current
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2270,7 +2286,10 @@ private fun CollectionScreen(
                         .clickable(
                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                             indication = null,
-                            onClick = onBack
+                            onClick = {
+                                soundPlayer?.playClickSound()
+                                onBack()
+                            }
                         )
                 )
             Text(
@@ -2289,7 +2308,10 @@ private fun CollectionScreen(
                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                         indication = null,
                         enabled = hasPendingSelection,
-                        onClick = { onSelectCharacter(pendingSelectedCharacterId) }
+                        onClick = {
+                            soundPlayer?.playClickSound()
+                            onSelectCharacter(pendingSelectedCharacterId)
+                        }
                     )
             )
         }
@@ -2556,7 +2578,7 @@ private fun CollectionScreen(
                                     color = if (isSelected) Color(0xFF1C6DD0) else Color.Transparent,
                                     shape = RoundedCornerShape(12.dp),
                                 )
-                                .clickable(enabled = unlocked) { onSelectCharacter(character.characterId) },
+                                .soundClickable(enabled = unlocked) { onSelectCharacter(character.characterId) },
                         ) {
                             Column(
                                 modifier = Modifier
@@ -2624,7 +2646,7 @@ private fun CharacterCollectionCard(
                 color = if (isSelected) Color(0xFF4FD3FF) else Color.Transparent,
                 shape = RoundedCornerShape(18.dp),
             )
-            .clickable(enabled = isUnlocked, onClick = onClick),
+            .soundClickable(enabled = isUnlocked, onClick = onClick),
         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = if (isSelected) Color(0xFFE2F6FF) else Color.Transparent),
         elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -2671,7 +2693,7 @@ private fun RowScope.RegionIconButton(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .weight(1f)
-            .clickable(onClick = onClick),
+            .soundClickable(onClick = onClick),
     ) {
         Box(
             modifier = Modifier
@@ -2724,7 +2746,11 @@ private fun CatalogErrorState(
                 textAlign = TextAlign.Center,
                 color = Color(0xFF8B1E3F),
             )
-            Button(onClick = onRetry) {
+            val soundPlayer = LocalSoundEffectPlayer.current
+            Button(onClick = {
+                soundPlayer?.playClickSound()
+                onRetry()
+            }) {
                 Text("Retry")
             }
         }

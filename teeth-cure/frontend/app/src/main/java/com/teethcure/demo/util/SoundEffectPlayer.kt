@@ -3,7 +3,12 @@ package com.teethcure.demo.util
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import com.teethcure.demo.R
 
 /**
@@ -54,12 +59,12 @@ val LocalSoundEffectPlayer = androidx.compose.runtime.staticCompositionLocalOf<S
 /**
  * Enhanced clickable modifier that plays a sound effect on click.
  */
-fun androidx.compose.ui.Modifier.soundClickable(
+fun Modifier.soundClickable(
     enabled: Boolean = true,
     onClickLabel: String? = null,
     role: androidx.compose.ui.semantics.Role? = null,
     onClick: () -> Unit
-) = androidx.compose.ui.composed {
+) = composed {
     val soundPlayer = LocalSoundEffectPlayer.current
     this.clickable(
         enabled = enabled,
@@ -75,10 +80,10 @@ fun androidx.compose.ui.Modifier.soundClickable(
 /**
  * Simple helper to play sound within an existing onClick handler.
  */
-@androidx.compose.runtime.Composable
+@Composable
 fun rememberSoundClickHandler(onClick: () -> Unit): () -> Unit {
     val soundPlayer = LocalSoundEffectPlayer.current
-    return androidx.compose.runtime.remember(onClick, soundPlayer) {
+    return remember(onClick, soundPlayer) {
         {
             soundPlayer?.playClickSound()
             onClick()

@@ -57,6 +57,7 @@ fun BrushingSuccessScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            val soundPlayer = LocalSoundEffectPlayer.current
             // Dialogue Box
             Box(
                 modifier = Modifier
@@ -131,7 +132,6 @@ fun BrushingSuccessScreen(
 
             // Buttons
             if (unlockedCharacter != null && onNext != null) {
-                val soundPlayer = LocalSoundEffectPlayer.current
                 Button(
                     onClick = {
                         soundPlayer?.playClickSound()
@@ -159,7 +159,6 @@ fun BrushingSuccessScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            val soundPlayer = LocalSoundEffectPlayer.current
             Button(
                 onClick = {
                     soundPlayer?.playClickSound()
@@ -211,6 +210,7 @@ fun BrushingFailureScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            val soundPlayer = LocalSoundEffectPlayer.current
             // No Background Box
             Column(
                 modifier = Modifier
@@ -252,7 +252,6 @@ fun BrushingFailureScreen(
                 Spacer(modifier = Modifier.height(48.dp))
 
             // Buttons
-            val soundPlayer = LocalSoundEffectPlayer.current
             Button(
                 onClick = {
                     soundPlayer?.playClickSound()
@@ -280,7 +279,6 @@ fun BrushingFailureScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            val soundPlayer = LocalSoundEffectPlayer.current
             Button(
                 onClick = {
                     soundPlayer?.playClickSound()

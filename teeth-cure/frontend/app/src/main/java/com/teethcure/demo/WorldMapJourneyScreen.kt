@@ -300,7 +300,7 @@ private fun WorldMapOverviewScreen(
                     onClick = onBack,
                 )
                 Text(
-                    text = "TeethTeeth Kingdom",
+                    text = "티스티스별",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = Color.White,
@@ -1091,13 +1091,31 @@ private fun String.toWorldMapImageModel(): String {
 private fun BgmPlayer(resId: Int) {
     val context = LocalContext.current
     DisposableEffect(resId) {
-        val mediaPlayer = MediaPlayer.create(context, resId)
-        mediaPlayer?.isLooping = true
-        mediaPlayer?.start()
+        android.util.Log.d("BGM", "Starting BgmPlayer with resId: $resId")
+        val mediaPlayer = try {
+            MediaPlayer.create(context, resId)
+        } catch (e: Exception) {
+            android.util.Log.e("BGM", "Error creating MediaPlayer: ${e.message}")
+            null
+        }
+
+        if (mediaPlayer == null) {
+            android.util.Log.e("BGM", "MediaPlayer is null for resId: $resId")
+        } else {
+            mediaPlayer.apply {
+                isLooping = true
+                setVolume(1.0f, 1.0f)
+                start()
+                android.util.Log.d("BGM", "MediaPlayer started")
+            }
+        }
 
         onDispose {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
+            android.util.Log.d("BGM", "Disposing BgmPlayer for resId: $resId")
+            runCatching {
+                mediaPlayer?.stop()
+                mediaPlayer?.release()
+            }
         }
     }
 }
