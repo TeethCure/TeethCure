@@ -40,15 +40,31 @@ class CharacterRepository(
         accessToken = token
     }
 
-    fun fetchCharacters(): List<CharacterInfo> {
-        return runCatching {
+    fun fetchCharacters(profileId: Long? = null): List<CharacterInfo> {
+        // 1) 전체 캐릭터 목록 확보 (잠긴 캐릭터 실루엣 표시용)
+        val allCharacters = runCatching {
             val responseBody = get("/api/characters")
             parseCharacters(responseBody)
                 .sortedWith(compareBy<CharacterInfo> { it.regionId }.thenBy { it.characterId })
                 .ifEmpty { mockCharacters() }
-        }.getOrElse {
-            mockCharacters()
+        }.getOrElse { mockCharacters() }
+
+        // 2) profileId가 있으면 collections/all에서 한국어 이름만 가져와 병합
+        if (profileId != null && profileId > 0L) {
+            val koreanNameMap = runCatching {
+                val responseBody = get("/api/collections/all?profileId=$profileId")
+                parseCharacters(responseBody).associate { it.characterId to it.name }
+            }.getOrElse { emptyMap() }
+
+            if (koreanNameMap.isNotEmpty()) {
+                return allCharacters.map { character ->
+                    val koreanName = koreanNameMap[character.characterId]
+                    if (koreanName != null) character.copy(name = koreanName) else character
+                }
+            }
         }
+
+        return allCharacters
     }
 
     fun fetchUnlockedCharacterIds(profileId: Long): Set<Long> {
@@ -244,8 +260,9 @@ class CharacterRepository(
     private fun parseCharacter(item: JSONObject): CharacterInfo? {
         val characterId = item.optLongAny("characters_id", "charactersId", "characterId", "id")
         val regionId = item.optLongAny("regions_id", "regionsId", "regionId")
+        // API에서 한국어 characterName을 그대로 사용
         val name = item.optStringAny("characters_name", "charactersName", "characterName", "name")
-        val imageUrl = item.optStringAny(
+        val rawImageUrl = item.optStringAny(
             "characters_main_image_url",
             "charactersMainImageUrl",
             "characterMainImageUrl",
@@ -254,8 +271,16 @@ class CharacterRepository(
         )
         val isDefault = item.optBooleanAny("is_default", "isDefault")
 
-        if (characterId == null || regionId == null || name.isBlank() || imageUrl.isBlank()) {
+        if (characterId == null || regionId == null || name.isBlank() || rawImageUrl.isBlank()) {
             return null
+        }
+
+        // 백엔드 URL → 로컬 에셋 경로로 변환 (이름은 한국어, 이미지는 로컬 에셋)
+        // ex) "https://.../AquaTeeth.png" → "characters/AquaTeeth.png"
+        val imageUrl = if (rawImageUrl.startsWith("http://") || rawImageUrl.startsWith("https://")) {
+            "characters/${rawImageUrl.substringAfterLast("/")}"
+        } else {
+            rawImageUrl
         }
 
         return CharacterInfo(

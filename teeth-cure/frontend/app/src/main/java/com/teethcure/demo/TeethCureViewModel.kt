@@ -308,7 +308,7 @@ class TeethCureViewModel(
 
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val characters = characterRepository.fetchCharacters()
+                val characters = characterRepository.fetchCharacters(profileSnapshot?.id)
                 val unlockedCharacterIds = if (BuildConfig.DEBUG && accessTokenSnapshot == "debug-all-token") {
                     characters.map { it.characterId }.toSet()
                 } else {
@@ -797,14 +797,16 @@ class TeethCureViewModel(
                 characterRepository.fetchBrushingReady(profile.id)
             }.getOrNull()
 
-            // TODO: canRescue 검증 완료 후 조건 복구 -> readyInfo?.canRescue == true && ...
-            val guideCharacterId = readyInfo?.rescueCharacterId ?: mainCharacter.characterId
-            val guideCharacterImageUrl = readyInfo?.rescueCharacterMainImageUrl
-                ?: readyInfo?.mainCharacterMainImageUrl
-                ?: mainCharacter.imageUrl
-            val isSilhouette = readyInfo?.rescueCharacterId != null
+            val shouldRescue = readyInfo?.canRescue == true && readyInfo?.rescueCharacterId != null
+            val guideCharacterId = if (shouldRescue) readyInfo!!.rescueCharacterId!! else mainCharacter.characterId
+            val guideCharacterImageUrl = if (shouldRescue) {
+                readyInfo!!.rescueCharacterMainImageUrl ?: mainCharacter.imageUrl
+            } else {
+                readyInfo?.mainCharacterMainImageUrl ?: mainCharacter.imageUrl
+            }
+            val isSilhouette = shouldRescue
 
-            val targetCharacterId = readyInfo?.rescueCharacterId ?: state.selectedMainCharacterId
+            val targetCharacterId = if (shouldRescue) readyInfo!!.rescueCharacterId!! else state.selectedMainCharacterId
 
             _uiState.update {
                 it.copy(
@@ -872,6 +874,8 @@ class TeethCureViewModel(
                             brushingResult = result ?: state.brushingResult,
                         )
                     }
+                    // 해금된 캐릭터의 한국어 이름을 반영하기 위해 캐릭터 목록 재로드
+                    loadCharacters()
                 }
                 val logId = response.brushingLogId
                 android.util.Log.d("PhotoUpload", "brushingLogId=$logId, photoFile=${photoFile?.path}")
