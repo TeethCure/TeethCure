@@ -36,15 +36,31 @@ class CharacterRepository(
         accessToken = token
     }
 
-    fun fetchCharacters(): List<CharacterInfo> {
-        return runCatching {
+    fun fetchCharacters(profileId: Long? = null): List<CharacterInfo> {
+        // 1) 전체 캐릭터 목록 확보 (잠긴 캐릭터 실루엣 표시용)
+        val allCharacters = runCatching {
             val responseBody = get("/api/characters")
             parseCharacters(responseBody)
                 .sortedWith(compareBy<CharacterInfo> { it.regionId }.thenBy { it.characterId })
                 .ifEmpty { mockCharacters() }
-        }.getOrElse {
-            mockCharacters()
+        }.getOrElse { mockCharacters() }
+
+        // 2) profileId가 있으면 collections/all에서 한국어 이름만 가져와 병합
+        if (profileId != null && profileId > 0L) {
+            val koreanNameMap = runCatching {
+                val responseBody = get("/api/collections/all?profileId=$profileId")
+                parseCharacters(responseBody).associate { it.characterId to it.name }
+            }.getOrElse { emptyMap() }
+
+            if (koreanNameMap.isNotEmpty()) {
+                return allCharacters.map { character ->
+                    val koreanName = koreanNameMap[character.characterId]
+                    if (koreanName != null) character.copy(name = koreanName) else character
+                }
+            }
         }
+
+        return allCharacters
     }
 
     fun fetchUnlockedCharacterIds(profileId: Long): Set<Long> {
